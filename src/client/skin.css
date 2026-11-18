@@ -3358,6 +3358,57 @@ html[data-fairy-skin="on"] .bhn1Oq_sectionHeader {
   min-width: 0 !important;
 }
 
+/* ── Agent teamwork seat ─────────────────────────────────────────────────
+   Native DSH registers the Agent-team switch into the model menu's options
+   slot; Fairy's own picker cannot reach it. This mirror lives to the right
+   of the model seat and reads the same agentTeam projection. Geometry is
+   locked with !important because the host shell styles bare <button>. */
+html[data-fairy-skin="on"] .fairy-model-extra {
+  flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important;
+  margin-left: 1px !important;
+}
+html[data-fairy-skin="on"] .fairy-team-btn {
+  box-sizing: border-box !important; display: inline-flex !important; align-items: center !important;
+  justify-content: center !important; gap: 3px !important;
+  height: 18px !important; min-height: 18px !important; max-height: 18px !important;
+  padding: 0 5px !important; border-radius: 5px !important;
+  border: 1px solid var(--fairy-line-2) !important;
+  background: transparent !important; color: var(--fairy-text-3) !important;
+  font: 500 9.5px/1 var(--fairy-sans) !important;
+  cursor: pointer !important; pointer-events: auto !important; white-space: nowrap !important;
+  transition: background .14s, border-color .14s, color .14s;
+}
+html[data-fairy-skin="on"] .fairy-team-dot {
+  width: 5px !important; height: 5px !important; flex: 0 0 5px !important; border-radius: 50% !important;
+  background: var(--fairy-text-3) !important; opacity: .7 !important;
+}
+html[data-fairy-skin="on"] .fairy-team-btn[data-on="true"] {
+  color: var(--fairy-brand) !important; border-color: rgba(90, 208, 255, .45) !important;
+  background: rgba(90, 208, 255, .12) !important;
+}
+html[data-fairy-skin="on"] .fairy-team-btn[data-on="true"] .fairy-team-dot {
+  background: #48d18a !important; opacity: 1 !important; box-shadow: 0 0 6px #48d18a !important;
+}
+html[data-fairy-skin="on"] .fairy-team-btn[data-available="false"] { opacity: .45 !important; }
+html[data-fairy-skin="on"] .fairy-team-btn:not([data-available="false"]):not(:disabled):hover {
+  background: rgba(90, 208, 255, .12) !important; border-color: var(--fairy-line) !important;
+  color: var(--fairy-text) !important;
+}
+html[data-fairy-theme="light"] .fairy-team-btn[data-on="true"] {
+  color: #0a72ab !important; border-color: rgba(10, 114, 171, .35) !important;
+  background: rgba(10, 114, 171, .08) !important;
+}
+@media (max-width: 600px) {
+  html[data-fairy-skin="on"] .fairy-mobile-team {
+    flex: 0 0 auto !important; min-width: 44px !important; width: auto !important;
+    height: var(--fairy-chip-h, 28px) !important; min-height: var(--fairy-chip-h, 28px) !important;
+    max-height: var(--fairy-chip-h, 28px) !important;
+    padding: 0 6px !important; gap: 3px !important; border-radius: 8px !important;
+    box-sizing: border-box !important;
+  }
+  html[data-fairy-skin="on"] .fairy-mobile-team .fairy-team-name { font-size: 10px !important; }
+}
+
 /* The compact build duplicates every phone-width block above at this marker,
    so it must stay the last line of the sheet. */
 /* __FAIRY_COMPACT_CSS__ */

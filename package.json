@@ -1,6 +1,6 @@
 {
   "name": "dsh-fairy-skin",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "private": true,
   "description": "Fairy v3 skin for the DSH Web GUI: fairy palette, eye stage, three-wing composer dock, motion and low-power optimizations; settings persist on the host (does not re-download the stylesheet inside the client bundle).",
   "type": "module",

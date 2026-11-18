@@ -87,6 +87,7 @@ release blockers, not cosmetic notes.
 | 设置页开关 | 11-18 | 0.3.9 | `renderToggle` 三元分支写反 → 点击空操作（已修） |
 | 定时条变浅 / 按钮拆分 | 11-18 | 0.3.10 | 见下方 A |
 | 按钮尺寸对齐 | 11-18 | 0.3.10 | 见下方 B |
+| 模型右侧团队按键 | 11-18 | 0.3.11 | 见下方 C |
 
 ## 防复发硬约束（从历史 bug 提炼）
 
@@ -109,6 +110,19 @@ release blockers, not cosmetic notes.
 
 **B. 按钮尺寸对齐**：A 落地后新 chip 只有 76×26，与上面 perm chip 的 84×28 不一致（用户反馈「大小不对」）。
 补上 height token + ≥1000px 的 padding/flex/填充规则后，附件、命令实测 84×28，与 perm chip、项目行对齐。
+
+**C. 模型选择右侧的团队协作按键（0.3.11）**：原生 DSH 把「启用智能体团队协作」注册进
+`conversation.input.model.options`（模型菜单根面板），Fairy 自绘模型弹层不渲染该 slot，参数不可见。
+在右翼 model 行右侧切出 `.fairy-model-extra` 小按键区，手机端在 model 按钮右侧加 `.fairy-mobile-team`，
+两处共用 `agentTeam` 投影读取与 `remote.agentTeams.setEnabled(sessionId, enabled)` RPC。
+验收实测（393/1440、真实会话、独立 Playwright 上下文）：
+- 右翼按键 39×18，贴 model 行右缘（modelRow right=1249，btn right=1240）；手机 45×28，360px 宽下五个控件
+  model/team/think/cmd/upload 依次 106/45/85/28/28，全部留在 332px 行内。
+- 真实会话内 `data-available=true`；点击后 `data-on/aria-pressed` 由 false→true→false，网络出现两次
+  `POST /api/agentTeams/setEnabled`，刷新后状态跟随投影。hero 空态 `data-available=false`，按键置灰。
+- host 侧默认勾选写在 `~/.dsh/profiles/web/cordis.patch.yml` 的 `agent-team.defaultEnabled: true`
+  （dump-config 已核对）。profile 补丁由 HMR 热重组下发，**未重启宿主**：连续新建两个会话实测
+  `data-available=true / data-on=true / aria-pressed=true`，默认勾选已生效；存量会话保留各自原选择。
 
 ## 验证
 

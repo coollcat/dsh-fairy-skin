@@ -76,6 +76,7 @@ Status is the current implementation state; "verify" means the code exists but t
 | 11-17 | 0.3.6–0.3.9 | perm chip 宽高配色对齐；暂停/恢复态；P1/P2 收尾 | 已落地，见 REGRESSION 索引 |
 | 11-18 | 0.3.9 | 工作区树层级恢复；插件入口 `make` 作用域 bug；设置页开关三元写反 | 已修复 |
 | 11-18 | 0.3.10 | 定时条变浅、附件/命令拆分、按钮尺寸对齐第一行 | 已落地，见 REGRESSION A/B |
+| 11-18 | 0.3.11 | 模型选择右侧团队按键（镜像原生 model options 的 agent-team 参数） | 已落地，见 REGRESSION C |
 
 原 Open items（1/2/3/5/6/13/14/17 的 live 验收、4/18 的子代理审计）已在 11-16 至 11-18 各轮
 逐项核过，结论并入 [REGRESSION.md](REGRESSION.md) 的防复发硬约束，不再单列待办。
