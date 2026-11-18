@@ -1,0 +1,72 @@
+# 维护规则
+
+同类规则只保留一个写入点。下面三条是硬约定；改其中任何一条，只改一处，不要在多处复制。
+
+## 1. 手机行几何 = CSS 自定义属性
+
+`html[data-fairy-skin="on"]` 上的 token 是手机两排（chips 行 / 四控件行）的唯一尺寸来源：
+
+- `--fairy-chip-h`、`--fairy-chip-font`、`--fairy-chip-radius`、`--fairy-chip-pad-x`：chip 与控件的尺寸、字号、圆角、横向内边距
+- `--fairy-row-pad-top`：两排容器的上内边距；行高 = `--fairy-chip-h` + 它
+- `--fairy-row-h`：桌面翼行高，派生自 `--fairy-chip-h`
+
+`src/client/index.js` 的 inline lock（`lockPhoneRows` / `lockPhoneControl`）不写死数字：每次调用用 `getComputedStyle(document.documentElement)` 读同一组 token，回退值 28px / 11px / 7px / 8px / 6px（样式表落地前才用得上）。
+
+- **改手机行大小 = 只改 token**。选择器、JS、inline `!important` 锁都不用碰，两排一起变。
+- 行与 chip 规则里不再写裸 px 的高度/字号；宿主外壳注入 `button{min-height:44px}` 时，靠 token 算出的 `height/min-height/max-height` 三件套顶住。
+- token 只在 `html[data-fairy-skin="on"]` 定义一次；`@media` 块里不要再覆盖行高类 token（旧覆盖已删）。
+- **token 若要按断点变化**：CSS 会跟着媒体查询换档，inline lock 不会——它在组件挂载时读一次 token。必须同时让 lock 在宽度 / compact 变化时重跑（重新调用 `lockPhoneRows` / `lockPhoneControl`），否则样式表已换档、内联锁还停在旧值，两排高度对不上。
+
+## 2. compact 标记必须在样式表末尾
+
+compact 由**对话列宽度**触发：`src/client/index.js` 的 `syncCompact` 读聊天主列宽度（当前选择器 `.pI_x6G_mainPanel`），`width > 0 && width < 720` 时给 `<html>` 加 `data-fairy-compact`。触发条件是列宽、不是视口宽，所以只有「宽窗口 + 窄对话列」（两侧栏全开）才会进 compact。
+
+`/* __FAIRY_COMPACT_CSS__ */` 必须留在 `src/client/skin.css` 的最后一个非空行；它后面只能有空行。
+
+- 构建把它替换成「标记之前所有 `@media (max-width: 600px)` 块的 `html[data-fairy-compact]` 副本」：标记前有多少个手机块，就有多少份副本。
+- 标记上移 → 其后的手机块没有 compact 副本：列宽低于 720px 时退回桌面布局（三翼挤在窄列里）。
+- 标记缺失 → 构建直接报 `compact CSS marker missing`。
+- 不要改 `tools/build.mjs` 的复制逻辑来替代位置约束。
+
+## 3. vendored session-manager 有哈希校验
+
+`vendor/session-manager/lib/client.js` 是 `dsh-session-manager` 客户端的逐字节拷贝，构建把它塞进本包 bundle；同一个插件又以 profile 依赖独立运行。两份不同步时，我们测的和发出去的就不是同一份代码。
+
+- `vendor/session-manager/UPSTREAM.json` 记 `package` / `version` / `sha256`。
+- 构建**先**校验 vendored 文件与 `UPSTREAM.json` 的 sha256，不一致就非零退出，不产出 `lib/`。
+- `~/.dsh/profiles/web/node_modules/dsh-session-manager/lib/client.js` 存在且与 vendored 不同时只打印警告（构建要能在没装插件的机器上跑）；看到那条警告就意味着正在发的不是 profile 里的版本。
+
+刷新（只拷 `lib/client.js`；版本号取自安装包的 `package.json`，sha256 取自新副本）：
+
+```bash
+node tools/vendor-refresh.mjs
+node tools/build.mjs          # 由主构建者执行
+```
+
+## 4. 验证配方
+
+采集与对比都用仓库里的脚本，不留一次性命令。参数：`BASE_URL`（默认 `http://127.0.0.1:3080`）、`TOKEN`（默认读 `~/.dsh-app-remote/web.token`）；输出目录用 argv 给。
+
+1. `node --check tools/build.mjs && node --check tools/vendor-refresh.mjs && node --check tools/visual-baseline.mjs && node --check tools/visual-compare.mjs`
+2. 改代码**之前**截基线：`node tools/visual-baseline.mjs baseline`（目录名自定义，省略时默认 `visual-baseline/`；基线目录不要就地覆盖）
+3. 改完构建（由主构建者跑 `node tools/build.mjs`）
+4. 同条件复测：`node tools/visual-baseline.mjs after`（默认目录 `visual-after/`）
+5. 对比：`node tools/visual-compare.mjs baseline after` → `after/compare.json` + 像素差图 `after/diff-*.png`
+
+采集口径：7 档 360 / 393 / 412 / 600 / 700 / 900 / 1440，light 主题，≤600 走 mobile，motion=low；每档等 `document.fonts` 加载完且 `.fairy-mobile-model` 文本非空（footer 晚挂载会让卡片高度差 28px，变成假差异）；每档把 rect / computed 属性 / token / a11y 写进 `measure.json`，截图 `w-<宽>.png`、`card-<宽>.png`；393 额外拍一次敌意注入（`button{min-height:44px !important;height:40px !important;font-size:14px !important;padding:8px 12px !important}` + `.fairy-mchip{min-height:26px !important}`），1440 额外同步强制 `data-fairy-compact` 采一组。
+
+判定：`compare.json` 的 `geometry` 为空、`pixel` 每项 `diffRatio` / `hardRatio` 为 0（全页整图允许 ≤0.05% 的抗锯齿噪声；尺寸不一致会报 `sizeMismatch`）、`a11y` 每档 `same: true`、`errors` 里没有 pageerror。唯一已知例外是 **700px 档**：它走 compact 分支，而 compact 现在共用手机配方，卡片整体上移 10px（`margin-bottom` 10→0）并收窄 gap 与边框——这是预期差异，逐条核对后记进回归记录。
+
+## 5. 手机上改动看不到时
+
+宿主把 `early.css` 与客户端 bundle 都当静态资产缓存，不整页重载就会继续跑旧样式/旧 JS。手机上先**整页重载**（地址栏重载或关掉标签页重开，下拉刷新不算），再判断改动有没有生效。
+
+## 6. 设置写路由的 origin 判断（跨设备同步的前提）
+
+`lib/index.js` 的 `/fairy-skin/settings` 是**写**路由，靠 `sameOrigin()` 防 CSRF。它**绝不能**再退回「`origin === ctx.webServer.getOrigin()` 精确匹配」：
+
+- `getOrigin()` 只返回绑定地址 `http://127.0.0.1:3080`。用户从 `localhost:3080`、手机隧道域名、其它端口打开 GUI 时，POST 的 `Origin` 都不是这个值 → 403（GET 不受限，所以症状是「读得到、写不进」，换设备全显示默认插件）。
+- 现在的实现：先看浏览器自动带的 `Sec-Fetch-Site`（`same-origin`/`same-site` 放行、`cross-site` 拒绝），缺失时才回退到 loopback 主机名或精确 `getOrigin()` 匹配。`tools/test-settings.mjs` 里「same-origin fetch from tunnel origin accepted」与「cross-site write still rejected」两条守住这两个方向，改这个函数必须让单测全绿。
+- 客户端 `SETTINGS_ENDPOINT` 用相对路径 `/fairy-skin/settings` + `credentials: 'same-origin'`，会带上 `Sec-Fetch-Site`；不要改成绝对 URL 或跨域，否则这条判断失效。
+
+服务端改动需要宿主重新加载插件才生效；白天不动在用的 3080 实例，改完先跑 `node tools/test-settings.mjs`（route 级、无需重启），重启排维护窗口。

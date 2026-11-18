@@ -1,0 +1,90 @@
+# dsh-superagent 独立 profile（2026-11-09）：固定端口 3082，面板直接开这个端口，本机 web profile 不碰。
+# stateDir 与 web profile 阶段共用同一个，settings（飞书 / GitHub / 执行器）存在 sqlite 里，不用重配。
+- id: webserver
+  config:
+    host: 127.0.0.1
+    port: 3082
+- id: dsh-superagent
+  config:
+    stateDir: /home/ubuntu/.dsh/state/superagent-local
+- id: dsh-superagent-feishu
+  disabled: false
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: danger-full-access
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      # 2026-11-12：superagent 增加 opencode-go 的 dsf4.1（deepseek-v4.1-flash），与 web profile 同款配置。
+      # 凭据走 OPENCODE_GO_API_KEY（凭据中心 refs 里已有）；不写 api/baseURL，沿用 pi-ai 内置 catalog，
+      # 只保留这一个模型（models 列表会整体替换该 route 的 catalog）。回滚：删本段并把 agent-default-model 改回 opendes。
+      opencode-go:
+        models:
+          - id: deepseek-v4.1-flash
+            name: DeepSeek V4.1 Flash
+            contextWindow: 1000000
+            maxTokens: 384000
+            input:
+              - text
+              - image
+        apiKeyEnv: OPENCODE_GO_API_KEY
+      opendes:
+        displayName: opendes
+        apiKeyEnv: OPENDES_API_KEY
+        api: openai-responses
+        baseURL: https://amr-link.open-design.ai/v1
+        models:
+          - id: deepseek-v4.1-flash-eco
+            name: deepseek-v4.1-flash-eco
+            contextWindow: 1000000
+            maxTokens: 386000
+            input:
+              - text
+              - image
+            reasoningEfforts:
+              off: null
+              low: low
+              high: high
+              max: max
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: opencode-go
+    model: deepseek-v4.1-flash
+    reasoningEffort: max
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+
+# 2026-11-08：dsh-free-search 新增 yuanbao（腾讯云 WSA SearchPro）引擎，并设为首选。
+# key 只在凭据中心 refs.TENCENTCLOUD_WSA_APIKEY；本段只写 provider / 池顺序。
+# 回滚：删除本段（或运行 rollback-yuanbao-engine.sh）。
+- id: web-search-free
+  name: dsh-free-search
+  config:
+    provider: yuanbao
+    bingMarket: zh-CN
+    fallbackOrder: [yuanbao, exa, tavily, keenable, firecrawl, parallel, perplexity, serpbase, serply, outcrawl, agy, deepseek-tools, deepseek-official, you, baidu, kimi, aliyun, doubao, tinyfish, jina, bing, anysearch, ddg, ddg-lite, searxng, degoog, zhihu_global, zhihu_site]
+    zhPool: [yuanbao, bing, baidu, aliyun, anysearch]
+    enPool: [yuanbao, exa, tavily, keenable, firecrawl, parallel]
+
+# 2026-11-12：superagent 移植 web 宿主的 yuanbao 搜索。free-search 注册的 search provider
+# id 就是 ddg、fetch provider 是 fs-quality-fetch，这里静态指向它们（与 web 宿主一致）；
+# 不再依赖插件挂载时的运行时接管——那次接管要写 settings，插件刚装完时易撞 profile 写锁。
+- id: web
+  config:
+    searchProvider: ddg
+    fetchProvider: fs-quality-fetch

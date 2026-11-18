@@ -1,0 +1,167 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const source = fs.readFileSync(path.join(root, 'src/client/index.js'), 'utf8');
+// Exercise the exact scheduler and reasoning calculations without a browser,
+// model request, running Host, or real clock. Rendering is outside this test.
+const between = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+function scheduler(storage = new Map()) {
+  let active = 'A', draft = '', attached = false, nextTimer = 0;
+  const timers = new Map(), calls = [], notices = [], cleanups = [];
+  let fail = false, hold = null, released = 0, writes = 0;
+  const sessions = { retain(id) {
+    let releasedOnce = false;
+    return { ready: Promise.resolve({ sessionId: id, session: { async prompt(content, mode, signal, requestId) {
+      calls.push({ id, content, mode, requestId });
+      if (hold) await hold;
+      return fail ? { ok: false, error: { message: 'offline' } } : { ok: true, value: { accepted: true } };
+    } } }), release() { if (!releasedOnce) released++; releasedOnce = true; } };
+  } };
+  const context = vm.createContext({
+    Date, JSON, Number, String, AbortController, crypto: { randomUUID },
+    window: { sessionStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+      setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, ms }); return id; }, clearTimeout: (id) => timers.delete(id) },
+    ctx: { get: () => sessions }, activeSessionId: () => active, visibleSessionId: () => active,
+    readComposerText: () => draft, writeComposerText: (value) => { draft = value; writes++; return true; },
+    composerCardNode: () => ({ querySelector: () => attached ? { childElementCount: 1 } : null }),
+    renderTimerBar: () => {}, renderTimerPop: () => {}, timerPop: null, timerBar: null, removeTimerPop: () => {},
+    track: (fn) => cleanups.push(fn), showFairyToast: (text) => notices.push(text),
+    fmtClock: () => '12:00', fmtScheduledTime: () => '今天 12:00',
+  });
+  const code = between("      const TIMER_STORAGE_KEY", "      let timerBar")
+    + between("      const removeScheduled =", "      const openSendMenu =")
+    + '\nglobalThis.api = { scheduleComposerSendAt, sessionSchedules, fireScheduled, cancelScheduled, clearAllSchedules, withdrawScheduled, restoreSchedules, scheduledSends };';
+  vm.runInContext(code, context);
+  return { api: context.api, storage, calls, notices, timers, set active(v) { active = v; }, set draft(v) { draft = v; }, get draft() { return draft; },
+    set attached(v) { attached = v; }, set fail(v) { fail = v; }, set hold(v) { hold = v; }, get released() { return released; }, get writes() { return writes; },
+    dispose() { cleanups.forEach((fn) => fn()); } };
+}
+const checks = [];
+const test = async (name, fn) => { await fn(); checks.push(name); };
+await test('Five schedules per Session; cancel-all affects only the current Session', () => {
+  const s = scheduler();
+  for (const id of ['A', 'B']) { s.active = id; for (let i = 0; i < 6; i++) { s.draft = id + i; s.api.scheduleComposerSendAt(Date.now() + 60000); } }
+  assert.equal(s.api.sessionSchedules('A').length, 5); assert.equal(s.api.sessionSchedules('B').length, 5);
+  s.api.clearAllSchedules(); assert.equal(s.api.sessionSchedules('B').length, 0); assert.equal(s.api.sessionSchedules('A').length, 5);
+});
+await test('Unknown Session and attached drafts are rejected without consuming text', () => {
+  const s = scheduler(); s.active = undefined; s.draft = 'keep'; s.api.scheduleComposerSendAt(Date.now() + 60000);
+  assert.equal(s.api.scheduledSends.length, 0); assert.equal(s.draft, 'keep');
+  s.active = 'A'; s.attached = true; s.api.scheduleComposerSendAt(Date.now() + 60000);
+  assert.equal(s.api.scheduledSends.length, 0); assert.equal(s.draft, 'keep');
+});
+await test('Background deadline posts to the original Session without touching a different draft', async () => {
+  const s = scheduler(); s.draft = 'for A'; s.api.scheduleComposerSendAt(Date.now() + 60000);
+  const item = s.api.scheduledSends[0]; s.active = 'B'; s.draft = 'B draft'; const writes = s.writes;
+  await s.api.fireScheduled(item.id, false);
+  assert.equal(s.calls[0].id, 'A'); assert.equal(s.calls[0].mode, 'queue'); assert.equal(s.calls[0].content[0].text, 'for A');
+  assert.equal(s.draft, 'B draft'); assert.equal(s.writes, writes); assert.equal(s.api.scheduledSends.length, 0); assert.equal(s.released, 1);
+});
+await test('Failure retains the item; retry reuses request identity and consumes only on acceptance', async () => {
+  const s = scheduler(); s.draft = 'retry me'; s.api.scheduleComposerSendAt(Date.now() + 60000);
+  const item = s.api.scheduledSends[0]; s.fail = true; await s.api.fireScheduled(item.id, false);
+  assert.equal(s.api.scheduledSends[0].state, 'failed'); s.fail = false; await s.api.fireScheduled(item.id, true);
+  assert.equal(s.calls[0].requestId, s.calls[1].requestId); assert.equal(s.calls[0].requestId, item.requestId);
+  assert.equal(s.api.scheduledSends.length, 0); assert.equal(s.released, 2);
+});
+await test('An in-flight item cannot be submitted or cancelled twice', async () => {
+  const s = scheduler(); s.draft = 'once'; s.api.scheduleComposerSendAt(Date.now() + 60000); const item = s.api.scheduledSends[0];
+  let finish; s.hold = new Promise((resolve) => { finish = resolve; }); const inFlight = s.api.fireScheduled(item.id, false);
+  await Promise.resolve(); await s.api.fireScheduled(item.id, false); s.api.cancelScheduled(item.id);
+  assert.equal(s.api.scheduledSends.length, 1); assert.equal(s.calls.length, 1); finish(); await inFlight; assert.equal(s.api.scheduledSends.length, 0);
+});
+await test('Withdraw refuses to replace a nonempty draft and keeps the scheduled content', () => {
+  const s = scheduler(); s.draft = 'scheduled'; s.api.scheduleComposerSendAt(Date.now() + 60000); const item = s.api.scheduledSends[0];
+  s.draft = 'keep'; s.api.withdrawScheduled(item.id); assert.equal(s.draft, 'keep'); assert.equal(s.api.scheduledSends.length, 1);
+  s.draft = ''; s.api.withdrawScheduled(item.id); assert.equal(s.draft, 'scheduled'); assert.equal(s.api.scheduledSends.length, 0);
+});
+await test('Refresh preserves Session ownership/requestId and does not replay uncertain submissions', () => {
+  const s = scheduler(); s.draft = 'persist'; s.api.scheduleComposerSendAt(Date.now() + 60000); const item = s.api.scheduledSends[0]; s.dispose();
+  const next = scheduler(s.storage); next.api.restoreSchedules(); assert.equal(next.api.scheduledSends[0].requestId, item.requestId); assert.equal(next.api.scheduledSends[0].sessionId, 'A');
+  const saved = JSON.parse(s.storage.get('dsh-fairy-scheduled-sends-v2')); saved[0].state = 'sending'; s.storage.set('dsh-fairy-scheduled-sends-v2', JSON.stringify(saved));
+  const uncertain = scheduler(s.storage); uncertain.api.restoreSchedules(); assert.equal(uncertain.api.scheduledSends[0].state, 'failed'); assert.equal(uncertain.timers.size, 0);
+});
+await test('Disposing during submission blocks late writes into the next plugin generation', async () => {
+  const s = scheduler(); s.draft = 'in flight'; s.api.scheduleComposerSendAt(Date.now() + 60000); const item = s.api.scheduledSends[0];
+  let finish; s.hold = new Promise((resolve) => { finish = resolve; }); const inFlight = s.api.fireScheduled(item.id, false);
+  await Promise.resolve(); s.dispose(); const saved = s.storage.get('dsh-fairy-scheduled-sends-v2');
+  s.storage.set('dsh-fairy-scheduled-sends-v2', 'new generation'); finish(); await inFlight;
+  assert.equal(s.storage.get('dsh-fairy-scheduled-sends-v2'), 'new generation'); assert.equal(JSON.parse(saved)[0].state, 'sending'); assert.equal(s.released, 1);
+});
+await test('Long deadlines rearm instead of firing before their actual due time', () => {
+  const s = scheduler(); s.draft = 'later'; s.api.scheduleComposerSendAt(Date.now() + 3e9);
+  const timer = [...s.timers.values()][0]; assert.equal(timer.ms, 2147483000); timer.fn(); assert.equal(s.calls.length, 0);
+});
+await test('Native STOP detection: rect icon / stop label wins; send arrow never mistaken for STOP', () => {
+  const code = between('      const nativePrimaries =', '      const ensureFairySend =')
+    + '\nglobalThis.fns = { isStopButton, stopTarget, sendTarget };';
+  const btn = (svg, label) => ({
+    querySelector: (sel) => sel === 'svg rect' ? svg : null,
+    getAttribute: (n) => n === 'aria-label' ? label : null,
+  });
+  const stop = btn(true, '停止生成');
+  const stopByLabel = btn(false, 'Stop generating');
+  const send = btn(false, '发送消息');
+  const ctx = vm.createContext({});
+  vm.runInContext(code + '\nglobalThis.card = { querySelectorAll: () => [stop, send] }; globalThis.card2 = { querySelectorAll: () => [stopByLabel, send] }; globalThis.card3 = { querySelectorAll: () => [send] };', Object.assign(ctx, { stop, send, stopByLabel }));
+  ctx.card = { querySelectorAll: () => [stop, send] };
+  ctx.card2 = { querySelectorAll: () => [stopByLabel, send] };
+  ctx.card3 = { querySelectorAll: () => [send] };
+  assert.equal(ctx.fns.isStopButton(stop), true);
+  assert.equal(ctx.fns.isStopButton(stopByLabel), true);
+  assert.equal(ctx.fns.isStopButton(send), false);
+  assert.equal(ctx.fns.stopTarget(ctx.card), stop);
+  assert.equal(ctx.fns.sendTarget(ctx.card), send);
+  assert.equal(ctx.fns.stopTarget(ctx.card2), stopByLabel);
+  assert.equal(ctx.fns.stopTarget(ctx.card3), null);
+  assert.equal(ctx.fns.sendTarget(ctx.card3), send);
+});
+await test('Panel fixed labels: both zh and en fixed entries classified correctly', () => {
+  const code = between('    const PANEL_ROWS =', '    let pluginPop =')
+    + '\nglobalThis.fns = { panelLabel, isFixedLabel };';
+  const c = vm.createContext({ document: { querySelectorAll: () => [] } });
+  vm.runInContext(code, c);
+  for (const label of ['插件', 'Plugins', 'Plugin', '更多', 'More']) {
+    assert.equal(c.fns.isFixedLabel(label), true, label);
+  }
+  for (const label of ['Big Fish Armory', 'Superagent', '定时任务', '灵枢', '学习', '', 'Settings']) {
+    assert.equal(c.fns.isFixedLabel(label), false, label);
+  }
+  assert.equal(c.fns.panelLabel({ getAttribute: () => 'Plugins', textContent: '插件' }), 'Plugins');
+  assert.equal(c.fns.panelLabel({ getAttribute: () => null, textContent: '  灵枢  ' }), '灵枢');
+});
+await test('Configured reasoning IDs map one-to-one, including off and xhigh', () => {
+  const code = between('        const pctForLevel =', '        const pctFromThinkEvent =');
+  for (const levels of [[], ['high'], ['off', 'low', 'high', 'xhigh', 'max'], ['minimal', 'medium', 'high']]) {
+    const c = vm.createContext({ reasoning: { levels } }); vm.runInContext(code + '\nglobalThis.fns = {pctForLevel,levelIndexAt};', c);
+    for (let i = 0; i < levels.length; i++) { const pct = c.fns.pctForLevel(i); assert(Number.isFinite(pct)); assert.equal(c.fns.levelIndexAt(pct), i); }
+    assert(Number.isFinite(c.fns.pctForLevel(0)));
+  }
+});
+await test('Tools row is two chips (附件 / 命令) with direct file and slash paths', () => {
+  const row = between("        // Two separate buttons:", "        left.append(project, perm, tools);");
+  assert.match(row, /fairy-wrow-tools fairy-tools-split/);
+  assert.match(row, /attachName\.textContent = '附件'/);
+  assert.match(row, /cmdName\.textContent = '命令'/);
+  assert.match(row, /input\[type="file"\]/);
+  assert.match(row, /uV2eYG_add/);
+  assert.match(row, /writeComposerText\('\/'\)/);
+  assert.doesNotMatch(source, /附件 \/ 命令/);
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.match(css, /\.fairy-wing-l \.fairy-wrow-tools\.fairy-tools-split \{[^}]*gap: 6px/);
+});
+await test('Timer bar uses theme tokens with lighter alpha, not the old hardcoded fills', () => {
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.match(css, /--fairy-timer-bg: rgba\(90, 208, 255, \.028\)/);
+  assert.match(css, /--fairy-timer-bg: rgba\(10, 114, 171, \.025\)/);
+  assert.match(css, /\.fairy-timer-bar \{[\s\S]{0,300}border: 1px solid var\(--fairy-timer-edge\)/);
+  assert.match(css, /\.fairy-timer-label \{ color: var\(--fairy-text-2\); font-weight: 400/);
+  assert.doesNotMatch(css, /\.fairy-timer-label \{ color: var\(--fairy-text\); font-weight: 500/);
+  assert.doesNotMatch(css, /background: rgba\(90, 208, 255, \.07\); color: var\(--fairy-text-2\)/);
+  assert.doesNotMatch(css, /\.fairy-timer-bar \{ background: rgba\(10, 114, 171, \.06\)/);
+});
+console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));

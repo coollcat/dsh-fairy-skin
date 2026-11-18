@@ -1,0 +1,25 @@
+{
+  "name": "dsh-fairy-skin",
+  "version": "0.3.10",
+  "private": true,
+  "description": "Fairy v3 skin for the DSH Web GUI: fairy palette, eye stage, three-wing composer dock, motion and low-power optimizations; settings persist on the host (does not re-download the stylesheet inside the client bundle).",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.2 <0.4.0-0"
+  }
+}

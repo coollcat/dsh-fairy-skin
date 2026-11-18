@@ -1,0 +1,116 @@
+# Fairy skin regression plan
+
+Every UI change must update this file when it touches a listed surface, then re-check the
+matching rows. "Old bug" rows are bugs that have already regressed at least once; they are
+release blockers, not cosmetic notes.
+
+## 1. Desktop (1440×900)
+
+- [ ] Skin mounts (`data-fairy-skin="on"`); sidebar brand eye not clipped; FAIRY subtitle visible.
+- [ ] Native workspace/mode strip hidden; exactly one composer; no double dock.
+- [ ] Row 0 project opens the **existing-workspace** selector, never the new-workspace directory picker.
+- [ ] Row 1 mode opens the native preset menu with its **bottom attached to the chip top**; permission opens the access menu.
+- [ ] Row 2 model opens the **model/provider list directly** (not the effort submenu); model label updates.
+- [ ] Wing rows share one grid: left and right rows start at the same y, 28px tall, 10px gutter (card 124 tall).
+- [ ] **OLD BUG (2026-11-17)**: at ≥1000px the mode/permission chips split the permission row into two **equal halves that fill the first (project) row width**, and their height matches the first row (`--fairy-row-h`, 28px at 1440/1200). They must NOT shrink back to label width (~74/46px) or sit 2px short. The two chips' **fill / border / text colour and hover fill must equal the project row** in both light and dark themes (`rgba(90,208,255,.07)` / `.14` hover), not the fainter `.035` (or light's different blue). Below 1000px, in forced `data-fairy-compact`, and on phone the original chip sizing stays (wing is `display:none`). Regression guard: `src/client/skin.css` Round 10 + 10b blocks; rollbacks `backups/20261117-1646-perm-chips-width/`, `backups/20261117-1654-perm-chips-color/`.
+- [ ] Down to 601–999px the mode/permission chips shrink and ellipsis inside the wing; no chip leaves the card; labels still read "标准模式 / 权限" at 820.
+- [ ] Row 3 context meter spans the full right column (16 bars); model row visible; think slider is full-length, renders **one marker per model-declared effort** (3 for low/high/max, 5 for off/low/high/xhigh/max), snaps on drag, and **no dropdown/menu appears**.
+- [ ] Clicking the think bar does not focus the composer/IME; click-to-close eye still works; blink/think/glance animations run only in high effects.
+- [ ] Plugin action buttons (memory/MCP/future) align with the send button; no overlap with the wings.
+- [ ] Settings: Fairy tab reachable; four tabs 外观/动效/插件/文案; active nav is dark; theme switch dark/light/auto works; text fields apply live.
+- [ ] Session & Workspaces footer entry opens the embedded manager; header shows **no whale/GitHub logos**; sessions/workspaces data loads.
+- [ ] Collapsed sidebar shows icon-only session entry; no wrapped text.
+- [ ] Dark/light palettes readable; no white strip/scrollbar at the bottom-left of the sidebar.
+
+## 2. Phone (390×844, touch, light host)
+
+- [ ] Hero + composer visible; send/actions fully above the bottom edge.
+- [ ] Top chips (workspace/mode/permission) tappable; tapping them does not open the IME.
+- [ ] MODEL row visible above the input; tap opens the model/provider list.
+- [ ] Tablet 834: the height handle floats 2px above the card (16px tall) and a full drag stops at 240px of editor height.
+- [ ] Phone sidebar: plugin rows are 32px with brand-tinted 16px glyphs; More sits behind a hairline and is muted.
+- [ ] Composer keeps a 12px side gutter in an open session (card x=12 on a 390 viewport), same as the hero card.
+- [ ] Type scale: every skin size resolves to `--fairy-fs-micro/meta/ui/body/title`; no bare px font-size outside the hero headline.
+- [ ] Host font-size setting (14/16/18) changes the composer text and conversation body, not the UI steps.
+- [ ] Left width grip's hairline sits ~21–23px outside the column like the right one (not flush against the text).
+- [ ] Both phone rows come from one token recipe: `--fairy-chip-h`, `--fairy-chip-font`, `--fairy-chip-radius`, `--fairy-chip-pad-x`, `--fairy-row-pad-top` on `html[data-fairy-skin="on"]` (row height = chip height + pad-top), same `--fairy-line-2` border and tinted fill (no per-button font/border/fill drift). Changing a token moves both rows together; no bare px height/font-size in the row/chip rules.
+- [ ] The inline lock (`lockPhoneRows` / `lockPhoneControl` in `src/client/index.js`) reads those same tokens with `getComputedStyle` at call time and writes `height/min-height/max-height` + `font-size` with `!important`, so a host shell injecting `button{min-height:44px !important}` cannot lift row 2 above row 1.
+- [ ] The three mobile chips (`mProject` / `mMode` / `mPerm`) carry `role="button"` + `tabindex="0"`, open their menus on tap and on Enter/Space, and do not open the IME.
+- [ ] Settings panel fits the viewport; top nav **wraps** (no horizontal swipe needed); 模型/Fairy/人格 reachable.
+- [ ] Model parameters page reachable from the settings nav; fields editable.
+- [ ] No bottom-left ambient glow / white strip; dark default applies even when the host is light.
+- [ ] Manager opens and fits the visual viewport; no header logos.
+
+## 3. Tablet (1524×1016, touch, light host)
+
+- [ ] Composer shows all three rows plus the send row on first paint; no need to tap the input.
+- [ ] Send click works (custom send on touch/tablet); memory/MCP/attachment reachable.
+- [ ] Sidebar plugin rows compact; **no flex-filled empty space after the last plugin**; clear separator before 工作区.
+- [ ] Sidebar footer entry and 更多 sit at the bottom edge; no white strip above the footer.
+- [ ] Context meter full width; think slider full width; direct effort Low/High/Max with no menu.
+- [ ] Settings panel readable; nav reachable; active nav dark; no white pill.
+- [ ] Session manager dialog fits; two header logos hidden.
+
+## 4. Cross-cutting
+
+- [ ] Default theme dark (host light must not leak a white settings panel).
+- [ ] No bottom-left ambient glow; eye glow is allowed only around the hero eye.
+- [ ] High effects animate; low effects stop continuous eye/wave/grain; manager client lazy-loads.
+- [ ] Console has no errors after a full page load and each interaction.
+- [ ] `tools/build.mjs` runs; `tools/verify.mjs` runs (update expected bar count/slider width when the design changes).
+- [ ] Before/after screenshots refreshed in `docs/screenshots` for UI changes.
+
+## Change protocol
+
+1. Read this list before editing; name the rows the change may touch.
+2. Make the smallest change; add an explicit regression check if a row was not covered.
+3. Re-run the affected viewport(s); fix old-bug rows first.
+4. Update this file and the PR body with what was checked and what remains.
+
+---
+
+## 变更记录（索引）
+
+历史轮次的逐行中间数据与截图已归档到 `backups/20261118-144800-doc-probe-cleanup/docs/REGRESSION.md`。
+这里只保留结论与防复发规则；回归矩阵（上面 §1–4）才是每次改动要逐条核对的活文档。
+
+| 轮次 | 日期 | 版本 | 结论 / 防复发点 |
+| --- | --- | --- | --- |
+| Base | 11-15 | 0.2.x | 定时条、手机文字编辑、compact 挤压、侧栏对齐落地 |
+| R2 / R3 | 11-15 | 0.2.x | 定时条四动作；档位从宿主 levels 取，不写死点数 |
+| R2 / R3 | 11-16 | 0.2.32 | 定时发送 / 宽度 / 思考档位；启动交接 |
+| 单一真源 | 11-17 | 0.3.2 | token / compact / vendor 收敛到一处，见 MAINTENANCE §1–3 |
+| perm 宽度 / 配色 | 11-17 | 0.3.6 | ≥1000px 两 chip 等宽撑满第一行、同配色；**新按钮必须照抄** |
+| 暂停/恢复态 | 11-17 | 0.3.8 | 映射修复 |
+| P1/P2 收尾 | 11-17 | 0.3.9 | STOP 走 scoped cancel；浮层内双 Esc；插件显隐中英双收；rev 算法按 mtime/ctime/size |
+| 树层级 / 插件入口 | 11-18 | 0.3.9 | 行 padding 用 `calc(… + var(--dsh-workspace-indent))`；`make` 提到模块级 |
+| 设置页开关 | 11-18 | 0.3.9 | `renderToggle` 三元分支写反 → 点击空操作（已修） |
+| 定时条变浅 / 按钮拆分 | 11-18 | 0.3.10 | 见下方 A |
+| 按钮尺寸对齐 | 11-18 | 0.3.10 | 见下方 B |
+
+## 防复发硬约束（从历史 bug 提炼）
+
+1. **左翼三行同一套契约**：project 行高 `--fairy-row-h`（28px）；≥1000px 时 perm 与 tools 两行
+   都要 `padding:0 !important`、两 chip `flex:1 1 0 !important`、填充 `.07` / hover `.14`。
+   新加的 chip 只套 `.fairy-chip` 默认会变成 76×26，与第一行不齐——照抄这套规则。
+2. **档位从数据来**：reasoning levels 读宿主数组，换模型立刻重建，不写死点数。
+3. **定时条绑 sessionId**：切走收起、切回重建；刷新时「发送中」降级为失败，不盲发。
+   调色只动 `--fairy-timer-*` token，几何 / 四动作 / 浮层不动。
+4. **浮层归属**：fairy 浮层挂 body，宿主 Escape 处理器会排除；浮层内的停止需双 Esc 特判。
+5. **中英双收**：插件固定项 label 必须同时匹配中英，否则英文 GUI 出现点不掉的幽灵开关。
+6. **三套缓存身份独立**：客户端 rev=mtime/ctime/size；`early.css`=内容哈希；
+   `session-manager-client.js`=mtime+size。排查「改了没生效」分开核对，别混。
+
+## 最近两轮结论（0.3.10）
+
+**A. 定时条变浅 + 附件/命令拆分**：新增 `--fairy-timer-bg` / `--fairy-timer-edge`，亮 `.025/.045`、
+暗 `.028/.045`（原 `.06/.09`、`.07/.10`）；「定时」500→400 且降为次文字色。左翼 tools 行拆成
+并排两 chip：附件走 `input[type=file].click()`（兜底 Add→File），命令聚焦输入框写 `/`（同手机端路径）。
+
+**B. 按钮尺寸对齐**：A 落地后新 chip 只有 76×26，与上面 perm chip 的 84×28 不一致（用户反馈「大小不对」）。
+补上 height token + ≥1000px 的 padding/flex/填充规则后，附件、命令实测 84×28，与 perm chip、项目行对齐。
+
+## 验证
+
+按 [MAINTENANCE.md §4](MAINTENANCE.md) 的 `visual-baseline` / `visual-compare` 配方做多档前后对比；
+定时条与按钮交互的本轮实测截图在 `preview/timer-tools-*.png`。

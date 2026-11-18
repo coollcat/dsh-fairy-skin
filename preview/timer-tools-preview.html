@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>定时条变浅 + 附件/命令拆分 — 静态预览</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+  .toolbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d; }
+  .toolbar h1 { font-size: 14px; margin: 0 12px 0 0; font-weight: 600; }
+  .toolbar .group { display: flex; gap: 4px; align-items: center; }
+  .toolbar .group > span { color: #8b949e; font-size: 12px; margin-right: 2px; }
+  .toolbar button { border: 1px solid #30363d; background: #21262d; color: #c9d1d9; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .toolbar button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .note { color: #8b949e; font-size: 11px; margin-left: auto; }
+  .wrap { padding: 18px; }
+  .panes { display: flex; gap: 18px; flex-wrap: wrap; }
+  .pane { flex: 1 1 460px; min-width: 360px; }
+  .pane > .label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; font-size: 13px; }
+  .pane .badge { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 10px; }
+  .badge.before { background: rgba(248,81,73,.15); color: #ff7b72; }
+  .badge.after { background: rgba(63,185,80,.15); color: #56d364; }
+  .stage { border: 1px solid #30363d; border-radius: 10px; padding: 14px; background: #0b0f14; overflow: hidden; }
+  .stage .hint { color: #8b949e; font-size: 11px; margin-bottom: 10px; }
+  .frame { width: 100%; max-width: 720px; margin: 0 auto; position: relative; }
+
+  /* ── fairy skin tokens (copied from src/client/skin.css) ───────────── */
+  .fairy {
+    --fs-micro: 11px; --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    --wing-l: 176px; --wing-r: 190px;
+    --chip-h: 28px; --radius: 12px;
+    font-family: var(--sans);
+  }
+  .fairy.theme-light {
+    --bg: #eaf0f6; --text: #16232e; --text-2: #4a5d6d; --text-3: #7b8fa0;
+    --brand: #0a72ab; --line-2: rgba(20,80,120,.09); --chip-fill: rgba(10,114,171,.035);
+    --card: rgba(255,255,255,.90); --card-edge: rgba(20,80,120,.16);
+    --shadow: 0 20px 50px -24px rgba(20,50,74,.45), 0 1px 0 rgba(255,255,255,.9) inset;
+    --row-hover: rgba(10,114,171,.07);
+    --timer-bg: rgba(10,114,171,.06); --timer-border: rgba(20,80,120,.09);
+    --dot: #2ea043;
+  }
+  .fairy.theme-dark {
+    --bg: #060d18; --text: #e6f1fa; --text-2: #9db0c2; --text-3: #657b90;
+    --brand: #5ad0ff; --line-2: rgba(110,205,255,.10); --chip-fill: rgba(90,208,255,.035);
+    --card: rgba(9,22,38,.88); --card-edge: rgba(110,205,255,.22);
+    --shadow: 0 22px 60px -22px rgba(0,0,0,.94), 0 1px 0 rgba(110,205,255,.12) inset;
+    --row-hover: rgba(90,208,255,.075);
+    --timer-bg: rgba(90,208,255,.07); --timer-border: rgba(110,205,255,.10);
+    --dot: #4ade80;
+  }
+  /* "lighter" variants — proposed */
+  .fairy.theme-light.lighter { --timer-bg: rgba(10,114,171,.025); --timer-border: rgba(20,80,120,.045); }
+  .fairy.theme-dark.lighter  { --timer-bg: rgba(90,208,255,.028); --timer-border: rgba(110,205,255,.045); }
+  .fairy.theme-light.lighter2 { --timer-bg: transparent; --timer-border: rgba(20,80,120,.07); }
+  .fairy.theme-dark.lighter2  { --timer-bg: transparent; --timer-border: rgba(110,205,255,.07); }
+
+  .fairy .canvas { background: var(--bg); border-radius: 8px; padding: 16px 0 18px; }
+  .fairy .dock {
+    display: grid; grid-template-columns: var(--wing-l) minmax(0,1fr) var(--wing-r);
+    gap: 12px; padding: 0 18px; align-items: end;
+  }
+  .fairy .col { display: flex; flex-direction: column; gap: 10px; }
+  .fairy .chip {
+    height: var(--chip-h); border: 1px solid var(--line-2); border-radius: 7px;
+    background: var(--chip-fill); color: var(--text-2); font-size: var(--fs-micro);
+    display: flex; align-items: center; gap: 6px; padding: 0 8px; white-space: nowrap;
+  }
+  .fairy .chip .ic { width: 12px; height: 12px; display: inline-flex; color: var(--text-3); flex: none; }
+  .fairy .chip svg { width: 12px; height: 12px; }
+  .fairy .chip .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fairy .chip .chev { color: var(--text-3); }
+  .fairy .perm { display: flex; gap: 6px; }
+  .fairy .perm .chip { flex: 1; justify-content: center; }
+  .fairy .chip .d { width: 6px; height: 6px; border-radius: 50%; background: var(--dot); flex: none; }
+  .fairy .tools { background: transparent !important; border-color: transparent !important; }
+  .fairy .tools-split { display: flex; gap: 6px; }
+  .fairy .tools-split .chip { flex: 1; justify-content: flex-start; padding: 0 6px; }
+  .fairy .tools-split .chip.cmd { color: var(--text-2); }
+
+  .fairy .card {
+    grid-column: 2; background: var(--card); border: 1px solid var(--card-edge);
+    border-radius: var(--radius); box-shadow: var(--shadow); min-height: 124px; padding: 10px 12px;
+  }
+  .fairy .input { color: var(--text-3); font-size: 12px; padding: 4px 2px 24px; }
+  .fairy .input .slash { color: var(--brand); }
+  .fairy .memory { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-micro); }
+  .fairy .memory .d { width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
+  .fairy .right { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .fairy .wave { height: 22px; display: flex; align-items: flex-end; gap: 2px; }
+  .fairy .wave i { display: block; width: 3px; background: var(--brand); opacity: .35; border-radius: 2px; }
+  .fairy .model { height: 28px; min-width: 150px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--chip-fill); color: var(--text-2); font-size: var(--fs-micro); display: flex; align-items: center; justify-content: center; }
+  .fairy .sendrow { display: flex; align-items: center; gap: 8px; }
+  .fairy .send { width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .fairy .gridbtn { width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-size: 12px; }
+
+  /* timer bar */
+  .fairy .timerwrap { grid-column: 1 / -1; margin-bottom: 6px; }
+  .fairy .timer {
+    display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px;
+    border-radius: 8px; border: 1px solid var(--timer-border); background: var(--timer-bg);
+    color: var(--text-2); font: 400 var(--fs-micro)/1.4 var(--sans);
+  }
+  .fairy .timer .ico { display: inline-flex; color: var(--brand); flex: none; }
+  .fairy .timer .ico svg { width: 13px; height: 13px; }
+  .fairy .timer .label { color: var(--text); font-weight: 500; flex: none; }
+  .fairy .timer .meta { color: var(--brand); font-weight: 600; flex: none; }
+  .fairy .timer .preview { flex: 1 1 100px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); }
+  .fairy .timer .acts { display: flex; gap: 2px; margin-left: auto; flex: none; }
+  .fairy .timer .acts span { padding: 0 5px; height: 22px; line-height: 22px; border-radius: 5px; color: var(--text-2); }
+  .fairy .timer .acts span.danger { color: #e0555c; }
+  /* lighter-sub variant: only text weight/color softened, geometry untouched */
+  .fairy.lighter .timer .label { font-weight: 400; color: var(--text-2); }
+  .fairy.lighter .timer .meta { font-weight: 500; color: var(--text-2); }
+  .fairy.lighter .timer .ico { opacity: .75; }
+
+  .callouts { margin-top: 12px; display: grid; gap: 6px; }
+  .callout { font-size: 11px; color: #8b949e; border-left: 2px solid #1f6feb; padding-left: 9px; }
+  .callout b { color: #c9d1d9; font-weight: 600; }
+  .diff { margin-top: 22px; border-top: 1px solid #30363d; padding-top: 16px; }
+  .diff h2 { font-size: 14px; margin: 0 0 10px; }
+  pre { background: #0b0f14; border: 1px solid #30363d; border-radius: 8px; padding: 12px; overflow: auto; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: #c9d1d9; }
+  pre .del { color: #ff7b72; } pre .add { color: #56d364; } pre .cm { color: #8b949e; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 12px; }
+  th, td { border: 1px solid #30363d; padding: 6px 9px; text-align: left; }
+  th { background: #161b22; color: #8b949e; font-weight: 500; }
+  td code { color: #79c0ff; font-size: 11px; }
+  .legend { font-size: 11px; color: #8b949e; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <h1>定时条变浅 · 附件/命令拆分</h1>
+  <div class="group"><span>主题</span><button data-theme="light" class="on">亮</button><button data-theme="dark">暗</button></div>
+  <div class="group"><span>宽度</span><button data-width="720" class="on">宽</button><button data-width="560">中</button><button data-width="393">手机</button></div>
+  <div class="group"><span>变浅档</span><button data-level="lighter" class="on">轻</button><button data-level="lighter2">更轻</button></div>
+  <div class="note">静态预览 · 真实代码未改</div>
+</div>
+
+<div class="wrap">
+  <div class="panes">
+    <section class="pane">
+      <div class="label"><span class="badge before">BEFORE</span> 现状（0.3.9）</div>
+      <div class="stage">
+        <div class="hint">现在：定时条底色/边框偏实，「附件 / 命令」是同一个按钮。</div>
+        <div class="frame fairy theme-light" data-frame="before" style="max-width:720px">
+          <div class="canvas">
+            <div class="dock">
+              <div class="timerwrap"><div class="timer">
+                <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l2.8 1.8"/></svg></span>
+                <span class="label">定时</span><span class="meta">今天 12:00</span>
+                <span class="preview">目标现在感觉1：材质和工艺差距太大了，很多材质没有完全翻译过来。2：对整个技术流程做一个检查修正。</span>
+                <span class="acts"><span>改时间</span><span>直接发送</span><span>撤回</span><span class="danger">删除</span></span>
+              </div></div>
+              <div class="col">
+                <div class="chip"><span class="ic">📁</span><span class="grow">furia-web</span><span class="chev">⌄</span></div>
+                <div class="perm"><div class="chip">标准模式</div><div class="chip"><i class="d"></i>完全权限</div></div>
+                <div class="chip tools"><span class="ic">＋</span><span>附件 / 命令</span></div>
+              </div>
+              <div class="card"><div class="input">描述你想要构建的内容，<span class="slash">/</span> 调用指令，@ 文件或对话</div><div class="memory"><i class="d"></i>记忆开</div></div>
+              <div class="right"><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="model">Hy4 flash FreeMax</div><div class="sendrow"><span>⊞</span><span class="send">↑</span><span class="gridbtn">▦</span></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="callouts">
+          <div class="callout"><b>① 定时条</b>：亮色 <code>rgba(10,114,171,.06)</code> + 边框 <code>.09</code>；暗色 <code>rgba(90,208,255,.07)</code> + 边框 <code>.10</code>。整条偏实、抢眼。</div>
+          <div class="callout"><b>② 工具行</b>：一个 <code>.fairy-wrow-tools</code>，点击只弹原生 Add 菜单（File / Plan…），「命令」没有直达入口。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="label"><span class="badge after">AFTER</span> 提议改法</div>
+      <div class="stage">
+        <div class="hint">改后：定时条底色/边框减半、文字降一档；按钮拆成「附件」「命令」两个并排，行高与坞高不变。</div>
+        <div class="frame fairy theme-light lighter" data-frame="after" style="max-width:720px">
+          <div class="canvas">
+            <div class="dock">
+              <div class="timerwrap"><div class="timer">
+                <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l2.8 1.8"/></svg></span>
+                <span class="label">定时</span><span class="meta">今天 12:00</span>
+                <span class="preview">目标现在感觉1：材质和工艺差距太大了，很多材质没有完全翻译过来。2：对整个技术流程做一个检查修正。</span>
+                <span class="acts"><span>改时间</span><span>直接发送</span><span>撤回</span><span class="danger">删除</span></span>
+              </div></div>
+              <div class="col">
+                <div class="chip"><span class="ic">📁</span><span class="grow">furia-web</span><span class="chev">⌄</span></div>
+                <div class="perm"><div class="chip">标准模式</div><div class="chip"><i class="d"></i>完全权限</div></div>
+                <div class="tools-split"><div class="chip tools"><span class="ic">＋</span><span>附件</span></div><div class="chip tools cmd"><span class="ic">⌘</span><span>命令</span></div></div>
+              </div>
+              <div class="card"><div class="input">描述你想要构建的内容，<span class="slash">/</span> 调用指令，@ 文件或对话</div><div class="memory"><i class="d"></i>记忆开</div></div>
+              <div class="right"><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="model">Hy4 flash FreeMax</div><div class="sendrow"><span>⊞</span><span class="send">↑</span><span class="gridbtn">▦</span></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="callouts">
+          <div class="callout"><b>① 定时条</b>：底色、边框减半；「定时」去粗降色，时间改文字色。几何/位置/按钮一个不动。</div>
+          <div class="callout"><b>② 工具行</b>：同一行内并排两个 chip。<b>附件</b> → 直接拉起原生文件选择（兜底点 Add→File）；<b>命令</b> → 输入框写 <code>/</code> 唤起斜杠指令（同手机端行为）。</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="diff">
+    <h2>改动清单（拟）</h2>
+    <table>
+      <tr><th>位置</th><th>现状</th><th>拟改</th><th>影响面</th></tr>
+      <tr><td><code>skin.css</code> 定时条底色</td><td>亮 <code>.06</code> / 暗 <code>.07</code></td><td>亮 <code>.025</code> / 暗 <code>.028</code>（「更轻」档：透明）</td><td>仅 <code>.fairy-timer-bar</code></td></tr>
+      <tr><td><code>skin.css</code> 定时条边框</td><td>亮 <code>.09</code> / 暗 <code>.10</code></td><td>亮/暗 <code>.045</code>（「更轻」档：<code>.07</code> 但无底色）</td><td>同上</td></tr>
+      <tr><td><code>skin.css</code> 条内文字</td><td>「定时」500 + 主文字色；时间品牌色 600</td><td>400 + 次文字色；时间次文字色 500；图标 opacity .75</td><td>可读性仍达标（对比度 ≥ 4.5:1）</td></tr>
+      <tr><td><code>index.js</code> 工具行</td><td>1 个 <code>.fairy-wrow-tools</code>，文案「附件 / 命令」，click→Add 菜单</td><td>2 个 chip：<code>附件</code>（fileInput.click，兜底 Add→File）、<code>命令</code>（写 <code>/</code>）</td><td>仍 3 行左翼，<code>--fairy-dock-min</code> 不动</td></tr>
+      <tr><td><code>tools/verify.mjs</code></td><td>无对应断言</td><td>加 2 条：两按钮文案/存在性、附件与命令各自 click 行为</td><td>回归台账补一行</td></tr>
+    </table>
+    <div class="legend">说明：预览里的图标用字符近似，真代码沿用现有 SVG 与 CLASS 哈希前缀，不自造新控件。</div>
+  </div>
+
+  <div class="diff">
+    <h2>交互流程</h2>
+<pre><span class="cm">// 附件</span>
+点「附件」 → card.querySelector('input[type=file]').click()
+         → 没有 fileInput 时：clickNative('.uV2eYG_add') → 150ms 后点含「File / 添加文件」的 menuitem
+
+<span class="cm">// 命令</span>
+点「命令」 → blurComposer() → writeComposerText('/') → 聚焦输入框
+         → 与手机端 .fairy-mobile-cmd 完全同一条路径
+
+<span class="cm">// 定时条（纯样式，无 JS 行为变化）</span>
+仍由 renderTimerBar() 按 sessionId 挂到 card 前；改时间/直接发送/撤回/删除、浮层、多会话归属全部不动</pre>
+  </div>
+
+  <div class="diff">
+    <h2>架构图</h2>
+<pre>src/client/index.js  ensureWings(card)
+  ├─ left wing: project │ perm │ <span class="add">[tools]  →  [附件][命令]</span>
+  │                              │           │
+  │                              │           └─ writeComposerText('/')   (复用 mobileCmd)
+  │                              └─ fileInput.click() → Add→File 兜底    (复用 mobileUpload)
+  └─ timer bar: renderTimerBar()  →  <span class="add">skin.css 仅调色</span>（几何、归属、浮层、动作不变）
+
+src/client/skin.css  html[data-fairy-skin="on"] .fairy-timer-bar { … }  ← 底色/边框/字色
+                     html[data-fairy-skin="on"] .fairy-wrow-tools      ← 拆成 .tools-split 两个 chip
+                     亮/暗两套 token 分别覆盖；compact 与手机断点不动</pre>
+  </div>
+</div>
+
+<script>
+  const frames = [...document.querySelectorAll('[data-frame]')];
+  const setTheme = (t) => {
+    frames.forEach(f => { f.className = 'fairy theme-' + t + (f.dataset.frame === 'after' ? ' lighter' : ''); f.dataset.level = 'lighter'; });
+    document.querySelectorAll('[data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+  };
+  const setWidth = (w) => { frames.forEach(f => f.style.maxWidth = w + 'px'); document.querySelectorAll('[data-width]').forEach(b => b.classList.toggle('on', b.dataset.width === w)); };
+  const setLevel = (l) => {
+    const after = document.querySelector('[data-frame="after"]');
+    after.className = 'fairy theme-' + (document.querySelector('[data-theme].on').dataset.theme) + ' ' + l;
+    after.dataset.level = l;
+    document.querySelectorAll('[data-level]').forEach(b => b.classList.toggle('on', b.dataset.level === l));
+  };
+  document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => setTheme(b.dataset.theme));
+  document.querySelectorAll('[data-width]').forEach(b => b.onclick = () => setWidth(b.dataset.width));
+  document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => setLevel(b.dataset.level));
+</script>
+</body>
+</html>

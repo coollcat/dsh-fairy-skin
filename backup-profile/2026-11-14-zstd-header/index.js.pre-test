@@ -1,0 +1,58 @@
+/** Host half: Fairy presentation plus a lazily mounted session/workspace manager. */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export const name = 'fairy-skin';
+// The manager host is imported on the first manager open, but its services
+// must be declared at boot so the loader gives us the ctx they need.
+export const inject = [
+  'webServer',
+  'workspaceRegistry',
+  'sessions',
+  'agents',
+  'sessionPersistence',
+  'agentPresets',
+  'connection',
+];
+
+export function apply(ctx) {
+  let hostReady = null;
+  const ensureHost = () => {
+    if (!hostReady) {
+      hostReady = import('../vendor/session-manager/lib/index.js')
+        .then((manager) => { manager.apply(ctx); })
+        .catch((error) => {
+          ctx.logger?.warn?.('[fairy-skin] session manager host failed', error);
+          throw error;
+        });
+    }
+    return hostReady;
+  };
+
+  try {
+    const clientFile = fileURLToPath(new URL('./session-manager-client.js', import.meta.url));
+    if (ctx.webServer && typeof ctx.webServer.register === 'function') {
+      ctx.effect(() => ctx.webServer.register({
+        kind: 'prefix',
+        path: '/fairy-skin/session-manager-client.js',
+        handler: async (req, res) => {
+          try {
+            await ensureHost();
+            const body = readFileSync(clientFile);
+            res.writeHead(200, {
+              'content-type': 'application/javascript; charset=utf-8',
+              'cache-control': 'public, max-age=31536000, immutable',
+              'content-length': String(body.length),
+            });
+            res.end(body);
+          } catch (error) {
+            res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' });
+            res.end('fairy session manager unavailable');
+          }
+        },
+      }));
+    }
+  } catch (error) {
+    ctx.logger?.warn?.('[fairy-skin] session manager client route failed', error);
+  }
+}
