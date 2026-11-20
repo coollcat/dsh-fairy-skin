@@ -115,3 +115,36 @@ node tools/build.mjs          # 由主构建者执行
    侧栏 `retainAccountKeys` 立刻 `Object.entries(undefined)` 抛错，整个 `sidebar.workspaces` 槽崩溃
    （工作区树消失）。`completeWorkspaceView()` 负责补齐，读/写/种子三处共用；不要绕过它直接
    `JSON.stringify(view)`。0.3.12 首次上线时踩过这个坑，修好后在 route 测试里锁住字段全集。
+
+## 11. 会话列表加速（宿主侧，`lib/list-accel.js`）
+
+`/api/session/list` 是每次开页都要走的一次宿主扫描，成本与「存档会话数 × 每个会话的头部解析 + 投影视图」
+线性相关。578 个会话时实测 3–4.6s（宿主同时在跑 Agent 时更慢），侧栏工作区行先出来、会话行要等。
+fairy 把工作区树用 `<head>` 种子先画出来，所以这个等待被放大了——但慢本身是 DSH 默认行为
+（客户端 `refreshList()` 每次整页都重新拉全量，宿主没有列表缓存；SQLite 索引只服务 `search`，
+`listSessions` 仍走 persistence 全量扫描）。所以加速放在宿主侧、随 skin 一起发。
+
+两个补丁都打在实时服务的原型上（`installListAccel`），不改进 DSH 安装目录：
+
+1. **冷行缓存**：包住 `sessionController.listState.list()`（`ApiSessionList`）。实时会话永远现场
+   `summaryFor()`，只有「冷」行（存档日志）进缓存；缓存按 120s TTL + `session/created`/
+   `session/disposed` 事件做 stale-while-revalidate，`disposed` 时先把该会话的最后一份 summary
+   塞进冷表，避免「代理刚休眠、侧栏就少一行」。
+2. **头部 memo**：包住 `sessionPersistence.readGenerationHeader()`（仅列表路径，`expectedId` 非空
+   的开页路径绕过），按 `size:mtimeNs:ino` 校验，追加/替换都会 miss。
+
+硬约定：
+
+- **不要把实时行放进缓存**。实时行的 `running/updatedAt/blank/标题` 来自内存投影，缓存住会直接
+  让侧栏状态停在上一秒；`compose()` 每次都重算它们。
+- **`_request`/`remoteAccess` 过滤不在这层**：控制器在 `list()` 之后按 peer 过滤，别把过滤后的
+  结果缓存起来——那会把一个 peer 的可见集合泄漏给另一个。
+- **失效键是事件 + TTL，不是「每次请求都重扫」**：`session/created`、`session/disposed` 触发
+  后台重扫（5s 节流）；外部进程往同目录写日志不在覆盖范围内，靠 TTL。
+- **可以整体关掉**：`FAIRY_SKIN_LIST_ACCEL=off` 环境变量跳过安装，用于对照实验与排障。
+- 形状不对（方法改名/换实现）时补丁自动退回原方法并打一行 `[fairy-skin] list accel ...` 到 stdout
+  （插件 logger 的 info 可能被级别过滤，排查看 stdout）。
+- 宿主只会在**启动时**加载 `lib/index.js`；改完这篇代码要重启宿主（维护窗口）才生效，热挂载只在
+  验证时用临时行，验证完删掉（本仓库不留一次性探针行）。
+- 验收：`node tools/test-list-accel.mjs`（纯单测，无需宿主）；改代码前后用
+  `node tools/bench-list.mjs` 量 `list()` 的耗时与 miss 数。

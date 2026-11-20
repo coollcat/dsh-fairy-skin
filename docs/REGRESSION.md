@@ -96,6 +96,7 @@ release blockers, not cosmetic notes.
 | 删插件页 / 命令保草稿 / 视图同步 | 11-20 | 0.3.12 | 见下方 E |
 | Compact 发送键归位 | 11-20 | 0.3.13 | 见下方 F |
 | 总开关（插件关所有关） | 11-21 | 0.3.14 | 见下方 G |
+| 会话列表宿主加速 | 11-21 | 0.3.15 | 见下方 H |
 
 ## 防复发硬约束（从历史 bug 提炼）
 
@@ -171,6 +172,30 @@ release blockers, not cosmetic notes.
   浏览器上下文读到标记也是 off；设置里卡片可点，点后本设备与全新设备都恢复。
 - 插件本身保持安装且启用（不写 `disabled: true`），所以随时能在 GUI 里开回来，无需改
   patch / 重载宿主 / 卸载重装。
+
+## 0.3.15 结论
+
+**H. 会话列表宿主侧加速**：`/api/session/list` 每次开页都要全量扫存档，578 个会话实测
+3.0–4.6s（宿主跑着 Agent 时更慢）。侧栏的工作区行由 fairy 的 `<head>` 种子先画出来，所以
+「文件夹先出、会话行等一会」被放大；但慢本身是 DSH 默认行为——客户端 `refreshList()` 每次
+整页重新拉全量、没有客户端缓存，SQLite 索引只服务 `search`（`SqliteSessionQueryEngine` 只
+重写 `searchSessions/searchEvents`），`listSessions` 仍走 persistence 全量扫描 + 每个会话
+的投影视图。
+
+补丁随 skin 发（`lib/list-accel.js`，`apply` 时装），不改进 DSH 安装目录：
+
+- 冷行缓存挂在 `sessionController.listState.list()`：实时会话永远现场 `summaryFor()`，只缓存
+  存档会话的 summary；120s TTL + `session/created` / `session/disposed` 触发后台重扫，
+  `disposed` 时先把最后一份 summary 放进冷表（防「代理刚休眠、侧栏少一行」）。
+- 头部 memo 挂在 `sessionPersistence.readGenerationHeader()`，按 `size:mtimeNs:ino` 校验，
+  追加/替换都 miss；`expectedId` 非空的开页路径直接走原方法。
+- 实测（3080 实机，两个 Agent 在跑）：API 3.0–4.6s → 0.12–0.45s；浏览器整页从
+  `/api/session/list` 的 8.3s/3.5s 降到 0.35–0.45s，套装件冷载 10.9s → 热载 4.2–4.5s 出现
+  12 行会话。单独 benchmark（`node tools/bench-list.mjs`）：673ms → 430ms，miss 568/次。
+- 防复发：实时行不进缓存；`remoteAccess` 过滤后的结果不缓存（在控制器层之后过滤）；失效只走
+  事件 + TTL；`FAIRY_SKIN_LIST_ACCEL=off` 可整体关；形状不对自动退回原方法。
+- 宿主只在启动时加载 `lib/index.js`，所以补丁要重启宿主才常驻；本轮用临时挂载行验证，验证完
+  已删除（profile 里无残留行）。
 
 ## 最近两轮结论（0.3.10）
 
