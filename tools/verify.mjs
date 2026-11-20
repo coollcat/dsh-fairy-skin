@@ -254,6 +254,16 @@ await test('Workspace view client: wraps setItem, posts the native store writes,
   cleanups.forEach((fn) => fn());
   assert.doesNotMatch(String(Storage.prototype.setItem), /fairyWorkspaceViewSync|workspace-view/);
 });
+await test('Compact tablet uses the native send, not the 232px wing proxy', () => {
+  const block = between('        // A narrow chat column (both sidebars open on a tablet)', '      const syncComposerStructure =');
+  assert.match(block, /const compact = ROOT\.hasAttribute\('data-fairy-compact'\)/);
+  assert.match(block, /const tabletTouch = !compact && window\.innerWidth > 720/);
+  assert.match(block, /else if \(compact\) native\.style\.setProperty\('display', 'inline-flex', 'important'\)/);
+  assert.match(block, /fairySend\.style\.removeProperty\('display'\)/);
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-send \{ display: none !important; \}/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.uV2eYG_primary \{ display: inline-flex !important; \}/);
+});
 await test('Timer bar uses theme tokens with lighter alpha, not the old hardcoded fills', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /--fairy-timer-bg: rgba\(90, 208, 255, \.028\)/);

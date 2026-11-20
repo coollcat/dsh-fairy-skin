@@ -18,6 +18,7 @@ release blockers, not cosmetic notes.
 - [ ] Clicking the think bar does not focus the composer/IME; click-to-close eye still works; blink/think/glance animations run only in high effects.
 - [ ] Plugin action buttons (memory/MCP/future) align with the send button; no overlap with the wings.
 - [ ] Settings: Fairy tab reachable; one scrolling page (特效/外观/插件/高级文案); active nav is dark; theme switch dark/light/auto works; text fields apply live.
+- [ ] **Compact 发送键归位**: with both sidebars open on a coarse-pointer tablet (chat column <720px, `data-fairy-compact`), the send/STOP is the **native** primary at the card's bottom-right (right ≈12px); the tablet `.fairy-send` proxy must be hidden. It used to keep its 232px right-wing offset and floated mid-composer next to 记忆开. Regression test: `tools/verify.mjs` compact-send block; CSS compact override + `updateRunningFlag` compact branch.
 - [ ] **命令 chip 不吞草稿**: with `hello world` in the composer, clicking 附件旁的命令 opens the native command menu anchored at the caret and the draft **stays byte-identical** (desktop wing + phone row). An empty composer still falls back to `/`; a non-empty draft with no native `+` is left untouched (toast only).
 - [ ] **No sidebar plugin popover page**: clicking the 「插件」/Plugins group heading in the sidebar behaves natively; no `.fairy-plugin-pop` card appears. Show/hide lives only in Fairy settings → 插件.
 - [ ] **Sidebar view syncs**: Group by / order / archived filter chosen on device A is what device B paints on its first frame (host `storages/fairy-skin/workspace-view.json`, seeded by a `<head>` script). Changing it in either browser writes the host file within ~1s.
@@ -92,6 +93,7 @@ release blockers, not cosmetic notes.
 | 按钮尺寸对齐 | 11-18 | 0.3.10 | 见下方 B |
 | 模型右侧团队按键 | 11-18 | 0.3.11 | 见下方 C |
 | 删插件页 / 命令保草稿 / 视图同步 | 11-20 | 0.3.12 | 见下方 E |
+| Compact 发送键归位 | 11-20 | 0.3.13 | 见下方 F |
 
 ## 防复发硬约束（从历史 bug 提炼）
 
@@ -140,6 +142,15 @@ release blockers, not cosmetic notes.
 会话行 7.46s vs 8.13s——**会话行慢在宿主列举 534 个已存 session，不是皮肤**；皮肤只占
 冷启动 JS/CSS 的一小部分。要再快只有两个方向：宿主侧给 session list 加跨进程头缓存，
 或把旧 session 移出 `.dsh/sessions`（数据操作，需用户确认）。
+
+## 0.3.13 结论
+
+**F. Compact 下的发送键位置**：用户截图是平板/安卓 App 同时打开右侧栏（聊天列 410px），
+`data-fairy-compact` 生效、三翼隐藏，但平板媒体查询仍把发送代理放在 `right:232px`（给右翼留的
+位置），于是发送键飘到「记忆开」旁边。修法：`updateRunningFlag` 把 compact 视为手机组合，
+隐藏 `.fairy-send`、把原生 `.uV2eYG_primary` 以内联 `display:inline-flex !important` 恢复
+（只有内联能压过平板样式的 `display:none !important`），原生按钮由手机组合定位在右下
+（实测 32×32，right≈13px）。CSS 同步加 compact 兜底规则。宽列平板仍走右翼代理（right:232px）。
 
 ## 最近两轮结论（0.3.10）
 

@@ -2845,16 +2845,27 @@
         }
         if (action && fairySend.disabled !== !!action.disabled) fairySend.disabled = !!action.disabled;
         setAttrIf(fairySend, 'data-running', running ? 'true' : '');
-        const tabletTouch = window.innerWidth > 720
+        // A narrow chat column (both sidebars open on a tablet) uses the phone
+        // composition, where the native primary already sits at the card edge
+        // and the right-side chips shift for it. In that state the tablet
+        // proxy must stand down — otherwise its 232px wing offset parks the
+        // send in the middle of the composer, next to 记忆开.
+        const compact = ROOT.hasAttribute('data-fairy-compact');
+        const tabletTouch = !compact && window.innerWidth > 720
           && (((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
         const mode = tabletTouch ? 'fairy' : 'native';
-        if (sendDisplayCard !== card || sendDisplayMode !== mode) {
+        const displayKey = compact ? mode + ':compact' : mode;
+        if (sendDisplayCard !== card || sendDisplayMode !== displayKey) {
           sendDisplayCard = card;
-          sendDisplayMode = mode;
+          sendDisplayMode = displayKey;
           // Hide/show every native primary, not just the first: while
           // interruptible DSH renders STOP and SEND side by side.
           for (const native of primaries) {
             if (mode === 'fairy') native.style.setProperty('display', 'none', 'important');
+            // In a compact column the coarse-pointer stylesheet hides the
+            // native primary; the phone composition needs it back, and only an
+            // inline !important can outrank that rule.
+            else if (compact) native.style.setProperty('display', 'inline-flex', 'important');
             else native.style.removeProperty('display');
           }
           if (mode === 'fairy') fairySend.style.setProperty('display', 'inline-flex', 'important');

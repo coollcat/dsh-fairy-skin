@@ -67,6 +67,11 @@ Status is the current implementation state; "verify" means the code exists but t
     - Status: done (0.3.12); route-level test green. Live cross-device check needs one host
       plugin reload/restart (the 3080 process serves the old host half until then).
 
+22. **Compact column on a tablet: send button at the card edge.**
+    - With the right sidebar open the chat column drops under 720px and the phone composition
+      takes over; the tablet send proxy and its 232px wing offset are disabled, the native primary
+      is re-shown inline and sits at the card's bottom-right. phone ≤600 and desktop unchanged.
+    - Status: done (0.3.13); 1254×836 coarse-pointer reproduction with the right sidebar open.
 ## Verification matrix
 
 | Surface | Desktop 1440 | Phone 390 | Tablet 1524 |
@@ -97,6 +102,7 @@ Status is the current implementation state; "verify" means the code exists but t
 | 11-18 | 0.3.10 | 定时条变浅、附件/命令拆分、按钮尺寸对齐第一行 | 已落地，见 REGRESSION A/B |
 | 11-18 | 0.3.11 | 模型选择右侧团队按键（镜像原生 model options 的 agent-team 参数） | 已落地，见 REGRESSION C |
 | 11-20 | 0.3.12 | 删除侧栏插件弹层；命令键改走原生 `+`（保草稿）；工作区视图跨设备同步；boot 观察器/预取降载 | 已落地，见 REGRESSION E |
+| 11-20 | 0.3.13 | Compact 平板列发送键归位（原生 primary 右下、代理退场） | 已落地，见 REGRESSION F |
 
 原 Open items（1/2/3/5/6/13/14/17 的 live 验收、4/18 的子代理审计）已在 11-16 至 11-18 各轮
 逐项核过，结论并入 [REGRESSION.md](REGRESSION.md) 的防复发硬约束，不再单列待办。
