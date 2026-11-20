@@ -17,7 +17,10 @@ release blockers, not cosmetic notes.
 - [ ] Row 3 context meter spans the full right column (16 bars); model row visible; think slider is full-length, renders **one marker per model-declared effort** (3 for low/high/max, 5 for off/low/high/xhigh/max), snaps on drag, and **no dropdown/menu appears**.
 - [ ] Clicking the think bar does not focus the composer/IME; click-to-close eye still works; blink/think/glance animations run only in high effects.
 - [ ] Plugin action buttons (memory/MCP/future) align with the send button; no overlap with the wings.
-- [ ] Settings: Fairy tab reachable; four tabs 外观/动效/插件/文案; active nav is dark; theme switch dark/light/auto works; text fields apply live.
+- [ ] Settings: Fairy tab reachable; one scrolling page (特效/外观/插件/高级文案); active nav is dark; theme switch dark/light/auto works; text fields apply live.
+- [ ] **命令 chip 不吞草稿**: with `hello world` in the composer, clicking 附件旁的命令 opens the native command menu anchored at the caret and the draft **stays byte-identical** (desktop wing + phone row). An empty composer still falls back to `/`; a non-empty draft with no native `+` is left untouched (toast only).
+- [ ] **No sidebar plugin popover page**: clicking the 「插件」/Plugins group heading in the sidebar behaves natively; no `.fairy-plugin-pop` card appears. Show/hide lives only in Fairy settings → 插件.
+- [ ] **Sidebar view syncs**: Group by / order / archived filter chosen on device A is what device B paints on its first frame (host `storages/fairy-skin/workspace-view.json`, seeded by a `<head>` script). Changing it in either browser writes the host file within ~1s.
 - [ ] Session & Workspaces footer entry opens the embedded manager; header shows **no whale/GitHub logos**; sessions/workspaces data loads.
 - [ ] Collapsed sidebar shows icon-only session entry; no wrapped text.
 - [ ] Dark/light palettes readable; no white strip/scrollbar at the bottom-left of the sidebar.
@@ -88,6 +91,7 @@ release blockers, not cosmetic notes.
 | 定时条变浅 / 按钮拆分 | 11-18 | 0.3.10 | 见下方 A |
 | 按钮尺寸对齐 | 11-18 | 0.3.10 | 见下方 B |
 | 模型右侧团队按键 | 11-18 | 0.3.11 | 见下方 C |
+| 删插件页 / 命令保草稿 / 视图同步 | 11-20 | 0.3.12 | 见下方 E |
 
 ## 防复发硬约束（从历史 bug 提炼）
 
@@ -101,6 +105,41 @@ release blockers, not cosmetic notes.
 5. **中英双收**：插件固定项 label 必须同时匹配中英，否则英文 GUI 出现点不掉的幽灵开关。
 6. **三套缓存身份独立**：客户端 rev=mtime/ctime/size；`early.css`=内容哈希；
    `session-manager-client.js`=mtime+size。排查「改了没生效」分开核对，别混。
+7. **命令菜单走原生 `+`**：命令 chip 只能点 `button.uV2eYG_add`（原生 `toggleCommandMenu`，
+   在光标处开菜单且不碰草稿）。禁止再调 `writeComposerText('/')`——Lexical 路径会全选替换，
+   用户已输入的内容会消失。空输入框才允许 `/` 兜底。
+8. **工作区视图宿主权威**：`dsh.workspace.view.v5` 仍是原生 localStorage store；宿主
+   `storages/fairy-skin/workspace-view.json` 是跨设备真源，`<head>` 种子脚本在 store
+   hydrate 前写入，客户端只做「写回」。不要改成客户端读后覆盖宿主，否则两台设备会互相回滚。
+   宿主改动（lib/index.js）需要宿主重载插件才生效，客户端改动整页重载即可。
+
+## 0.3.12 结论
+
+**E. 插件页删除 / 命令保草稿 / 工作区视图同步**：
+- 删掉侧栏「插件」标题上的自绘弹层（`openPluginPop` + 点击劫持 + CSS）。该弹层与
+  Fairy 设置里的「插件」显隐区重复，且会吞掉宿主的原生点击。显隐开关保留在设置页。
+- 命令 chip（桌面左翼 + 手机第二排）改点原生 `button.uV2eYG_add`：它在 caret 处打开命令菜单
+  （含 Add/File/Commands 分组）且**不改草稿**。旧实现 `writeComposerText('/')` 走 Lexical
+  全选替换，实测把 `hello world` 变成 `/`。空输入框仍允许 `/` 兜底。
+- 工作区侧栏视图（Group by: WorkSpace / Workspace Tree / In one list + order + archived filter）
+  原来只存 localStorage，换设备即回默认。现在宿主存 `workspace-view.json`，`<head>` 内联
+  种子脚本先于原生 store hydrate 写回 localStorage，客户端包装 `Storage.prototype.setItem`
+  把后续每次写入 debounce POST 回宿主。实测（route 级）：写→读回一致、0600、跨站 403、
+  未知字段/超长内容被拒；种子脚本在 `</script>` 注入用例下不逃逸。
+- **事故与修复**：首版种子只写了 `groupBy/orderBy/groupExpansion`，原生 store 重水合是替换语义，
+  `sessionOrderByAccount` 变 undefined，侧栏 `retainAccountKeys` 抛 `Object.entries(undefined)`，
+  `sidebar.workspaces` 整槽崩溃、工作区树消失（宿主热重载后复现）。现在宿主
+  `completeWorkspaceView()` 在读/写/种子三处补齐五个字段，`tools/test-settings.mjs` 断言
+  `Object.keys(view)` 全集；浏览器侧旧的不完整 localStorage 会被下一次 head 种子直接覆盖修复。
+- 启动优化：去掉全文档 MutationObserver 的 `class` 监听（boot 期每个类名写入都会进回调并逐条
+  `inChrome` 走祖先链）；430KB 会话管理器预取从「idle 立刻」推迟到 `load` 后 3s 再 idle，
+  不再和首条会话回放抢主线程。
+
+启动实测（无缓存→有缓存，1280×800，同一 session）：composer 1.9–3.5s 出现；会话消息
+6.3–9.7s 出现；4× CPU 降速下 11.8–14.1s。A/B（皮肤开/关）：工作区行 2.89s vs 2.88s，
+会话行 7.46s vs 8.13s——**会话行慢在宿主列举 534 个已存 session，不是皮肤**；皮肤只占
+冷启动 JS/CSS 的一小部分。要再快只有两个方向：宿主侧给 session list 加跨进程头缓存，
+或把旧 session 移出 `.dsh/sessions`（数据操作，需用户确认）。
 
 ## 最近两轮结论（0.3.10）
 
@@ -123,6 +162,15 @@ release blockers, not cosmetic notes.
 - host 侧默认勾选写在 `~/.dsh/profiles/web/cordis.patch.yml` 的 `agent-team.defaultEnabled: true`
   （dump-config 已核对）。profile 补丁由 HMR 热重组下发，**未重启宿主**：连续新建两个会话实测
   `data-available=true / data-on=true / aria-pressed=true`，默认勾选已生效；存量会话保留各自原选择。
+
+**D. 模型与团队并排两颗 chip（本次）**：C 的团队键是 model 行里的小按钮，原生菜单也把团队开关塞进
+「模型 / 推理等级」面板。现按用户给的「标准模式 / 完全访问」样式，把右翼 model 行改成两颗同款 chip：
+左侧 `.fairy-model-chip` 自适应占宽（实测 142×28），右侧 `.fairy-chip-team` 只留窄宽（46×28，绿点
+表示开），各自独立点击；手机端本来就是 model / team 两颗 chip，绿点状态同步补上。原生菜单在 Fairy
+启用时隐藏 `conversation.input.model.options`，只保留 Model + Effort。状态仍读 `agentTeam` 投影、写
+`remote.agentTeams.setEnabled`；新增 `aria-checked` 观察与心跳对账，消除原生开关切换后 Fairy 键
+需等其他 DOM 变动才刷新的滞后。实测：点模型 chip 只开模型弹层、点团队 chip 只切团队（不弹模型）；
+原生菜单仅 Model+Effort，双向切换同步。
 
 ## 验证
 

@@ -70,3 +70,29 @@ node tools/build.mjs          # 由主构建者执行
 - 客户端 `SETTINGS_ENDPOINT` 用相对路径 `/fairy-skin/settings` + `credentials: 'same-origin'`，会带上 `Sec-Fetch-Site`；不要改成绝对 URL 或跨域，否则这条判断失效。
 
 服务端改动需要宿主重新加载插件才生效；白天不动在用的 3080 实例，改完先跑 `node tools/test-settings.mjs`（route 级、无需重启），重启排维护窗口。
+
+## 7. 命令 chip 只点原生 `+`，不写字
+
+`src/client/index.js` 的 `openCommandMenu` 是唯一入口：优先 `button.uV2eYG_add.click()`（宿主
+`toggleCommandMenu` → 在 caret 处开菜单，草稿不动）；只有输入框为空时才 `writeComposerText('/')`。
+`writeComposerText` 在 Lexical 里是「全选后 insertText」，拿它切命令会把用户已输入的内容替换掉
+（0.3.12 前桌面翼和手机 `/` 两处都是这个 bug）。改这两处时不要直接调 `writeComposerText('/')`。
+
+## 8. 工作区侧栏视图：宿主权威 + head 种子
+
+原生 `dsh.workspace.view.v5` 仍是 localStorage store，不能改宿主的 store 实现。跨设备真源是
+`~/.dsh/storages/fairy-skin/workspace-view.json`：
+
+1. `lib/index.js` 在 `webserver/index-inject` 里把该文件序列化成一个 `<head>` 内联脚本
+   （`workspaceViewScript`，已转义 `<` / U+2028 / U+2029），在原生 store hydrate 前覆盖
+   localStorage——这是唯一能避免「先按默认渲染再跳变」的时机。
+2. 客户端包 `Storage.prototype.setItem`，只拦这个 key，debounce 500ms 同源 POST 回
+   `/fairy-skin/workspace-view`；启动时把本地现值再 POST 一次，用于首次种子和失败重试。
+3. 方向是「宿主 → 本地」，不要反过来做「本地先赢」：否则两台设备会拿各自的旧快照互相回滚。
+4. 路由只收 `groupBy/orderBy/archivedFilter/groupExpansion/sessionOrderByAccount`，有大小上限
+   和 0600 文件权限；`tools/test-settings.mjs` 覆盖读回、跨站 403、脏形状拒绝与种子脚本注入。
+5. **种子必须补齐全部字段**：原生 store 的 rehydrate 是 `setState(JSON.parse(...))` **替换**，
+   不是与 `init()` 合并。只写 `groupBy/orderBy` 会让 `sessionOrderByAccount` 变成 undefined，
+   侧栏 `retainAccountKeys` 立刻 `Object.entries(undefined)` 抛错，整个 `sidebar.workspaces` 槽崩溃
+   （工作区树消失）。`completeWorkspaceView()` 负责补齐，读/写/种子三处共用；不要绕过它直接
+   `JSON.stringify(view)`。0.3.12 首次上线时踩过这个坑，修好后在 route 测试里锁住字段全集。

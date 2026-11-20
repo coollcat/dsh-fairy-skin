@@ -12,6 +12,7 @@ process.env.DSH_HOME = home;
 const skin = await import('../lib/index.js');
 
 const routes = [];
+const listeners = new Map();
 const ctx = {
   logger: { warn: (...args) => console.warn('[warn]', ...args) },
   effect: (fn) => fn(),
@@ -19,7 +20,7 @@ const ctx = {
     register: (route) => { routes.push(route); return () => {}; },
     getOrigin: () => 'http://127.0.0.1:3080',
   },
-  on: () => {},
+  on: (name, fn) => { listeners.set(name, fn); },
 };
 skin.apply(ctx);
 assert.equal(skin.name, 'fairy-skin');
@@ -136,3 +137,83 @@ assert.deepEqual(JSON.parse(res.payload).settings, {});
 
 rmSync(home, { recursive: true, force: true });
 console.log('settings route: all assertions passed');
+
+// ── workspace view across devices ──────────────────────────────────────────
+// The native sidebar store persists only in localStorage; the host mirrors it
+// and seeds it from an inline <head> script before the store hydrates.
+const viewRoute = route('/fairy-skin/workspace-view', 'exact');
+assert.ok(viewRoute, 'workspace-view route registered');
+async function callView(method, body, headers) {
+  const res = makeRes();
+  await viewRoute.handler(makeReq(method, body, headers), res);
+  return res;
+}
+
+res = await callView('GET');
+assert.equal(res.status, 200);
+assert.deepEqual(JSON.parse(res.payload), { view: null, rev: '' });
+
+res = await callView('POST', JSON.stringify({ view: {
+  groupBy: 'workspace-tree', orderBy: 'manual', archivedFilter: 'show',
+  groupExpansion: { ws1: true, ws2: false, ws3: 'nope' },
+  sessionOrderByAccount: { ws1: ['s1', 's2'], ws2: 'nope' },
+  evil: 'drop',
+} }));
+assert.equal(res.status, 200);
+let storedView = JSON.parse(readFileSync(join(home, 'storages/fairy-skin/workspace-view.json'), 'utf8'));
+assert.equal(storedView.view.groupBy, 'workspace-tree');
+assert.equal(storedView.view.orderBy, 'manual');
+assert.deepEqual(storedView.view.groupExpansion, { ws1: true, ws2: false });
+assert.deepEqual(storedView.view.sessionOrderByAccount, { ws1: ['s1', 's2'] });
+assert.equal(storedView.view.evil, undefined, 'unknown key dropped');
+assert.deepEqual(storedView.view.sessionOrderByAccount, { ws1: ['s1', 's2'] });
+assert.equal(storedView.view.archiveFlag, undefined);
+
+assert.equal(statSync(join(home, 'storages/fairy-skin/workspace-view.json')).mode & 0o777, 0o600);
+
+res = await callView('GET');
+const gotView = JSON.parse(res.payload);
+assert.deepEqual(gotView.view, storedView.view);
+assert.ok(gotView.rev, 'rev present');
+
+res = await callView('POST', JSON.stringify({ groupBy: 'flat', orderBy: 'updated' }));
+assert.equal(res.status, 200, 'bare view object accepted');
+assert.deepEqual(JSON.parse(res.payload).view.sessionOrderByAccount, {}, 'missing fields completed to native defaults');
+
+res = await callView('POST', JSON.stringify({ view: { groupBy: 'nope' } }));
+assert.equal(res.status, 400, 'a view with no valid field is rejected');
+
+res = await callView('PUT');
+assert.equal(res.status, 405);
+res = await callView('POST', JSON.stringify({ view: { groupBy: 'flat' } }), { origin: 'http://evil.example', 'sec-fetch-site': 'cross-site' });
+assert.equal(res.status, 403, 'cross-site write rejected');
+res = await callView('POST', '{bad json');
+assert.equal(res.status, 400);
+
+// head script is injected with the stored view and is safe to inline
+const inject = listeners.get('webserver/index-inject');
+assert.equal(typeof inject, 'function', 'index-inject listener registered');
+const table = [];
+inject(table);
+const seed = table.filter((item) => item.kind === 'script').map((item) => item.text).find((text) => text.includes('dsh.workspace.view.v5'));
+assert.ok(seed, 'workspace view seed script present');
+assert.doesNotMatch(seed, /<\/script/i);
+const memory = new Map();
+vmRun(seed, memory);
+const seeded = JSON.parse(memory.get('dsh.workspace.view.v5'));
+assert.equal(seeded.groupBy, 'flat', 'seed carries the latest view');
+// The native store REPLACES state on rehydrate; every field must be present or
+// the sidebar's retainAccountKeys throws on undefined.
+assert.deepEqual(Object.keys(seeded).sort(), ['archivedFilter', 'groupBy', 'groupExpansion', 'orderBy', 'sessionOrderByAccount']);
+assert.deepEqual(seeded.sessionOrderByAccount, {});
+assert.deepEqual(seeded.groupExpansion, {});
+
+function vmRun(script, memory) {
+  const localStorage = {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => { memory.set(key, String(value)); },
+  };
+  Function('localStorage', script)(localStorage);
+}
+
+console.log(JSON.stringify({ ok: true, settings: true, workspaceView: true }));

@@ -48,6 +48,25 @@ Status is the current implementation state; "verify" means the code exists but t
 17. **Sidebar workspace/session text lighter in light theme.** Light text-3 darkened to #5d7385 (contrast improved).
 18. **IM source icon / other plugin registrations remain visible.** IM `::before` logo verified present after removing the blanket sidebar pseudo reset.
 
+## Sidebar / composer follow-ups (2026-11-20)
+
+19. **Delete the sidebar plugin popover page.**
+    - The 「插件」 heading interception + `.fairy-plugin-pop` card are gone; the heading keeps its
+      native behaviour. Visibility toggles stay in Fairy settings → 插件.
+    - Status: done (0.3.12).
+20. **The command chip must never hide an existing draft.**
+    - Both the desktop wing chip and the phone `/` chip click the native `button.uV2eYG_add`
+      (`toggleCommandMenu`), which anchors the command menu at the caret and keeps the text.
+      `/` is written only when the composer is empty (hero fallback). Verified live: `hello world`
+      survived a chip click and the native menu opened.
+    - Status: done (0.3.12).
+21. **Workspace sidebar view persists across devices.**
+    - Host `storages/fairy-skin/workspace-view.json` + `/fairy-skin/workspace-view` route; an
+      inline `<head>` script seeds `dsh.workspace.view.v5` before the native store hydrates;
+      the client mirrors every store write back (same-origin guard, shape/size limits).
+    - Status: done (0.3.12); route-level test green. Live cross-device check needs one host
+      plugin reload/restart (the 3080 process serves the old host half until then).
+
 ## Verification matrix
 
 | Surface | Desktop 1440 | Phone 390 | Tablet 1524 |
@@ -77,6 +96,7 @@ Status is the current implementation state; "verify" means the code exists but t
 | 11-18 | 0.3.9 | 工作区树层级恢复；插件入口 `make` 作用域 bug；设置页开关三元写反 | 已修复 |
 | 11-18 | 0.3.10 | 定时条变浅、附件/命令拆分、按钮尺寸对齐第一行 | 已落地，见 REGRESSION A/B |
 | 11-18 | 0.3.11 | 模型选择右侧团队按键（镜像原生 model options 的 agent-team 参数） | 已落地，见 REGRESSION C |
+| 11-20 | 0.3.12 | 删除侧栏插件弹层；命令键改走原生 `+`（保草稿）；工作区视图跨设备同步；boot 观察器/预取降载 | 已落地，见 REGRESSION E |
 
 原 Open items（1/2/3/5/6/13/14/17 的 live 验收、4/18 的子代理审计）已在 11-16 至 11-18 各轮
 逐项核过，结论并入 [REGRESSION.md](REGRESSION.md) 的防复发硬约束，不再单列待办。

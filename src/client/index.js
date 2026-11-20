@@ -168,10 +168,9 @@
     const setAttributeIf = (node, name, value) => {
       if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
     };
-    // DOM builder shared by the module-level plugin popover and apply(ctx).
-    // It used to live only inside apply(ctx), so openPluginPop — registered at
-    // module top level — threw `make is not defined` on every click, swallowing
-    // the native plugin click and opening nothing.
+    // DOM builder shared by apply(ctx) and the module-level Settings card.
+    // It used to live only inside apply(ctx), so module-level callers threw
+    // `make is not defined`.
     const make = (tag, cls, attrs) => {
       const node = document.createElement(tag);
       if (cls) node.className = cls;
@@ -216,60 +215,6 @@
           }
         }
       });
-    };
-    const pluginLabels = () => panelLabels();
-    let pluginPop = null;
-    const closePluginPop = () => { if (pluginPop) { pluginPop.remove(); pluginPop = null; } };
-    const openPluginPop = (anchor) => {
-      closePluginPop();
-      const labels = pluginLabels();
-      const plugins = labels.filter((label) => !isFixedLabel(label));
-      const fixed = labels.filter(isFixedLabel);
-      const hidden = readHidden();
-      const pop = make('div', 'fairy-plugin-pop', { 'data-open': '' });
-      const head = make('div', 'fairy-plugin-pop-head');
-      head.textContent = '已注册插件 · ' + plugins.length;
-      pop.appendChild(head);
-      const render = () => {
-        while (pop.children.length > 1) pop.removeChild(pop.lastChild);
-        const all = [...plugins, ...fixed];
-        all.forEach((label) => {
-          // hidden holds normalized keys (__plugins__/__more__ for the fixed
-          // headings); probe with pluginKey(label), not the raw zh/en label,
-          // or a hidden fixed entry still renders as 开.
-          const isOn = !hidden.has(pluginKey(label));
-          const row = make('button', 'fairy-plugin-pop-row', { type: 'button', 'data-label': label });
-          const name = make('span', 'fairy-plugin-pop-name'); name.textContent = label;
-          const state = make('span', 'fairy-plugin-pop-state'); state.textContent = isOn ? '开' : '关';
-          row.append(name, state);
-          row.addEventListener('click', (event) => {
-            event.preventDefault(); event.stopPropagation();
-            const key = pluginKey(label);
-            if (hidden.has(key)) hidden.delete(key); else hidden.add(key);
-            fairySettings = writeFairySettings({ hiddenPlugins: [...hidden] });
-            applyPluginVisibility();
-            render();
-          });
-          pop.appendChild(row);
-        });
-        const reset = make('button', 'fairy-plugin-pop-reset', { type: 'button' }); reset.textContent = '全部显示';
-        reset.addEventListener('click', (event) => {
-          event.preventDefault(); event.stopPropagation();
-          hidden.clear(); fairySettings = writeFairySettings({ hiddenPlugins: [] }); applyPluginVisibility(); render();
-        });
-        pop.appendChild(reset);
-      };
-      render();
-      const rect = anchor.getBoundingClientRect();
-      Object.assign(pop.style, { position: 'fixed', left: Math.round(rect.left) + 'px', top: Math.round(rect.bottom + 6) + 'px', zIndex: 9999 });
-      document.body.appendChild(pop);
-      pluginPop = pop;
-      const onDown = (event) => {
-        if (pluginPop && !pluginPop.contains(event.target) && !anchor.contains(event.target)) {
-          closePluginPop(); document.removeEventListener('pointerdown', onDown, true);
-        }
-      };
-      document.addEventListener('pointerdown', onDown, true);
     };
     const applyFairySettings = (settings) => {
       ROOT.setAttribute('data-fairy-motion', settings.motion);
@@ -535,6 +480,69 @@
       );
     }
 
+    // ── sidebar view across devices ────────────────────────────────────────
+    // Native DSH keeps "Group by: Workspace Tree" in a localStorage-only store,
+    // so every other browser/device silently fell back to WorkSpace. The host
+    // half seeds localStorage from an inline <head> script before that store
+    // hydrates; this half mirrors every later write back to the host. We wrap
+    // Storage.prototype.setItem because that is exactly what the native store's
+    // persist subscription calls — no polling and no React coupling.
+    const WORKSPACE_VIEW_KEY = 'dsh.workspace.view.v5';
+    const WORKSPACE_VIEW_ENDPOINT = '/fairy-skin/workspace-view';
+    let workspaceViewTimer = 0;
+    // A host that predates the route answers 404 (or 405 for POST on the
+    // static fallback). Stop hammering it and stop printing failed resources
+    // in the console until the page is reloaded after the host reload.
+    let workspaceViewBlocked = false;
+    const postWorkspaceView = (raw) => {
+      if (workspaceViewBlocked || typeof raw !== 'string' || !raw) return;
+      let view;
+      try { view = JSON.parse(raw); } catch (error) { return; }
+      if (!view || typeof view !== 'object' || Array.isArray(view)) return;
+      window.clearTimeout(workspaceViewTimer);
+      workspaceViewTimer = window.setTimeout(() => {
+        if (workspaceViewBlocked) return;
+        try {
+          window.fetch(WORKSPACE_VIEW_ENDPOINT, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ view }),
+          }).then((response) => {
+            if (response && (response.status === 404 || response.status === 405)) workspaceViewBlocked = true;
+          }).catch(() => { /* next write retries; host stays authoritative */ });
+        } catch (error) { /* fetch unavailable */ }
+      }, 500);
+    };
+    const installWorkspaceViewSync = (track) => {
+      let storage = null;
+      let value = null;
+      try {
+        storage = window.localStorage;
+        value = storage.getItem(WORKSPACE_VIEW_KEY);
+      } catch (error) { storage = null; }
+      // Seed the host on first run (or after a failed earlier POST).
+      if (value) postWorkspaceView(value);
+      try {
+        const proto = window.Storage && window.Storage.prototype;
+        const original = proto && proto.setItem;
+        if (typeof original === 'function' && proto.__fairyWorkspaceViewSync !== true) {
+          proto.setItem = function (key, next) {
+            const result = original.call(this, key, next);
+            if (key === WORKSPACE_VIEW_KEY && this === window.localStorage) postWorkspaceView(next);
+            return result;
+          };
+          proto.__fairyWorkspaceViewSync = true;
+          track(() => {
+            window.clearTimeout(workspaceViewTimer);
+            if (proto.__fairyWorkspaceViewSync !== true) return;
+            try { delete proto.__fairyWorkspaceViewSync; proto.setItem = original; } catch (error) { /* ignore */ }
+          });
+        }
+      } catch (error) { /* Storage may be unavailable in private modes */ }
+    };
+
     /* __FAIRY_SESSION_MANAGER__ */
 
     function apply(ctx) {
@@ -560,6 +568,7 @@
       // corrects it when another device or browser changed something. It runs
       // off the critical path and never blocks the shell.
       hydrateSettingsFromHost();
+      installWorkspaceViewSync(track);
 
       // Every write in this plugin is change-guarded: a setAttribute with the
       // same value still produces a mutation record, and repeating those on a
@@ -762,15 +771,25 @@
       window.__fairyEnsureSessionManager = ensureSessionManager;
       track(() => { if (window.__fairyEnsureSessionManager === ensureSessionManager) delete window.__fairyEnsureSessionManager; });
       // Round 3 (#5): the 430KB manager prefetch used to fire 1.8s after boot
-      // even while the shell was still painting. High effects now warm it
-      // from an idle callback instead; low effects never prefetch.
+      // even while the shell was still painting. It is a *warm* cache for a
+      // panel most loads never open, so it must never compete with the first
+      // conversation replay: full effects warm it only after the page has
+      // loaded, then 3s later from an idle callback. Low effects never prefetch.
       if (fairySettings.motion === 'full') {
-        const warm = () => { if (document.hidden) return; ensureSessionManager(); };
+        const warm = () => { if (!document.hidden) ensureSessionManager(); };
+        const idleWarm = () => {
+          if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(warm, { timeout: 9000 });
+          else fallback = window.setTimeout(warm, 6000);
+        };
         let idle = 0;
         let fallback = 0;
-        if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(warm, { timeout: 6000 });
-        else fallback = window.setTimeout(warm, 3200);
+        let delay = 0;
+        const schedule = () => { delay = window.setTimeout(idleWarm, 3000); };
+        if (document.readyState === 'complete') schedule();
+        else window.addEventListener('load', schedule, { once: true });
         track(() => {
+          window.removeEventListener('load', schedule);
+          window.clearTimeout(delay);
           if (idle) { try { window.cancelIdleCallback(idle); } catch (error) { /* ignore */ } }
           window.clearTimeout(fallback);
         });
@@ -833,7 +852,8 @@
       } catch (error) { /* theme service absent: DOM projection still drives syncTheme */ }
 
       // markup helpers ────────────────────────────────────────────────────
-      // `make` lives at module scope now (shared with openPluginPop).
+      // `make` is defined at module scope so both the settings card and
+      // apply(ctx) share one DOM builder.
       const SVG_NS = 'http://www.w3.org/2000/svg';
       const icon = (path, viewBox) => {
         const svg = document.createElementNS(SVG_NS, 'svg');
@@ -1130,6 +1150,25 @@
           // Report failure so withdrawing a timer never consumes its text.
           return applied || (!value && !readComposerText().trim());
         } catch (error) { return false; }
+      };
+      // Command menu: stock DSH opens it from the native "+" button
+      // (uV2eYG_add → toggleCommandMenu), which anchors the slash menu at the
+      // caret WITHOUT rewriting the draft. Fairy's 命令 chip used to call
+      // writeComposerText('/'), whose Lexical path selects the whole editor and
+      // replaces it: everything typed before the click was gone. Prefer the
+      // native control; only the empty composer (hero, no retained session yet)
+      // falls back to writing "/", and a non-empty draft is never destroyed.
+      const openCommandMenu = (card) => {
+        const root = card || composerCardNode();
+        const add = root ? root.querySelector('button.uV2eYG_add') : null;
+        if (add && !add.disabled) { add.click(); return true; }
+        if (readComposerText().trim()) return false;
+        return writeComposerText('/');
+      };
+      const openCommandMenuOrToast = (card) => {
+        if (openCommandMenu(card)) return true;
+        showFairyToast('命令菜单暂不可用');
+        return false;
       };
       const fmtClock = (ts) => {
         const d = new Date(ts);
@@ -1747,10 +1786,9 @@
         cmd.append(slash, cmdName);
         cmd.title = '命令（斜杠指令）';
         activate(cmd, () => {
-          const input = card.querySelector('[data-composer-input]') || card.querySelector('textarea, [contenteditable="true"]');
-          if (!input) return;
-          try { input.focus(); } catch (error) { /* ignore */ }
-          writeComposerText('/');
+          // Native "+" first: it opens the command menu at the caret and keeps
+          // whatever is already typed. See openCommandMenu for the old bug.
+          openCommandMenuOrToast(card);
         });
         tools.append(attach, cmd);
         left.append(project, perm, tools);
@@ -1908,26 +1946,24 @@
           openCtxPop();
         });
 
+        // Two side-by-side chip buttons, same family as the wing-l mode /
+        // permission chips: the wide one selects the model, the narrow one
+        // toggles agent teamwork. Each has its own handler; stock DSH's team
+        // row inside the native model menu stays hidden while Fairy is on.
         const modelRow = make('div', 'fairy-wrow fairy-wrow-model', { 'data-fairy-row': 'model' });
+        const modelChip = make('div', 'fairy-chip fairy-model-chip');
         const modelName = make('span', 'fairy-model-name');
         const modelChev = icon(CHEVRON); modelChev.setAttribute('class', 'fairy-chev');
-        modelRow.append(modelName, modelChev);
-        // Native DSH registers the Agent-team (agent集群) switch into the
-        // `conversation.input.model.options` seat of the model menu. Fairy's
-        // own model picker never renders that slot, so mirror it as a compact
-        // button area on the right of the model seat, bound to the real
-        // `agentTeam` projection and RPC rather than a local fake state.
-        const modelExtra = make('div', 'fairy-model-extra');
-        const teamBtn = make('button', 'fairy-team-btn', {
+        modelChip.append(modelName, modelChev);
+        modelChip.title = '选择模型';
+        const teamBtn = make('button', 'fairy-chip fairy-chip-team fairy-team-btn', {
           type: 'button', 'aria-pressed': 'false', 'data-on': 'false', 'data-available': 'false',
           title: '启用智能体团队协作',
         });
         const teamDot = make('i', 'fairy-team-dot');
         const teamName = make('span', 'fairy-team-name'); teamName.textContent = '团队';
         teamBtn.append(teamDot, teamName);
-        modelExtra.appendChild(teamBtn);
-        modelRow.appendChild(modelExtra);
-        modelRow.title = '选择模型';
+        modelRow.append(modelChip, teamBtn);
         let modelPop = null;
         let modelPopGeneration = 0;
         const closeModelPop = () => { modelPopGeneration++; if (modelPop) modelPop.removeAttribute('data-open'); };
@@ -2013,7 +2049,7 @@
             list.appendChild(empty);
           }
         };
-        activate(modelRow, () => { if (modelPop && modelPop.hasAttribute('data-open')) closeModelPop(); else openModelPop(modelRow); });
+        activate(modelChip, () => { if (modelPop && modelPop.hasAttribute('data-open')) closeModelPop(); else openModelPop(modelChip); });
 
         // One painter for every seat this parameter is mirrored into (right
         // wing + phone row). No optimistic state beyond the in-flight request:
@@ -2273,15 +2309,10 @@
         });
         mobileCmd.addEventListener('click', (event) => {
           event.preventDefault(); event.stopPropagation();
-          blurComposer();
-          const input = card.querySelector('[data-composer-input]') || card.querySelector('textarea, [contenteditable="true"]');
-          if (input) {
-            try { input.focus(); } catch (error) { /* ignore */ }
-            writeComposerText('/');
-            return;
-          }
-          const add = card.querySelector('.uV2eYG_add');
-          if (add) add.click();
+          // Same path as desktop: native "+" preserves the draft. Do not blur
+          // first — the native handler refocuses the editor and restores the
+          // caret span the menu anchors to.
+          openCommandMenuOrToast(card);
         });
 
         mobileUpload.addEventListener('click', (event) => {
@@ -3295,7 +3326,12 @@
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['data-ds-dark-theme', 'data-ds-light-theme', 'aria-label', 'aria-selected', 'aria-expanded', 'data-phase', 'data-content-phase', 'data-slot', 'data-conversation-session', 'class'],
+        // No `class`: every class write during boot (hundreds of nodes) used
+        // to enter this callback and walk inChrome() per record, which was a
+        // measurable part of the skin's startup cost. The states Fairy needs
+        // (theme, phase, slots, session, aria) all arrive on their own
+        // attributes; the 1.5s heartbeat covers anything else.
+        attributeFilter: ['data-ds-dark-theme', 'data-ds-light-theme', 'aria-label', 'aria-checked', 'aria-selected', 'aria-expanded', 'data-phase', 'data-content-phase', 'data-slot', 'data-conversation-session'],
       });
       track(() => observer.disconnect());
 
@@ -3311,6 +3347,18 @@
         }
         syncSurfaceFlags();
         if (pendingValues && Date.now() - lastValuesAt > 900) queueValues();
+        // The native model-menu switch can change the durable agentTeam
+        // projection without touching any watched attribute. Reconcile the
+        // standalone team button on every heartbeat as well, so it never
+        // drifts from the real setting.
+        if (inputs.syncTeam) {
+          const teamNow = readTeamMode();
+          const teamKey = [teamNow.sessionId, teamNow.available, teamNow.enabled].join('|');
+          if (teamKey !== lastValues.team) {
+            lastValues.team = teamKey;
+            inputs.syncTeam(teamNow.enabled, teamNow.available);
+          }
+        }
       };
       const heartbeatTimer = window.setInterval(heartbeat, 1500);
       track(() => window.clearInterval(heartbeatTimer));
@@ -3394,27 +3442,9 @@
       syncComposerStructure();
       runValues();
 
-      const onPluginHeadingClick = (event) => {
-        const title = event.target && event.target.closest && event.target.closest('.hHd-Xa_panelTitle');
-        if (!title) return;
-        const entry = title.closest('.hHd-Xa_panelEntry');
-        // Trust the normalized fixed marker set by applyPluginVisibility.
-        // The old `[data-slot="sidebar.panellist"]` check matched every plugin
-        // glyph and hijacked all plugin clicks into the visibility popover.
-        const isPluginsHeading = (entry && entry.getAttribute('data-fairy-plugin-fixed') === '1')
-          || isFixedLabel(panelLabel(title));
-        // Only the plugins-group heading opens the manager; the More menu
-        // (also a fixed entry) keeps its native behaviour.
-        if (!isPluginsHeading || /more|更多/i.test(panelLabel(title))) return;
-        event.preventDefault(); event.stopPropagation();
-        if (pluginPop) { closePluginPop(); return; }
-        openPluginPop(title);
-      };
-      document.addEventListener('click', onPluginHeadingClick, true);
-      track(() => { document.removeEventListener('click', onPluginHeadingClick, true); closePluginPop(); });
       const closeOnOutside = (event) => {
         const target = event.target;
-        if (target && target.closest && target.closest('.fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-mobile-modelbtn, .fairy-mobile-thinkbtn, .fairy-send-menu, .fairy-timer-pop, .fairy-timer-bar, .fairy-wrow-model, .fairy-wrow-ctx')) return;
+        if (target && target.closest && target.closest('.fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-mobile-modelbtn, .fairy-mobile-thinkbtn, .fairy-mobile-team, .fairy-send-menu, .fairy-timer-pop, .fairy-timer-bar, .fairy-wrow-model, .fairy-wrow-ctx')) return;
         closeFairyPopovers();
       };
       document.addEventListener('pointerdown', closeOnOutside, true);
@@ -3448,7 +3478,7 @@
       const closeOnEscape = (event) => {
         if (event.key !== 'Escape') return;
         const focusInPopover = event.target && event.target.closest
-          && event.target.closest('.fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-send-menu, .fairy-timer-pop, .fairy-plugin-pop');
+          && event.target.closest('.fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-send-menu, .fairy-timer-pop');
         if (focusInPopover && ROOT.hasAttribute('data-fairy-running')) {
           const now = Date.now();
           if (now - lastEscAt <= 900) {

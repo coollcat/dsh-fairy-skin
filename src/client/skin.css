@@ -2319,27 +2319,6 @@ html[data-fairy-skin="on"] .hHd-Xa_panelEntry[data-fairy-plugin-hidden="1"] { di
   html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerSeat { padding-bottom: env(safe-area-inset-bottom, 0px) !important; }
 }
 
-/* direct plugin entry from the fixed sidebar heading */
-html[data-fairy-skin="on"] .fairy-plugin-pop {
-  width: 248px; max-height: 70vh; overflow: auto; padding: 8px;
-  border-radius: 12px; border: 1px solid var(--fairy-line-2);
-  background: var(--fairy-surface, #0f1822); color: var(--fairy-text, #e8f4ff);
-  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .55);
-}
-html[data-fairy-skin="on"] .fairy-plugin-pop-head { padding: 4px 8px 8px; font-size: var(--fairy-fs-meta); color: var(--fairy-muted, #8aa0b4); }
-html[data-fairy-skin="on"] .fairy-plugin-pop-row {
-  display: flex; align-items: center; justify-content: space-between; width: 100%;
-  padding: 6px 8px; border: 0; border-radius: 7px; background: transparent;
-  color: inherit; font: inherit; font-size: var(--fairy-fs-meta); cursor: pointer; text-align: left;
-}
-html[data-fairy-skin="on"] .fairy-plugin-pop-row:hover { background: rgba(120, 190, 255, .12); }
-html[data-fairy-skin="on"] .fairy-plugin-pop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html[data-fairy-skin="on"] .fairy-plugin-pop-state { color: var(--fairy-brand, #7cc7ff); }
-html[data-fairy-skin="on"] .fairy-plugin-pop-reset {
-  width: 100%; margin-top: 6px; padding: 6px; border: 1px solid var(--fairy-line-2);
-  border-radius: 7px; background: transparent; color: inherit; font-size: var(--fairy-fs-micro); cursor: pointer;
-}
-
 /* fixed 「插件」 entry must keep its native 36px row when visible */
 html[data-fairy-skin="on"] .hHd-Xa_panelEntry[data-fairy-plugin-fixed="1"] {
   height: 36px !important; min-height: 36px !important; display: flex !important;
@@ -3358,40 +3337,58 @@ html[data-fairy-skin="on"] .bhn1Oq_sectionHeader {
   min-width: 0 !important;
 }
 
-/* ── Agent teamwork seat ─────────────────────────────────────────────────
-   Native DSH registers the Agent-team switch into the model menu's options
-   slot; Fairy's own picker cannot reach it. This mirror lives to the right
-   of the model seat and reads the same agentTeam projection. Geometry is
-   locked with !important because the host shell styles bare <button>. */
-html[data-fairy-skin="on"] .fairy-model-extra {
-  flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important;
-  margin-left: 1px !important;
+/* ── Model + team as two chips (wing-r) ───────────────────────────────────
+   Same family as wing-l's 标准模式 / 完全访问 chips: a wide model chip and a
+   narrow team chip sharing one row. Stock DSH's copy in the native model menu
+   stays hidden while Fairy is active, so the menu is model + effort only. */
+html[data-fairy-skin="on"] [data-slot="conversation.input.model.options"] {
+  display: none !important;
+}
+html[data-fairy-skin="on"] .fairy-wing-r .fairy-wrow-model {
+  background: transparent !important; border-color: transparent !important;
+  display: flex !important; gap: 6px !important; align-items: stretch !important;
+  padding: 0 !important;
+}
+html[data-fairy-skin="on"] .fairy-wing-r .fairy-wrow-model .fairy-chip {
+  height: var(--fairy-row-h, 28px) !important;
+  background: rgba(90, 208, 255, .07) !important;
+}
+html[data-fairy-skin="on"] .fairy-wing-r .fairy-wrow-model .fairy-chip:hover {
+  background: rgba(90, 208, 255, .14) !important;
+}
+html[data-fairy-skin="on"] .fairy-wing-r .fairy-model-chip {
+  flex: 1 1 0 !important; min-width: 0 !important;
+}
+html[data-fairy-skin="on"] .fairy-wing-r .fairy-chip-team {
+  flex: 0 0 auto !important; min-width: 46px !important;
 }
 html[data-fairy-skin="on"] .fairy-team-btn {
-  box-sizing: border-box !important; display: inline-flex !important; align-items: center !important;
-  justify-content: center !important; gap: 3px !important;
-  height: 18px !important; min-height: 18px !important; max-height: 18px !important;
-  padding: 0 5px !important; border-radius: 5px !important;
+  box-sizing: border-box !important; display: flex !important; align-items: center !important;
+  justify-content: center !important; gap: 4px !important;
+  height: var(--fairy-row-h, 28px) !important; min-height: var(--fairy-row-h, 28px) !important;
+  max-height: var(--fairy-row-h, 28px) !important;
+  padding: 0 7px !important; border-radius: 7px !important;
   border: 1px solid var(--fairy-line-2) !important;
-  background: transparent !important; color: var(--fairy-text-3) !important;
-  font: 500 9.5px/1 var(--fairy-sans) !important;
+  background: rgba(90, 208, 255, .07) !important; color: var(--fairy-text-2) !important;
+  font: 400 var(--fairy-fs-micro)/1 var(--fairy-sans) !important;
   cursor: pointer !important; pointer-events: auto !important; white-space: nowrap !important;
   transition: background .14s, border-color .14s, color .14s;
 }
 html[data-fairy-skin="on"] .fairy-team-dot {
-  width: 5px !important; height: 5px !important; flex: 0 0 5px !important; border-radius: 50% !important;
+  width: 6px !important; height: 6px !important; flex: 0 0 6px !important; border-radius: 50% !important;
   background: var(--fairy-text-3) !important; opacity: .7 !important;
 }
 html[data-fairy-skin="on"] .fairy-team-btn[data-on="true"] {
   color: var(--fairy-brand) !important; border-color: rgba(90, 208, 255, .45) !important;
   background: rgba(90, 208, 255, .12) !important;
 }
-html[data-fairy-skin="on"] .fairy-team-btn[data-on="true"] .fairy-team-dot {
+html[data-fairy-skin="on"] .fairy-team-btn[data-on="true"] .fairy-team-dot,
+html[data-fairy-skin="on"] .fairy-mobile-team[data-on="true"] .fairy-team-dot {
   background: #48d18a !important; opacity: 1 !important; box-shadow: 0 0 6px #48d18a !important;
 }
 html[data-fairy-skin="on"] .fairy-team-btn[data-available="false"] { opacity: .45 !important; }
 html[data-fairy-skin="on"] .fairy-team-btn:not([data-available="false"]):not(:disabled):hover {
-  background: rgba(90, 208, 255, .12) !important; border-color: var(--fairy-line) !important;
+  background: rgba(90, 208, 255, .14) !important; border-color: var(--fairy-line) !important;
   color: var(--fairy-text) !important;
 }
 html[data-fairy-theme="light"] .fairy-team-btn[data-on="true"] {

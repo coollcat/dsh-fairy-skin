@@ -121,7 +121,7 @@ await test('Native STOP detection: rect icon / stop label wins; send arrow never
   assert.equal(ctx.fns.sendTarget(ctx.card3), send);
 });
 await test('Panel fixed labels: both zh and en fixed entries classified correctly', () => {
-  const code = between('    const PANEL_ROWS =', '    let pluginPop =')
+  const code = between('    const PANEL_ROWS =', '    const applyFairySettings =')
     + '\nglobalThis.fns = { panelLabel, isFixedLabel };';
   const c = vm.createContext({ document: { querySelectorAll: () => [] } });
   vm.runInContext(code, c);
@@ -142,17 +142,117 @@ await test('Configured reasoning IDs map one-to-one, including off and xhigh', (
     assert(Number.isFinite(c.fns.pctForLevel(0)));
   }
 });
-await test('Tools row is two chips (附件 / 命令) with direct file and slash paths', () => {
+await test('Tools row is two chips (附件 / 命令) and never rewrites the draft', () => {
   const row = between("        // Two separate buttons:", "        left.append(project, perm, tools);");
   assert.match(row, /fairy-wrow-tools fairy-tools-split/);
   assert.match(row, /attachName\.textContent = '附件'/);
   assert.match(row, /cmdName\.textContent = '命令'/);
   assert.match(row, /input\[type="file"\]/);
-  assert.match(row, /uV2eYG_add/);
-  assert.match(row, /writeComposerText\('\/'\)/);
+  // The command chip opens the native menu (which anchors at the caret);
+  // it must NOT call writeComposerText('/') — that replaced the whole draft.
+  assert.match(row, /openCommandMenuOrToast\(card\)/);
+  assert.doesNotMatch(row, /writeComposerText\('\/'\)/);
   assert.doesNotMatch(source, /附件 \/ 命令/);
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /\.fairy-wing-l \.fairy-wrow-tools\.fairy-tools-split \{[^}]*gap: 6px/);
+});
+await test('Command menu helper keeps a non-empty draft and only falls back on empty', () => {
+  const code = between('      const openCommandMenu = (card) => {', '      const openCommandMenuOrToast =');
+  const run = (add, draft) => {
+    let wrote = null;
+    const c = vm.createContext({
+      composerCardNode: () => ({ querySelector: () => null }),
+      readComposerText: () => draft,
+      writeComposerText: (value) => { wrote = value; return true; },
+    });
+    vm.runInContext(code + '\nglobalThis.fn = openCommandMenu;', c);
+    const clicked = { n: 0 };
+    const card = { querySelector: () => (add ? { disabled: false, click: () => { clicked.n += 1; } } : null) };
+    const result = c.fn(card);
+    return { result, wrote, clicked: clicked.n };
+  };
+  assert.deepEqual(run(true, 'hello world'), { result: true, wrote: null, clicked: 1 });
+  assert.deepEqual(run(false, ''), { result: true, wrote: '/', clicked: 0 });
+  assert.deepEqual(run(false, 'keep me'), { result: false, wrote: null, clicked: 0 });
+});
+await test('Plugin visibility popover page removed; settings toggles kept', () => {
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.doesNotMatch(source, /openPluginPop|fairy-plugin-pop|onPluginHeadingClick/);
+  assert.doesNotMatch(css, /\.fairy-plugin-pop/);
+  // The Settings card is still the one place to show/hide a sidebar entry.
+  assert.match(source, /function FairyPluginVisibility/);
+  assert.match(source, /const applyPluginVisibility = \(\) =>/);
+});
+await test('Workspace view sync: host normalizes shape, head script seeds localStorage', () => {
+  const host = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
+  assert.match(host, /dsh\.workspace\.view\.v5/);
+  assert.match(host, /path: '\/fairy-skin\/workspace-view'/);
+  assert.match(host, /webserver\/index-inject/);
+  const c = vm.createContext({});
+  vm.runInContext(
+    "const WORKSPACE_VIEW_KEY = 'dsh.workspace.view.v5';"
+    + host.slice(host.indexOf('function boundedKeys'), host.indexOf('let workspaceViewCache'))
+    + host.slice(host.indexOf('function workspaceViewScript'), host.indexOf('function installWorkspaceView'))
+    + '\nglobalThis.api = { normalizeWorkspaceView, workspaceViewScript };',
+    c,
+  );
+  assert.equal(c.api.normalizeWorkspaceView({ groupBy: 'nope', orderBy: 'updated' }).orderBy, 'updated');
+  assert.equal(c.api.normalizeWorkspaceView({ groupBy: 'nope' }), null);
+  assert.deepEqual(
+    Object.keys(c.api.normalizeWorkspaceView({ groupBy: 'workspace-tree', orderBy: 'manual', archivedFilter: 'show', groupExpansion: { a: true, b: 'no' } })),
+    ['groupBy', 'orderBy', 'archivedFilter', 'groupExpansion'],
+  );
+  const script = c.api.workspaceViewScript({ groupBy: 'flat', groupExpansion: { '</script>': true } });
+  assert.match(script, /dsh\.workspace\.view\.v5/);
+  assert.doesNotMatch(script, /<\/script>/);
+  assert.doesNotMatch(script, /\n/);
+  // Rehydration REPLACES state, so the seed must carry every native field.
+  let captured = null;
+  const capture = vm.createContext({ localStorage: { setItem: (key, value) => { captured = { key, value: JSON.parse(value) }; } } });
+  vm.runInContext(script, capture);
+  assert.equal(captured.key, 'dsh.workspace.view.v5');
+  assert.deepEqual(Object.keys(captured.value).sort(), ['archivedFilter', 'groupBy', 'groupExpansion', 'orderBy', 'sessionOrderByAccount']);
+  assert.equal(captured.value.sessionOrderByAccount && typeof captured.value.sessionOrderByAccount, 'object');
+  // Client half: mirror every native store write back to the host route.
+  assert.match(source, /WORKSPACE_VIEW_KEY = 'dsh\.workspace\.view\.v5'/);
+  assert.match(source, /WORKSPACE_VIEW_ENDPOINT = '\/fairy-skin\/workspace-view'/);
+  assert.match(source, /Storage\.prototype\.setItem|proto\.setItem = function/);
+});
+await test('Workspace view client: wraps setItem, posts the native store writes, restores on dispose', () => {
+  const code = between('    const WORKSPACE_VIEW_KEY', '    /* __FAIRY_SESSION_MANAGER__ */');
+  const memory = new Map([['dsh.workspace.view.v5', '{"groupBy":"workspace"']]);
+  memory.set('dsh.workspace.view.v5', JSON.stringify({ groupBy: 'workspace' }));
+  const posts = [];
+  function Storage() { this.value = null; }
+  Storage.prototype.getItem = function (key) { return memory.has(key) ? memory.get(key) : null; };
+  Storage.prototype.setItem = function (key, value) { memory.set(key, String(value)); };
+  const pending = [];
+  const win = {
+    Storage,
+    localStorage: new Storage(),
+    setTimeout: (fn) => { pending.push(fn); return pending.length; },
+    clearTimeout: () => {},
+    fetch: (url, options) => { posts.push({ url, body: JSON.parse(options.body) }); return Promise.resolve({ ok: true }); },
+  };
+  const cleanups = [];
+  const c = vm.createContext({ window: win, JSON, Object, Array, String, console });
+  vm.runInContext(code + '\nglobalThis.fn = installWorkspaceViewSync;', c);
+  c.fn((fn) => cleanups.push(fn));
+  // The boot seed posts the current localStorage snapshot once.
+  assert.equal(posts.length, 0, 'debounced, not posted synchronously');
+  pending.shift()();
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].body, { view: { groupBy: 'workspace' } });
+  // A native store write for the watched key is mirrored; other keys are not.
+  win.localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ groupBy: 'workspace-tree', orderBy: 'updated' }));
+  pending.shift()();
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.view.groupBy, 'workspace-tree');
+  win.localStorage.setItem('unrelated', 'x');
+  assert.equal(pending.length, 0, 'unrelated keys never queue a post');
+  // Dispose restores the untouched prototype method.
+  cleanups.forEach((fn) => fn());
+  assert.doesNotMatch(String(Storage.prototype.setItem), /fairyWorkspaceViewSync|workspace-view/);
 });
 await test('Timer bar uses theme tokens with lighter alpha, not the old hardcoded fills', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
