@@ -216,4 +216,56 @@ function vmRun(script, memory) {
   Function('localStorage', script)(localStorage);
 }
 
-console.log(JSON.stringify({ ok: true, settings: true, workspaceView: true }));
+// ── master switch: one toggle closes everything, across devices ────────────
+// The switch lives in the same host-persisted settings object, so every device
+// reads the same value on its next page load. Turning it off must strip every
+// head contribution: no stylesheet, no view seed; only the marker script.
+function runEarly(script, search = '', hash = '') {
+  const attrs = {};
+  const doc = {
+    documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k] },
+    getElementById: () => null,
+  };
+  Function('document', 'location', 'URLSearchParams', script)(doc, { search, hash }, URLSearchParams);
+  return attrs;
+}
+function injectTable() {
+  const t = [];
+  inject(t);
+  return t;
+}
+
+// Start enabled (workspace-view test left the table in the enabled state).
+let table2 = injectTable();
+assert.ok(table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-css')), 'stylesheet present when enabled');
+assert.ok(table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'view seed present when enabled');
+const earlyOn = table2.filter((i) => i.kind === 'script').map((i) => i.text).find((t) => t.includes('data-fairy-enabled'));
+assert.equal(runEarly(earlyOn)['data-fairy-skin'], 'on', 'marker paints skinned when enabled');
+
+// Flip the master switch off through the same settings route the client uses.
+res = await call('POST', JSON.stringify({ enabled: false }));
+assert.equal(res.status, 200);
+assert.equal(JSON.parse(res.payload).settings.enabled, false);
+
+table2 = injectTable();
+assert.ok(!table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-css')), 'NO stylesheet when disabled');
+assert.ok(!table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'NO view seed when disabled');
+const earlyOff = table2.filter((i) => i.kind === 'script').map((i) => i.text).find((t) => t.includes('data-fairy-enabled'));
+assert.ok(earlyOff, 'marker script still present so the client sees the switch');
+const offAttrs = runEarly(earlyOff);
+assert.equal(offAttrs['data-fairy-enabled'], '0');
+assert.equal(offAttrs['data-fairy-skin'], 'off');
+assert.equal(offAttrs['data-fairy-disabled'], '1');
+// URL override is the only per-tab escape hatch left, and does not persist.
+const urlOn = runEarly(earlyOff, '?fairy=on');
+assert.equal(urlOn['data-fairy-skin'], 'on', '?fairy=on is a temporary per-tab override');
+assert.equal(JSON.parse(await (await call('GET')).payload).settings.enabled, false, 'override did not change the persisted switch');
+
+// Turning it back on restores every head contribution.
+res = await call('POST', JSON.stringify({ enabled: true }));
+assert.equal(res.status, 200);
+table2 = injectTable();
+assert.ok(table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-css')), 'stylesheet restored when re-enabled');
+assert.ok(table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'view seed restored when re-enabled');
+
+console.log(JSON.stringify({ ok: true, settings: true, workspaceView: true, masterSwitch: true }));

@@ -72,6 +72,13 @@ Status is the current implementation state; "verify" means the code exists but t
       takes over; the tablet send proxy and its 232px wing offset are disabled, the native primary
       is re-shown inline and sits at the card's bottom-right. phone ≤600 and desktop unchanged.
     - Status: done (0.3.13); 1254×836 coarse-pointer reproduction with the right sidebar open.
+24. **One master switch: plugin-off closes everything, everywhere.**
+    - A single host-persisted `enabled` setting (Settings → Fairy → 总开关) replaces the two
+      independent off switches. Off = stock DSH on the first frame on every device: no early.css,
+      no view seed, no slots, no observers, no manager prefetch, no view sync. Only a minimal
+      re-enable card remains in native Settings. `?fairy=on|off` is a per-tab debug override only.
+    - Status: done (0.3.14); route-level + browser verified off/on/re-enable on two contexts.
+
 ## Verification matrix
 
 | Surface | Desktop 1440 | Phone 390 | Tablet 1524 |
@@ -103,6 +110,7 @@ Status is the current implementation state; "verify" means the code exists but t
 | 11-18 | 0.3.11 | 模型选择右侧团队按键（镜像原生 model options 的 agent-team 参数） | 已落地，见 REGRESSION C |
 | 11-20 | 0.3.12 | 删除侧栏插件弹层；命令键改走原生 `+`（保草稿）；工作区视图跨设备同步；boot 观察器/预取降载 | 已落地，见 REGRESSION E |
 | 11-20 | 0.3.13 | Compact 平板列发送键归位（原生 primary 右下、代理退场） | 已落地，见 REGRESSION F |
+| 11-21 | 0.3.14 | 两配置统一为宿主持久化总开关（关=全设备原生，可一键开回） | 已落地，见 REGRESSION G |
 
 原 Open items（1/2/3/5/6/13/14/17 的 live 验收、4/18 的子代理审计）已在 11-16 至 11-18 各轮
 逐项核过，结论并入 [REGRESSION.md](REGRESSION.md) 的防复发硬约束，不再单列待办。

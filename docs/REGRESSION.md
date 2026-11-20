@@ -17,7 +17,8 @@ release blockers, not cosmetic notes.
 - [ ] Row 3 context meter spans the full right column (16 bars); model row visible; think slider is full-length, renders **one marker per model-declared effort** (3 for low/high/max, 5 for off/low/high/xhigh/max), snaps on drag, and **no dropdown/menu appears**.
 - [ ] Clicking the think bar does not focus the composer/IME; click-to-close eye still works; blink/think/glance animations run only in high effects.
 - [ ] Plugin action buttons (memory/MCP/future) align with the send button; no overlap with the wings.
-- [ ] Settings: Fairy tab reachable; one scrolling page (特效/外观/插件/高级文案); active nav is dark; theme switch dark/light/auto works; text fields apply live.
+- [ ] **总开关（一处关，处处关）**: Settings → Fairy → 总开关 → 关，写宿主 `settings.enabled=false`；所有设备下一个请求起首帧即原生 DSH（无 early.css / 无 hero / 无翼 / 无背景层 / 无视图同步），设置里只留一个「启用皮肤」卡片。点它后自动重载，所有设备恢复。全新 localStorage 的设备也跟宿主（标记脚本同步）；`?fairy=on|off` 仅单标签临时覆盖不持久化。
+- [ ] Settings: Fairy tab reachable; one scrolling page (总开关/特效/外观/插件/高级文案); active nav is dark; theme switch dark/light/auto works; text fields apply live.
 - [ ] **Compact 发送键归位**: with both sidebars open on a coarse-pointer tablet (chat column <720px, `data-fairy-compact`), the send/STOP is the **native** primary at the card's bottom-right (right ≈12px); the tablet `.fairy-send` proxy must be hidden. It used to keep its 232px right-wing offset and floated mid-composer next to 记忆开. Regression test: `tools/verify.mjs` compact-send block; CSS compact override + `updateRunningFlag` compact branch.
 - [ ] **命令 chip 不吞草稿**: with `hello world` in the composer, clicking 附件旁的命令 opens the native command menu anchored at the caret and the draft **stays byte-identical** (desktop wing + phone row). An empty composer still falls back to `/`; a non-empty draft with no native `+` is left untouched (toast only).
 - [ ] **No sidebar plugin popover page**: clicking the 「插件」/Plugins group heading in the sidebar behaves natively; no `.fairy-plugin-pop` card appears. Show/hide lives only in Fairy settings → 插件.
@@ -94,6 +95,7 @@ release blockers, not cosmetic notes.
 | 模型右侧团队按键 | 11-18 | 0.3.11 | 见下方 C |
 | 删插件页 / 命令保草稿 / 视图同步 | 11-20 | 0.3.12 | 见下方 E |
 | Compact 发送键归位 | 11-20 | 0.3.13 | 见下方 F |
+| 总开关（插件关所有关） | 11-21 | 0.3.14 | 见下方 G |
 
 ## 防复发硬约束（从历史 bug 提炼）
 
@@ -151,6 +153,24 @@ release blockers, not cosmetic notes.
 隐藏 `.fairy-send`、把原生 `.uV2eYG_primary` 以内联 `display:inline-flex !important` 恢复
 （只有内联能压过平板样式的 `display:none !important`），原生按钮由手机组合定位在右下
 （实测 32×32，right≈13px）。CSS 同步加 compact 兜底规则。宽列平板仍走右翼代理（right:232px）。
+
+## 0.3.14 结论
+
+**G. 两配置统一为总开关**：原先有两套互不相干的「关」——per-browser 的
+`localStorage.dsh-fairy-skin=off` / `?fairy=off`（只关外观）与插件管理禁用（写 patch、
+要重载宿主）。现在统一成一个**宿主持久化的 `enabled` 开关**（写 `/fairy-skin/settings`，
+跨设备）：
+- 关：`webserver/index-inject` 不注入 early.css、不注入 workspace-view 种子，只注入一个
+  极小的标记脚本（`<head>` 首帧即 `data-fairy-skin=off`）；客户端 `apply` 在开关处提前
+  return，不注册任何 brand/hero/wings/settings 全卡，不装观察器/心跳、不预取 manager、
+  不装视图同步——只在原生设置面板里挂一个「Fairy 皮肤 → 启用皮肤」卡片。
+- 开：点该卡写 `enabled=true` 并 reload，所有设备恢复。
+- `?fairy=on|off` 只作单标签排障覆盖，不写宿主（实测关闭状态下写 `?fairy=on`，宿主
+  `enabled` 仍为 false）。
+- 实测（route 级 + 浏览器）：关后无 early.css 请求、无 hero/wing/bg、原生界面；全新
+  浏览器上下文读到标记也是 off；设置里卡片可点，点后本设备与全新设备都恢复。
+- 插件本身保持安装且启用（不写 `disabled: true`），所以随时能在 GUI 里开回来，无需改
+  patch / 重载宿主 / 卸载重装。
 
 ## 最近两轮结论（0.3.10）
 

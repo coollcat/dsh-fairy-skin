@@ -41,6 +41,9 @@
     const sanitizeHidden = (arr) => Array.isArray(arr)
       ? arr.filter((v) => typeof v === 'string' && !(v in FIXED_LABEL_KEYS)) : [];
     const DEFAULT_SETTINGS = {
+      // Master switch, default ON. Host-persisted; when off every device paints
+      // stock DSH and the client mounts only the re-enable card.
+      enabled: true,
       motion: 'auto', eye: true, wave: true, grain: true,
       brandSub: true, heroCopy: true, grid: true, footerEntry: true, actionBar: true, hiddenPlugins: [],
       // Conversation column width: three presets in Fairy settings; dragging
@@ -337,6 +340,35 @@
         }, '全部显示'));
     }
 
+    // Shown only when the master switch is off. It lives in the native settings
+    // panel (host styles, no Fairy sheet loaded) and is the single way back on.
+    function FairyDisabledCard() {
+      const [busy, setBusy] = React.useState(false);
+      const enable = () => {
+        if (busy) return;
+        setBusy(true);
+        writeFairySettings({ enabled: true });
+        // Head assets (stylesheet + marker) are decided server-side per request,
+        // so a reload is required for them to come back. The POST is keepalive.
+        window.setTimeout(() => { try { window.location.reload(); } catch (error) { /* ignore */ } }, 400);
+      };
+      // Inline styles on purpose: when the switch is off the host does NOT
+      // inject early.css, so this card can only rely on its own styling.
+      const card = { padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px' };
+      const title = { margin: 0, fontSize: '15px', fontWeight: 600 };
+      const copy = { margin: 0, fontSize: '12px', opacity: .75, lineHeight: 1.5 };
+      const btn = {
+        alignSelf: 'flex-start', marginTop: 2, padding: '7px 14px', cursor: busy ? 'default' : 'pointer',
+        border: '1px solid rgba(90,208,255,.5)', borderRadius: '8px',
+        background: 'rgba(90,208,255,.14)', color: 'inherit', fontSize: '13px',
+      };
+      return h('div', { className: 'fairy-disabled-card', style: card },
+        h('h3', { style: title }, 'Fairy 皮肤'),
+        h('p', { style: copy }, '皮肤总开关已关闭，所有设备均显示原生界面。'),
+        h('button', { type: 'button', style: btn, disabled: busy, onClick: enable },
+          busy ? '正在启用…' : '启用皮肤'));
+    }
+
     function FairySettingsCard() {
       const [state, setState] = React.useState(() => readFairySettings());
       const [sync, setSync] = React.useState(() => hostSyncState);
@@ -402,6 +434,21 @@
         h('div', { className: 'fairy-set-head' },
           h('span', { className: 'fairy-set-title' }, 'Fairy v3 皮肤'),
           h('span', { className: 'fairy-set-ver' }, 'v' + FAIRY_VERSION + ' · client')),
+        section('master', '总开关', '关闭后所有设备都回到原生界面', [
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '皮肤总开关'),
+              h('span', null, '保存在本机 DSH，所有设备同步生效；关闭后只在设置里保留一个「启用皮肤」入口，随时可以开回来。')),
+            h('button', {
+              type: 'button',
+              className: 'fairy-set-toggle',
+              'data-on': 'true',
+              onClick: () => {
+                writeFairySettings({ enabled: false });
+                window.setTimeout(() => { try { window.location.reload(); } catch (error) { /* ignore */ } }, 400);
+              },
+            }, '开')),
+        ]),
         section('fx', '特效', '最常用', [
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
@@ -546,14 +593,39 @@
     /* __FAIRY_SESSION_MANAGER__ */
 
     function apply(ctx) {
-      // Escape hatch for comparisons and troubleshooting: ?fairy=off leaves
-      // the stock DSH presentation untouched (and registers no slots).
+      // Master switch, persisted on the host (cross-device). The <head> marker
+      // script publishes it synchronously; `fairySettings.enabled` is the
+      // localStorage mirror used for first paint. Both mean the same thing.
+      // Only a URL override (?fairy=off|on) remains per-tab, for troubleshooting.
+      let enabled = fairySettings.enabled !== false;
       try {
         const search = new URLSearchParams(window.location.search);
         const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-        if (search.get('fairy') === 'off' || hash.get('fairy') === 'off') { ROOT.setAttribute('data-fairy-skin', 'off'); return; }
-        if (window.localStorage.getItem('dsh-fairy-skin') === 'off') { ROOT.setAttribute('data-fairy-skin', 'off'); return; }
-      } catch (error) { /* ignore storage / query access failures */ }
+        const marker = ROOT.getAttribute('data-fairy-enabled');
+        if (marker === '0') enabled = false;
+        else if (marker === '1') enabled = true;
+        const override = search.get('fairy') || hash.get('fairy');
+        if (override === 'off') enabled = false;
+        else if (override === 'on') enabled = true;
+      } catch (error) { /* ignore query / marker access failures */ }
+      if (!enabled) {
+        // Nothing else mounts: no stylesheet is loaded by the host, no wings,
+        // no observers, no prefetch, no view sync — only the re-enable card.
+        ROOT.setAttribute('data-fairy-skin', 'off');
+        ROOT.setAttribute('data-fairy-disabled', '1');
+        const disposers = [];
+        if (ctx && ctx.slots) {
+          try {
+            disposers.push(ctx.slots.inject('settings.section', () => ctx.slots.register(
+              { name: 'settings.section', priority: -1, id: 'fairy', order: 24, label: () => 'Fairy' },
+              FairyDisabledCard)));
+          } catch (error) { console.warn('[fairy-skin] disabled card registration failed', error); }
+        }
+        if (ctx && typeof ctx.effect === 'function') {
+          ctx.effect(() => () => { for (const fn of disposers.splice(0)) { try { fn(); } catch (error) { /* ignore */ } } });
+        }
+        return;
+      }
       const cleanups = [];
       const track = (fn) => { if (typeof fn === 'function') cleanups.push(fn); };
       ROOT.setAttribute('data-fairy-skin', 'on');

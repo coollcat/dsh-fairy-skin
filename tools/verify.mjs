@@ -254,6 +254,31 @@ await test('Workspace view client: wraps setItem, posts the native store writes,
   cleanups.forEach((fn) => fn());
   assert.doesNotMatch(String(Storage.prototype.setItem), /fairyWorkspaceViewSync|workspace-view/);
 });
+await test('Master switch: off mounts only the re-enable card, no skin or view sync', () => {
+  assert.match(source, /enabled: true,/);
+  assert.match(source, /function FairyDisabledCard\(\)/);
+  assert.match(source, /if \(!enabled\) \{[\s\S]{0,600}FairyDisabledCard/);
+  assert.match(source, /ROOT\.setAttribute\('data-fairy-disabled', '1'\)/);
+  // All skin machinery must live AFTER the early return, not before it.
+  const gate = source.indexOf("if (!enabled) {", source.indexOf('function apply(ctx)'));
+  for (const needle of ['installWorkspaceViewSync(track)', 'ensureSessionManager', "register('sidebar.brand.mark'", 'const heartbeatTimer']) {
+    assert.ok(gate > 0 && source.indexOf(needle, gate) > gate, needle + ' must be gated behind master switch');
+  }
+  // The main MutationObserver is the one inside apply (module scope has others).
+  assert.ok(source.indexOf('const observer = new MutationObserver', gate) > gate, 'main observer gated');
+  // The old per-browser switch is gone; only the URL override survives.
+  assert.doesNotMatch(source, /localStorage\.getItem\('dsh-fairy-skin'\)/);
+  assert.match(source, /const override = search\.get\('fairy'\) \|\| hash\.get\('fairy'\)/);
+  // Turning off from the full settings card writes the host setting + reloads.
+  const master = between("        section('master'", "        section('fx'");
+  assert.match(master, /writeFairySettings\(\{ enabled: false \}\)/);
+  assert.match(master, /window\.location\.reload\(\)/);
+  const host = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
+  assert.match(host, /enabled: \{ kind: 'bool' \}/);
+  assert.match(host, /const enabled = readSettings\(\)\.settings\.enabled !== false/);
+  assert.match(host, /if \(enabled\) \{\s*const early = readEarly\(\);/);
+  assert.match(host, /const workspaceView = enabled \? readWorkspaceView\(\)\.view : null/);
+});
 await test('Compact tablet uses the native send, not the 232px wing proxy', () => {
   const block = between('        // A narrow chat column (both sidebars open on a tablet)', '      const syncComposerStructure =');
   assert.match(block, /const compact = ROOT\.hasAttribute\('data-fairy-compact'\)/);

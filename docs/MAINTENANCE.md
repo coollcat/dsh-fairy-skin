@@ -71,7 +71,18 @@ node tools/build.mjs          # 由主构建者执行
 
 服务端改动需要宿主重新加载插件才生效；白天不动在用的 3080 实例，改完先跑 `node tools/test-settings.mjs`（route 级、无需重启），重启排维护窗口。
 
-## 7. 紧凑列发送键 = 原生 primary
+## 7. 总开关是唯一的「关」
+
+`enabled`（宿主 `settings.json`，默认 true）是唯一持久化的皮肤开关。关掉它时：
+- 宿主 `webserver/index-inject` **不注入 early.css、不注入 workspace-view 种子**，
+  只注入 `earlyScript(false)` 标记脚本（必须保留，否则全新设备读不到开关、会闪一下皮肤）；
+- 客户端 `apply` 在 `if (!enabled)` 处提前 return，之后所有 skin 逻辑（翼、观察器、心跳、
+  manager 预取、视图同步）都在 return 之后，不要往 return 之前搬；
+- 只挂 `FairyDisabledCard` 到 settings.section（内联样式，因为此时没有 early.css）。
+- 旧的 `localStorage.dsh-fairy-skin=off` 已废弃，不要再读；`?fairy=on|off` 只是单标签
+  排障覆盖，不写宿主。要跨设备的开关一律走 `/fairy-skin/settings` 的 `enabled`。
+
+## 8. 紧凑列发送键 = 原生 primary
 
 `data-fairy-compact`（聊天列 <720px，典型是平板同时开右侧栏）必须按手机组合走：隐藏
 `.fairy-send` 代理，恢复原生 `.uV2eYG_primary`。平板媒体查询给代理的 `right:232px` 是给右翼
@@ -79,14 +90,14 @@ node tools/build.mjs          # 由主构建者执行
 `display:none !important` 藏着，只有 `style.setProperty('display','inline-flex','important')`
 能压过——这段在 `updateRunningFlag` 的 compact 分支，不要只改 CSS。宽列平板仍用代理。
 
-## 8. 命令 chip 只点原生 `+`，不写字
+## 9. 命令 chip 只点原生 `+`，不写字
 
 `src/client/index.js` 的 `openCommandMenu` 是唯一入口：优先 `button.uV2eYG_add.click()`（宿主
 `toggleCommandMenu` → 在 caret 处开菜单，草稿不动）；只有输入框为空时才 `writeComposerText('/')`。
 `writeComposerText` 在 Lexical 里是「全选后 insertText」，拿它切命令会把用户已输入的内容替换掉
 （0.3.12 前桌面翼和手机 `/` 两处都是这个 bug）。改这两处时不要直接调 `writeComposerText('/')`。
 
-## 9. 工作区侧栏视图：宿主权威 + head 种子
+## 10. 工作区侧栏视图：宿主权威 + head 种子
 
 原生 `dsh.workspace.view.v5` 仍是 localStorage store，不能改宿主的 store 实现。跨设备真源是
 `~/.dsh/storages/fairy-skin/workspace-view.json`：
