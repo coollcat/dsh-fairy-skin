@@ -534,8 +534,11 @@ html[data-fairy-skin="on"] .fairy-lid-shape { transform: translateY(-60px); tran
 html[data-fairy-skin="on"] .fairy-eye[data-lid="blink"] .fairy-lid-shape { animation: fairy-lid-blink 300ms cubic-bezier(.4, 0, .2, 1) both; }
 html[data-fairy-skin="on"] .fairy-eye[data-lid="think"] .fairy-lid-shape { animation: fairy-lid-think .72s cubic-bezier(.72, 0, .28, 1) infinite alternate; }
 html[data-fairy-skin="on"] .fairy-eye[data-lid="soft"] .fairy-lid-shape { animation: fairy-lid-soft 1.9s cubic-bezier(.72, 0, .28, 1) infinite alternate; }
+/* idle half-lid beat: the half-closed look from the reference, in rotation */
+html[data-fairy-skin="on"] .fairy-eye[data-lid="half"] .fairy-lid-shape { animation: fairy-lid-half 1.1s cubic-bezier(.4, 0, .2, 1) both; }
 @keyframes fairy-lid-think { from { transform: translateY(14.5px) scaleY(.55); } to { transform: translateY(15.5px) scaleY(1); } }
 @keyframes fairy-lid-soft { from { transform: translateY(-7px); } to { transform: translateY(1px); } }
+@keyframes fairy-lid-half { from { transform: translateY(-4px); } to { transform: translateY(6px); } }
 html[data-fairy-skin="on"] .fairy-eye[data-lid="close"] .fairy-lid-shape { transform: translateY(16px); transition: transform .45s ease; }
 @keyframes fairy-lid-blink {
   0% { transform: translateY(-60px) scaleY(1); }
@@ -2347,11 +2350,12 @@ html[data-fairy-skin="on"] .fairy-plugin-entry::before {
 html[data-fairy-skin="on"] .fairy-plugin-entry:hover { background: var(--fairy-row-hover, rgba(120,190,255,.1)); }
 html[data-fairy-skin="on"] .fairy-plugin-entry[data-fairy-plugin-hidden="1"] { display: none !important; }
 
-/* #47 center the hero eye in the output conversation area, not the window */
-@media (min-width: 721px) {
-  html[data-fairy-skin="on"][data-fairy-surface="hero"] .fairy-hero {
-    transform: translateY(var(--fairy-hero-lift, 0px)) !important;
-  }
+/* #47 center the hero eye in the output conversation area, not the window.
+   Applies on phones as well: the measured lift is written by centerHeroEye()
+   at every width, and gating the transform to desktop left the phone hero low
+   (and made the measurement drift, since it subtracts the previous lift). */
+html[data-fairy-skin="on"][data-fairy-surface="hero"] .fairy-hero {
+  transform: translateY(var(--fairy-hero-lift, 0px)) !important;
 }
 
 /* #47 the lifted hero must be able to leave the bottom hero seat */

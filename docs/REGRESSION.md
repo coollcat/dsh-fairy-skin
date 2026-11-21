@@ -30,6 +30,7 @@ release blockers, not cosmetic notes.
 ## 2. Phone (390×844, touch, light host)
 
 - [ ] Hero + composer visible; send/actions fully above the bottom edge.
+- [ ] **Hero eye sits in the conversation area, not the lower half**: `--fairy-hero-lift` is applied on phones too; at 393×852 the eye center lands ≈42% of the band between the scroll-body top and the composer top (measured y≈302 vs composer y≈655), and stays stable across reloads (no −520px drift). Idle rotation includes `data-lid="half"` (half-closed look) alongside blink/glance in full-effects mode; low power stays static.
 - [ ] Top chips (workspace/mode/permission) tappable; tapping them does not open the IME.
 - [ ] MODEL row visible above the input; tap opens the model/provider list.
 - [ ] Tablet 834: the height handle floats 2px above the card (16px tall) and a full drag stops at 240px of editor height.
@@ -97,6 +98,45 @@ release blockers, not cosmetic notes.
 | Compact 发送键归位 | 11-20 | 0.3.13 | 见下方 F |
 | 总开关（插件关所有关） | 11-21 | 0.3.14 | 见下方 G |
 | 会话列表宿主加速 | 11-21 | 0.3.15 | 见下方 H |
+| 无 anchor WebView 菜单贴 chip | 11-21 | 0.3.16 | 见下方 I |
+| 手机 hero 上移 + 半闭眼轮换 | 11-21 | 0.3.17 | 见下方 J |
+
+## 0.3.16 结论
+
+**I. 无 CSS anchor 的 WebView（如部分 Android App 内置 WebView）菜单贴回 chip**：宿主用
+CSS anchor positioning 把 workspace / preset / permission 菜单定位到隐藏 trigger；Fairy 的正常
+路径把宿主 `anchor-name` 镜像到可见 chip 上，由宿主布局贴着 chip 弹出。但不支持 anchor 的
+WebView 里这条路径不生效，菜单退回宿主原生位置——手机上就是左下角权限按钮旁，看起来像
+「点了左下角插件却弹出权限菜单」（截图场景）。实测左下角第三方按钮（∞ 自动继续 / 🟢记忆 /
+技能 MCP）点击都不会弹权限菜单，只有原生权限 trigger 会；菜单本身是宿主的，不是 Fairy 自绘。
+
+修复：`src/client/index.js` 在 `!anchorSupported` 分支挂一个 body `MutationObserver`，只认
+新挂载的 `[role="menu"][class*="_portal_"]`（三种原生菜单同签名、宿主挂 body），复用
+`placeFloating` 把 portal 定位到被点 chip 上；一次 rAF 校正晚到的字体/token；`track` 里断开
+observer。支持 anchor 的浏览器（Web/PC/平板/Chrome）完全不进此分支，路径字节不变。
+`tools/verify.mjs` 加断言锁住门控/选择器/复用/dispose。
+
+验收（Playwright，覆写 `CSS.supports('anchor-name')=false` 模拟无 anchor）：改前菜单落
+x=21,y=654、底边 772（贴原生 trigger）；改后落点贴 chip 顶、在视口内——与有 anchor 时一致。
+三种菜单同测。未改宿主 trigger 与第三方插件行为。客户端改动，`node tools/build.mjs` 后整页
+重载即可，无需重启宿主。
+
+## 0.3.17 结论
+
+**J. 手机 Fairy 上移 + 半闭眼加入动画轮换**：用户反馈手机上 Fairy 太靠下。根因不是手机布局参数，
+而是 `#47` 的居中机制只做了桌面：`centerHeroEye()` 在每个宽度都算 `--fairy-hero-lift`，但变换被
+`@media (min-width: 721px)` 挡住，手机上不生效；更糟的是测量逻辑从已带变换的 rect 里减去上一次
+的 lift，手机因变换从未生效而逐次累积漂移（实测 −426 → −520 并钳死）。
+
+修复两处同源问题：变换去掉宽度门控、所有视口都应用；测量时先把 lift 归零再读 rect（同一帧内写完即读，
+不产生可见闪烁），消除漂移。另给空闲轮换加 `data-lid="half"`：独立的 `halfClearTimer` 与 blink 互不
+抢占，`canBlink` 在 half 期间不触发眨眼，`syncEye` 只碰 think/soft 因此不冲突；CSS 用 `fairy-lid-half`
+把眼睑从 −4px 落到 +6px（约半闭，匹配用户截图），2 秒后回弹。低特效/关眼徽继续完全静态，不破策略。
+
+验收（Playwright 393×852 与 1440×900，整页重载新 bundle）：手机眼中心从 y≈352 上移到 y≈302，
+composer y≈655，lift 稳定 −125px（两次加载一致）；桌面 lift −128px、眼中心 y≈346，布局未回退。
+强制 `fx=full` 跑 16 秒轮询观察到 `blink` 与 `half` 都出现，half 截图与用户参考图一致。
+`node tools/build.mjs` + `node tools/verify.mjs`（21 项）全绿；客户端改动，手机整页重载即可，无需重启宿主。
 
 ## 防复发硬约束（从历史 bug 提炼）
 

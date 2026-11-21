@@ -116,6 +116,21 @@ node tools/build.mjs          # 由主构建者执行
    （工作区树消失）。`completeWorkspaceView()` 负责补齐，读/写/种子三处共用；不要绕过它直接
    `JSON.stringify(view)`。0.3.12 首次上线时踩过这个坑，修好后在 route 测试里锁住字段全集。
 
+## 12. 原生菜单定位：anchor 为主，JS 兜底为辅
+
+三种宿主菜单（workspace / preset / permission）的 portal 都是 BODY 下
+`[role="menu"][class*="_portal_"]`。`src/client/index.js` 有两条互斥路径：
+
+1. `anchorSupported`（`CSS.supports('anchor-name', ...)`）：把宿主 portal 的 `position-anchor`
+   名字镜像到可见 chip，让宿主 CSS 贴着 chip 摆——无坐标、无计时器。
+2. `!anchorSupported`（部分 App WebView）：`MutationObserver` 捕获新挂载的原生 portal，复用
+   `placeFloating(portal, chip)` 定位，rAF 校正一次，`track` 中断开。
+
+硬约定：兜底只在 `!anchorSupported` 分支安装，绝不动路径 1；只匹配新加的原生 portal，别碰
+Fairy 自绘浮层（无 `_portal_` 类）；`tool` 命令菜单仍走原生 `+`（见 §9），不受此处影响。
+浏览器能力检测是唯一开关，不要改成按 UA / 设备判断。验证用覆写 `CSS.supports` 模拟无 anchor，
+跟有 anchor 的落点逐档对比。
+
 ## 11. 会话列表加速（宿主侧，`lib/list-accel.js`）
 
 `/api/session/list` 是每次开页都要走的一次宿主扫描，成本与「存档会话数 × 每个会话的头部解析 + 投影视图」

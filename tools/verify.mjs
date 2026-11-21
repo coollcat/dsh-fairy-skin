@@ -289,6 +289,22 @@ await test('Compact tablet uses the native send, not the 232px wing proxy', () =
   assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-send \{ display: none !important; \}/);
   assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.uV2eYG_primary \{ display: inline-flex !important; \}/);
 });
+await test('No-anchor WebView: native menu portal repositioned onto the tapped chip', () => {
+  // The anchor-supported path must stay byte-intact (one path for all 3 menus).
+  assert.match(source, /const nativeAnchorObserver = anchorSupported && typeof MutationObserver === 'function'/);
+  assert.match(source, /applyNativeAnchor\(portal\)/);
+  // Fallback only when anchor unsupported; matches newly added native portals
+  // (role=menu + _portal_), reuses placeFloating, and disposes its observer.
+  const block = between('      // WebView fallback for hosts without CSS anchor positioning', '      // composer wings');
+  assert.match(block, /if \(!anchorSupported && typeof MutationObserver === 'function'\)/);
+  assert.match(block, /node\.matches\('\[role="menu"\]\[class\*="_portal_"\]'\)/);
+  assert.match(block, /placeFloating\(portal, chip\)/);
+  assert.match(block, /const chip = nativeAnchorChip/);
+  assert.match(block, /nativeAnchorChip === chip/);
+  assert.match(block, /fallbackObserver\.disconnect\(\)/);
+  // Never reposition our own popovers (they carry no _portal_ class).
+  assert.doesNotMatch(block, /querySelectorAll\('\.fairy-model-pop/);
+});
 await test('Timer bar uses theme tokens with lighter alpha, not the old hardcoded fills', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /--fairy-timer-bg: rgba\(90, 208, 255, \.028\)/);

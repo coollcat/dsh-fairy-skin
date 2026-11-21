@@ -1088,9 +1088,11 @@
         track(() => nativeAnchorObserver.disconnect());
       } else if (!anchorWarned) {
         anchorWarned = true;
-        // Host browser without CSS anchor positioning: menus fall back to the
-        // host's own placement (the stock position), not a broken JS guess.
-        console.warn('[fairy-skin] CSS anchor positioning unavailable; using host menu placement');
+        // Host browser without CSS anchor positioning: the native menu portal
+        // is repositioned onto the chip by the fallback observer below; if that
+        // cannot match the portal, the host's own placement is still the result
+        // (never a broken coordinate guess).
+        console.warn('[fairy-skin] CSS anchor positioning unavailable; using JS menu placement');
       }
       const openNativeMenu = (anchor, clickFn) => {
         if (nativeAnchorChip && nativeAnchorChip.isConnected) nativeAnchorChip.style.removeProperty('anchor-name');
@@ -1136,6 +1138,51 @@
         pop.style.bottom = 'auto';
         pop.style.right = 'auto';
       };
+
+      // WebView fallback for hosts without CSS anchor positioning: the host
+      // mounts its workspace / preset / permission portal at the hidden native
+      // trigger (bottom-left on phone) instead of over the Fairy chip the user
+      // tapped. Reposition the freshly mounted portal with the same routine our
+      // own popovers use. The anchor-supported path above is untouched, and only
+      // a newly added native menu portal is matched (never our own popovers,
+      // which carry no `_portal_` class).
+      if (!anchorSupported && typeof MutationObserver === 'function') {
+        const fallbackPortalIn = (nodes) => {
+          for (const node of nodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches && node.matches('[role="menu"][class*="_portal_"]')) return node;
+            if (node.querySelector) {
+              const hit = node.querySelector('[role="menu"][class*="_portal_"]');
+              if (hit) return hit;
+            }
+          }
+          return null;
+        };
+        const placeNativePortal = (portal, chip) => {
+          if (!portal || !portal.isConnected || !chip || !chip.isConnected) return;
+          placeFloating(portal, chip);
+        };
+        let lastPortal = null;
+        const fallbackObserver = new MutationObserver((records) => {
+          let portal = null;
+          for (const record of records) {
+            portal = fallbackPortalIn(record.addedNodes);
+            if (portal) break;
+          }
+          if (!portal) return;
+          const chip = nativeAnchorChip;
+          lastPortal = portal;
+          placeNativePortal(portal, chip);
+          // One correction pass after layout settles (late font/token changes).
+          window.requestAnimationFrame(() => {
+            if (lastPortal === portal && portal.isConnected && nativeAnchorChip === chip) {
+              placeNativePortal(portal, chip);
+            }
+          });
+        });
+        fallbackObserver.observe(document.body, { childList: true, subtree: true });
+        track(() => fallbackObserver.disconnect());
+      }
 
       // composer wings ────────────────────────────────────────────────────
       let wings = null;
@@ -1652,11 +1699,15 @@
         const composerTop = composer.getBoundingClientRect().top;
         if (composerTop <= top + 80) return;
         const target = top + (composerTop - top) * 0.42;
-        const previous = parseFloat(ROOT.style.getPropertyValue('--fairy-hero-lift')) || 0;
+        // Measure with the lift neutralised. The transform is now applied on
+        // phones too, so subtracting a previous lift from an already-lifted
+        // rect would drift (and used to run away when the transform was gated
+        // to desktop). Writing then reading in one frame never paints.
+        ROOT.style.setProperty('--fairy-hero-lift', '0px');
         const er = eye.getBoundingClientRect();
-        const baseCenter = er.top + er.height / 2 - previous;
+        const baseCenter = er.top + er.height / 2;
         const lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
-        if (Math.abs(lift - previous) > 1) ROOT.style.setProperty('--fairy-hero-lift', lift + 'px');
+        ROOT.style.setProperty('--fairy-hero-lift', lift + 'px');
       };
       let chatWidthObserver = null;
       let chatWidthStyleObserver = null;
@@ -3139,10 +3190,11 @@
         setAttrIf(q('.wSkVaW_heroWorkspaceRow'), 'data-fairy-hero-ws', '');
       };
 
-      // eye motion: random blinks, a long close on click, half-lid while the
-      // host reports a thinking/working phase.
+      // eye motion: random blinks, a half-lid beat, a long close on click, and
+      // a held half-lid while the host reports a thinking/working phase.
       let blinkTimer = 0;
       let blinkClearTimer = 0;
+      let halfClearTimer = 0;
       let glanceTimer = 0;
       let glanceClearTimer = 0;
       const eyeNode = () => document.querySelector('.fairy-hero .fairy-eye');
@@ -3165,20 +3217,35 @@
       // ="ready" so the first frames stay quiet.
       const fxFull = () => ROOT.getAttribute('data-fairy-fx') === 'full';
       const fxLive = () => fxFull() && ROOT.getAttribute('data-fairy-perf') === 'ready';
-      const canBlink = () => fairySettings.eye !== false && fxLive() && !document.hidden && !busyPhase() && (eyeNode()?.getAttribute('data-lid') || '') !== 'close';
+      const canBlink = () => fairySettings.eye !== false && fxLive() && !document.hidden && !busyPhase() && !['close', 'half'].includes(eyeNode()?.getAttribute('data-lid') || '');
       const doBlink = () => {
         if (!canBlink()) return;
         setLid('blink');
         window.clearTimeout(blinkClearTimer);
         blinkClearTimer = window.setTimeout(() => setLid(null), 300);
       };
+      // Idle half-lid beat: the same half-closed look the screenshot shows,
+      // now part of the rotation. Own timer so blink/hover/click never fight
+      // over data-lid; syncEye only touches think/soft, so half is safe.
+      const doHalf = () => {
+        if (!canBlink()) return;
+        setLid('half');
+        window.clearTimeout(halfClearTimer);
+        halfClearTimer = window.setTimeout(() => {
+          if ((eyeNode()?.getAttribute('data-lid') || '') === 'half') setLid(null);
+        }, 2000);
+      };
       const scheduleBlink = () => {
         window.clearTimeout(blinkTimer);
         if (!fxLive() || fairySettings.eye === false) return;
         blinkTimer = window.setTimeout(() => {
           if (!fxLive()) return;
-          doBlink();
-          if (Math.random() < 0.24) window.setTimeout(() => { if (canBlink()) { setLid('blink'); blinkClearTimer = window.setTimeout(() => setLid(null), 260); } }, 470);
+          if (Math.random() < 0.3) {
+            doHalf();
+          } else {
+            doBlink();
+            if (Math.random() < 0.24) window.setTimeout(() => { if (canBlink()) { setLid('blink'); blinkClearTimer = window.setTimeout(() => setLid(null), 260); } }, 470);
+          }
           if (Math.random() < 0.45) {
             const direction = Math.random() < 0.5 ? 'l' : 'r';
             window.clearTimeout(glanceTimer); window.clearTimeout(glanceClearTimer);
@@ -3190,9 +3257,10 @@
       };
       const stopBlink = () => {
         window.clearTimeout(blinkTimer); window.clearTimeout(blinkClearTimer);
+        window.clearTimeout(halfClearTimer);
         window.clearTimeout(glanceTimer); window.clearTimeout(glanceClearTimer);
         const eye = eyeNode();
-        if (eye && (eye.getAttribute('data-lid') || '') === 'blink') eye.removeAttribute('data-lid');
+        if (eye && ['blink', 'half'].includes(eye.getAttribute('data-lid') || '')) eye.removeAttribute('data-lid');
       };
       const restartBlink = () => {
         stopBlink();
@@ -3219,7 +3287,7 @@
       document.addEventListener('click', onEyeClick, true);
       track(() => document.removeEventListener('mouseover', onEyeHover, true));
       track(() => document.removeEventListener('click', onEyeClick, true));
-      track(() => { window.clearTimeout(blinkTimer); window.clearTimeout(blinkClearTimer); window.clearTimeout(glanceTimer); window.clearTimeout(glanceClearTimer); });
+      track(() => { window.clearTimeout(blinkTimer); window.clearTimeout(blinkClearTimer); window.clearTimeout(halfClearTimer); window.clearTimeout(glanceTimer); window.clearTimeout(glanceClearTimer); });
       restartBlink();
 
       let composerKicked = false;
