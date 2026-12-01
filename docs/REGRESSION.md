@@ -674,6 +674,8 @@ no real message was sent (the React send/keymap handlers were stopped in the pro
 
 **Fix**: 会话版本改为**日志文件 `{mtime, size}`**（`lib/list-accel.js` 的 header stat 顺手记录，`logVersionOf` 导出给 `lib/home.js`），已读游标存 `read[id]`；上板条件 = 未读 ∪ running，删除 done 分支、2 天淘汰、`finished`/`showDone` 三段补丁。客户端头部改「N 条未读 · M 个工作区」，`✓` 与「已读全部」都写游标，候选唯一时直接进会话（每页一次）。
 
-**Verification**: `node tools/verify.mjs` 51/51；`node --test tools/test-home-workspaces.mjs` 14/14（新增迁移与压缩不误判两条）。真实数据回放：迁移后 28 → 0 行，模拟新输出 → 1 行 `unread=true`。
+**Follow-up**: `readGenerationHeader` 返回的是 `{ header, formatStatus }` 而不是裸 header，第一版取 `value.id` 恒为 undefined，版本表一直是空的；`rememberLogVersion` 改为取 `value.header || value`。另外冷行若因持久层 memo 未重新 stat，`size` 未知，`logIsNewer` 改为「size 未知只比 mtime」，避免把这类会话永久钉成已读。一次热重载后实测：在跑的会话带上真实 `{ms, size: 869439}`，冷行保留 `{ms}`。
+
+**Verification**: `node tools/verify.mjs` 51/51；`node --test tools/test-home-workspaces.mjs` 14/14（新增迁移与压缩不误判两条）。真实数据回放：迁移后 28 → 0 行，模拟新输出 → 1 行 `unread=true`；线上 `/fairy-skin/home` 热重载后返回 `unread/log` 字段，迁移把 `home.json` 写成 `schema=2`、27 条游标。
 
 **Incident（必须记住）**: 迁移测试最初没包 `withTempHome`，而迁移写盘在 `composeSnapshot` 里 → 跑测试把真实 `~/.dsh/storages/fairy-skin/home.json` 覆盖成测试夹具（个人/项目待办全丢）。已从 `backups/dsh-nightly/20261130-040023` 还原；写盘已移进 `snapshot(ctx)` 请求路径，`composeSnapshot` 变成纯函数，测试再跑校验 md5 不变。
