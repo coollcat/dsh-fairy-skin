@@ -1,0 +1,1304 @@
+- generic [ref=f2e3]:
+  - generic [ref=f2e7]:
+    - generic [ref=f2e8]:
+      - link [ref=f2e11] [cursor=pointer]:
+        - /url: https://open.feishu.cn/?lang=zh-CN
+        - img "lark" [ref=f2e12]
+      - menu [ref=f2e13]:
+        - menuitem [ref=f2e14] [cursor=pointer]:
+          - link "客户案例" [ref=f2e16]:
+            - /url: https://open.feishu.cn/solutions?lang=zh-CN
+        - menuitem [ref=f2e17] [cursor=pointer]:
+          - link "应用中心" [ref=f2e19]:
+            - /url: https://app.feishu.cn/?lang=zh-CN
+        - menuitem "开发文档" [ref=f2e20] [cursor=pointer]:
+          - link "开发文档" [ref=f2e22]:
+            - /url: /document
+        - menuitem [ref=f2e24] [cursor=pointer]:
+          - link "智能助手" [ref=f2e26]:
+            - /url: https://open.feishu.cn/app/ai/playground?from=nav&lang=zh-CN
+        - menuitem [ref=f2e27] [cursor=pointer]:
+          - link "更新日志" [ref=f2e29]:
+            - /url: /changelog
+    - generic [ref=f2e30]:
+      - textbox [ref=f2e41]:
+        - /placeholder: 你可以输入文档关键词、开发问题、Log ID、错误码
+      - menu [ref=f2e46]:
+        - menuitem [ref=f2e47] [cursor=pointer]:
+          - link "开发者后台" [ref=f2e49]:
+            - /url: https://open.feishu.cn/app?lang=zh-CN
+      - generic [ref=f2e51]:
+        - generic [ref=f2e52] [cursor=pointer]
+        - button "登录" [ref=f2e56] [cursor=pointer]
+  - generic [ref=f2e58]:
+    - generic [ref=f2e59]:
+      - list [ref=f2e61]:
+        - listitem [ref=f2e62]:
+          - link "文档首页" [ref=f2e63] [cursor=pointer]:
+            - /url: /document/home/index
+        - listitem [ref=f2e64]:
+          - link "开发指南" [ref=f2e65] [cursor=pointer]:
+            - /url: /document/client-docs/intro
+        - listitem [ref=f2e66]:
+          - link "开发教程" [ref=f2e67] [cursor=pointer]:
+            - /url: /document/course
+        - listitem [ref=f2e68]:
+          - link "豆包 OpenAPI" [ref=f2e69] [cursor=pointer]:
+            - /url: /document/doubao-developer-guide/openapi-call-flow
+        - listitem [ref=f2e70]:
+          - link "服务端 API" [ref=f2e71] [cursor=pointer]:
+            - /url: /document/ukTMukTMukTM/ukDNz4SO0MjL5QzM/AI-assistant-code-generation-guide
+        - listitem [ref=f2e72]:
+          - link "客户端 API" [ref=f2e73] [cursor=pointer]:
+            - /url: /document/client-docs/h5/
+        - listitem [ref=f2e74]:
+          - link "飞书 CLI" [ref=f2e75] [cursor=pointer]:
+            - /url: /document/mcp_open_tools/overview-of-lark-agent-integration-capabilities
+      - generic [ref=f2e76]:
+        - button [ref=f2e77] [cursor=pointer]
+        - link [ref=f2e82] [cursor=pointer]:
+          - /url: /cardkit?from=open_docs_header
+    - generic [ref=f2e87]:
+      - generic [ref=f2e93]:
+        - textbox [ref=f2e102]:
+          - /placeholder: 搜索目录
+        - generic [ref=f2e109]:
+          - link "智能助手：从自然语言到可执行代码" [ref=f2e111] [cursor=pointer]:
+            - /url: /document/ukTMukTMukTM/ukDNz4SO0MjL5QzM/AI-assistant-code-generation-guide
+          - generic [ref=f2e116] [cursor=pointer]:
+            - button [ref=f2e117]
+            - generic [ref=f2e121]: API 调用指南
+          - generic [ref=f2e124] [cursor=pointer]:
+            - button [ref=f2e125]
+            - generic [ref=f2e129]: 事件与回调
+          - generic [ref=f2e132] [cursor=pointer]:
+            - button [ref=f2e133]
+            - generic [ref=f2e137]: 服务端 SDK
+          - generic [ref=f2e140] [cursor=pointer]:
+            - button [ref=f2e141]
+            - generic [ref=f2e145]: 认证及授权
+          - generic [ref=f2e148] [cursor=pointer]:
+            - button [ref=f2e149]
+            - generic [ref=f2e153]: 登录态管理
+          - generic [ref=f2e156] [cursor=pointer]:
+            - button [ref=f2e157]
+            - generic [ref=f2e161]: 认证因子管理
+          - generic [ref=f2e164] [cursor=pointer]:
+            - button [ref=f2e165]
+            - generic [ref=f2e169]: 访问凭证管理
+          - link "获取授权码" [ref=f2e172] [cursor=pointer]:
+            - /url: /document/authentication-management/access-token/obtain-oauth-code
+          - link "获取 user_access_token" [ref=f2e177] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/get-user-access-token-v3
+          - link "刷新 user_access_token" [ref=f2e182] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token-v3
+          - link "撤销 user_access_token或refresh_token" [ref=f2e187] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/login-state-management/revoke-token
+          - link "自建应用获取 app_access_token" [ref=f2e192] [cursor=pointer]:
+            - /url: /document/server-docs/authentication-management/access-token/app_access_token_internal
+          - link "自建应用获取 tenant_access_token" [ref=f2e197] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/tenant_access_token
+          - link "重新获取 app_ticket" [ref=f2e202] [cursor=pointer]:
+            - /url: /document/server-docs/authentication-management/access-token/app_ticket_resend
+          - link "商店应用获取 app_access_token" [ref=f2e207] [cursor=pointer]:
+            - /url: /document/server-docs/authentication-management/access-token/app_access_token
+          - link "商店应用获取 tenant_access_token" [ref=f2e212] [cursor=pointer]:
+            - /url: /document/server-docs/authentication-management/access-token/tenant_access_token
+          - link "获取 JSAPI 临时授权凭证" [ref=f2e217] [cursor=pointer]:
+            - /url: /document/authentication-management/access-token/authorization
+          - link "使用本地公钥完成应用认证" [ref=f2e222] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/authenticate-an-app-with-a-local-public-key-using-lark-cli
+          - generic [ref=f2e227] [cursor=pointer]:
+            - button [ref=f2e228]
+            - generic [ref=f2e232]: 事件
+          - generic [ref=f2e235] [cursor=pointer]:
+            - button [ref=f2e236]
+            - generic [ref=f2e240]: 通讯录
+          - generic [ref=f2e243] [cursor=pointer]:
+            - button [ref=f2e244]
+            - generic [ref=f2e248]: 组织架构
+          - generic [ref=f2e251] [cursor=pointer]:
+            - button [ref=f2e252]
+            - generic [ref=f2e256]: 消息
+          - generic [ref=f2e259] [cursor=pointer]:
+            - button [ref=f2e260]
+            - generic [ref=f2e264]: 群组
+          - generic [ref=f2e267] [cursor=pointer]:
+            - button [ref=f2e268]
+            - generic [ref=f2e272]: 飞书卡片
+          - generic [ref=f2e275] [cursor=pointer]:
+            - button [ref=f2e276]
+            - generic [ref=f2e280]: 消息流
+          - generic [ref=f2e283] [cursor=pointer]:
+            - button [ref=f2e284]
+            - generic [ref=f2e288]: 企业自定义群标签
+          - generic [ref=f2e291] [cursor=pointer]:
+            - button [ref=f2e292]
+            - generic [ref=f2e296]: 云文档
+          - generic [ref=f2e299] [cursor=pointer]:
+            - button [ref=f2e300]
+            - generic [ref=f2e304]: 日历
+          - generic [ref=f2e307] [cursor=pointer]:
+            - button [ref=f2e308]
+            - generic [ref=f2e312]: 视频会议
+          - generic [ref=f2e315] [cursor=pointer]:
+            - button [ref=f2e316]
+            - generic [ref=f2e320]: 妙记
+          - generic [ref=f2e323] [cursor=pointer]:
+            - button [ref=f2e324]
+            - generic [ref=f2e328]: 飞书妙搭
+          - generic [ref=f2e331] [cursor=pointer]:
+            - button [ref=f2e332]
+            - generic [ref=f2e336]: 飞书 aPaaS
+          - generic [ref=f2e339] [cursor=pointer]:
+            - button [ref=f2e340]
+            - generic [ref=f2e344]: 飞书 Aily
+          - generic [ref=f2e347] [cursor=pointer]:
+            - button [ref=f2e348]
+            - generic [ref=f2e352]: 审批
+          - generic [ref=f2e355] [cursor=pointer]:
+            - button [ref=f2e356]
+            - generic [ref=f2e360]: 考勤打卡
+          - generic [ref=f2e363] [cursor=pointer]:
+            - button [ref=f2e364]
+            - generic [ref=f2e368]: 机器人
+          - generic [ref=f2e371] [cursor=pointer]:
+            - button [ref=f2e372]
+            - generic [ref=f2e376]: 服务台
+          - generic [ref=f2e379] [cursor=pointer]:
+            - button [ref=f2e380]
+            - generic [ref=f2e384]: 任务
+          - generic [ref=f2e387] [cursor=pointer]:
+            - button [ref=f2e388]
+            - generic [ref=f2e392]: 邮箱
+          - generic [ref=f2e395] [cursor=pointer]:
+            - button [ref=f2e396]
+            - generic [ref=f2e400]: 应用信息
+          - generic [ref=f2e403] [cursor=pointer]:
+            - button [ref=f2e404]
+            - generic [ref=f2e408]: 企业信息
+          - generic [ref=f2e411] [cursor=pointer]:
+            - button [ref=f2e412]
+            - generic [ref=f2e416]: 认证信息
+          - generic [ref=f2e419] [cursor=pointer]:
+            - button [ref=f2e420]
+            - generic [ref=f2e424]: 个人设置
+          - generic [ref=f2e427] [cursor=pointer]:
+            - button [ref=f2e428]
+            - generic [ref=f2e432]: 搜索
+          - generic [ref=f2e435] [cursor=pointer]:
+            - button [ref=f2e436]
+            - generic [ref=f2e440]: AI 能力
+          - generic [ref=f2e443] [cursor=pointer]:
+            - button [ref=f2e444]
+            - generic [ref=f2e448]: 管理后台
+          - generic [ref=f2e451] [cursor=pointer]:
+            - button [ref=f2e452]
+            - generic [ref=f2e456]: 公司圈
+          - generic [ref=f2e459] [cursor=pointer]:
+            - button [ref=f2e460]
+            - generic [ref=f2e464]: 飞书人事（标准版）
+          - generic [ref=f2e467] [cursor=pointer]:
+            - button [ref=f2e468]
+            - generic [ref=f2e472]: 飞书人事（企业版）
+          - generic [ref=f2e475] [cursor=pointer]:
+            - button [ref=f2e476]
+            - generic [ref=f2e480]: Payroll
+          - generic [ref=f2e483] [cursor=pointer]:
+            - button [ref=f2e484]
+            - generic [ref=f2e488]: 招聘
+          - generic [ref=f2e491] [cursor=pointer]:
+            - button [ref=f2e492]
+            - generic [ref=f2e496]: OKR
+          - generic [ref=f2e499] [cursor=pointer]:
+            - button [ref=f2e500]
+            - generic [ref=f2e504]: OKR（新版）
+          - generic [ref=f2e507] [cursor=pointer]:
+            - button [ref=f2e508]
+            - generic [ref=f2e512]: 实名认证
+          - generic [ref=f2e515] [cursor=pointer]:
+            - button [ref=f2e516]
+            - generic [ref=f2e520]: 智能门禁
+          - generic [ref=f2e523] [cursor=pointer]:
+            - button [ref=f2e524]
+            - generic [ref=f2e528]: 绩效
+          - generic [ref=f2e531] [cursor=pointer]:
+            - button [ref=f2e532]
+            - generic [ref=f2e536]: 飞书词典
+          - generic [ref=f2e539] [cursor=pointer]:
+            - button [ref=f2e540]
+            - generic [ref=f2e544]: 安全合规
+          - generic [ref=f2e547] [cursor=pointer]:
+            - button [ref=f2e548]
+            - generic [ref=f2e552]: 关联组织
+          - generic [ref=f2e555] [cursor=pointer]:
+            - button [ref=f2e556]
+            - generic [ref=f2e560]: 工作台
+          - generic [ref=f2e563] [cursor=pointer]:
+            - button [ref=f2e564]
+            - generic [ref=f2e568]: 飞书主数据
+          - generic [ref=f2e571] [cursor=pointer]:
+            - button [ref=f2e572]
+            - generic [ref=f2e576]: 汇报
+          - generic [ref=f2e579] [cursor=pointer]:
+            - button [ref=f2e580]
+            - generic [ref=f2e584]: eLearning
+          - generic [ref=f2e587] [cursor=pointer]:
+            - button [ref=f2e588]
+            - generic [ref=f2e592]: 历史版本（不推荐）
+      - generic [ref=f2e599]:
+        - generic [ref=f2e600]:
+          - link "服务端 API" [ref=f2e601] [cursor=pointer]:
+            - /url: /document/ukTMukTMukTM/ukDNz4SO0MjL5QzM/AI-assistant-code-generation-guide
+          - link "认证及授权" [ref=f2e602] [cursor=pointer]:
+            - /url: /document/server-docs/authentication-management/login-state-management/usum
+          - link "访问凭证管理" [ref=f2e603] [cursor=pointer]:
+            - /url: /document/authentication-management/access-token/obtain-oauth-code
+          - generic [ref=f2e604]: 获取 user_access_token
+        - generic [ref=f2e605]:
+          - heading "获取 user_access_token" [level=1] [ref=f2e606]
+          - button [ref=f2e607] [cursor=pointer]
+        - generic [ref=f2e613]: 最后更新于 2026-08-21
+        - generic [ref=f2e615]:
+          - generic [ref=f2e616]: 本文内容
+          - generic [ref=f2e617]:
+            - generic [ref=f2e618] [cursor=pointer]:
+              - link "请求" [ref=f2e619]:
+                - /url: "#2cf9141c"
+              - link "请求头" [ref=f2e621]:
+                - /url: "#f47475f8"
+              - link "请求体" [ref=f2e623]:
+                - /url: "#1b8abd5d"
+              - link "请求体示例" [ref=f2e625]:
+                - /url: "#365d3b16"
+            - generic [ref=f2e626] [cursor=pointer]:
+              - link "响应" [ref=f2e627]:
+                - /url: "#1dcf621c"
+              - link "响应体" [ref=f2e629]:
+                - /url: "#362449eb"
+              - link "响应体示例" [ref=f2e631]:
+                - /url: "#9dab04c2"
+              - link "错误码" [ref=f2e633]:
+                - /url: "#c98c3220"
+            - generic [ref=f2e634] [cursor=pointer]:
+              - link "代码示例" [ref=f2e635]:
+                - /url: "#b6512f46"
+              - link "Golang" [ref=f2e637]:
+                - /url: "#7ddc2dad"
+        - generic [ref=f2e641]:
+          - text: OAuth 令牌接口，可用于获取
+          - code [ref=f2e642]: user_access_token
+          - text: 以及
+          - code [ref=f2e643]: refresh_token
+          - text: 。
+          - code [ref=f2e644]: user_access_token
+          - text: 为用户访问凭证，使用该凭证可以以用户身份调用 OpenAPI。
+          - code [ref=f2e645]: refresh_token
+          - text: 为刷新凭证，可以用来获取新的
+          - code [ref=f2e646]: user_access_token
+          - text: 。
+          - list [ref=f2e647]:
+            - listitem [ref=f2e648]:
+              - text: • 获取
+              - code [ref=f2e649]: user_access_token
+              - text: 前需要先获取授权码，详见
+              - link "获取授权码" [ref=f2e650] [cursor=pointer]:
+                - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+              - text: 。请注意授权码的有效期为 5 分钟，且只能被使用一次。
+            - listitem [ref=f2e651]:
+              - text: • 用户授权时，用户必须拥有
+              - link "应用的使用权限" [ref=f2e652] [cursor=pointer]:
+                - /url: /document/home/introduction-to-scope-and-authorization/availability
+              - text: ，否则调用本接口将会报错误码 20010。
+            - listitem [ref=f2e653]:
+              - text: • 获取到的
+              - code [ref=f2e654]: user_access_token
+              - text: 存在有效期，如何刷新
+              - code [ref=f2e655]: user_access_token
+              - text: 详见
+              - link "刷新 user_access_token" [ref=f2e656] [cursor=pointer]:
+                - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+              - text: 。
+            - listitem [ref=f2e657]:
+              - text: • 如果你需要获取用户信息，详见
+              - link "获取用户信息" [ref=f2e658] [cursor=pointer]:
+                - /url: /document/uAjLw4CM/ukTMukTMukTM/reference/authen-v1/user_info/get
+              - text: 。
+          - paragraph [ref=f2e664]:
+            - text: 本接口实现遵循
+            - link "RFC 6749 - The OAuth 2.0 Authorization Framework" [ref=f2e665] [cursor=pointer]:
+              - /url: https://datatracker.ietf.org/doc/html/rfc6749
+            - text: ，你可以使用
+            - link "标准的 OAuth 客户端库" [ref=f2e666] [cursor=pointer]:
+              - /url: https://oauth.net/code/
+            - text: 进行接入（
+            - strong [ref=f2e667]: 推荐
+            - text: ）
+          - heading "请求" [level=2] [ref=f2e668]
+          - table [ref=f2e670]:
+            - rowgroup [ref=f2e671]:
+              - row [ref=f2e672]:
+                - columnheader "基本" [ref=f2e673]
+                - columnheader [ref=f2e674]
+            - rowgroup [ref=f2e675]:
+              - row [ref=f2e676]:
+                - rowheader "HTTP URL" [ref=f2e677]
+                - cell [ref=f2e678]:
+                  - paragraph [ref=f2e679]: https://accounts.feishu.cn/oauth/v3/token
+              - row [ref=f2e680]:
+                - rowheader "HTTP Method" [ref=f2e681]
+                - cell [ref=f2e682]:
+                  - paragraph [ref=f2e683]: POST
+              - row [ref=f2e684]:
+                - rowheader "接口频率限制" [ref=f2e685]
+                - cell [ref=f2e686]:
+                  - paragraph [ref=f2e687]:
+                    - link "1000 次/分钟、50 次/秒" [ref=f2e688] [cursor=pointer]:
+                      - /url: /document/ukTMukTMukTM/uUzN04SN3QjL1cDN
+              - row [ref=f2e689]:
+                - rowheader "支持的应用类型" [ref=f2e690]
+                - cell "自建应用 商店应用" [ref=f2e691]:
+                  - paragraph [ref=f2e692]:
+                    - generic [ref=f2e693]:
+                      - generic [ref=f2e694]: 自建应用
+                      - generic [ref=f2e699]: 商店应用
+              - row [ref=f2e704]:
+                - rowheader [ref=f2e705]
+                - cell [ref=f2e709]:
+                  - paragraph [ref=f2e710]: 无
+              - row [ref=f2e711]:
+                - rowheader "字段权限要求" [ref=f2e712]
+                - cell "refresh_token 以及 refresh_token_expires_in 字段仅在具备以下权限时返回： 离线访问已授权数据" [ref=f2e713]:
+                  - paragraph [ref=f2e714]:
+                    - code [ref=f2e715]: refresh_token
+                    - text: 以及
+                    - code [ref=f2e716]: refresh_token_expires_in
+                    - text: 字段仅在具备以下权限时返回：
+                  - generic [ref=f2e717] [cursor=pointer]: 离线访问已授权数据
+          - heading "请求头" [level=3] [ref=f2e722]
+          - table [ref=f2e724]:
+            - rowgroup [ref=f2e725]:
+              - row [ref=f2e726]:
+                - columnheader "名称" [ref=f2e727]
+                - columnheader "类型" [ref=f2e728]
+                - columnheader "必填" [ref=f2e729]
+                - columnheader "描述" [ref=f2e730]
+            - rowgroup [ref=f2e731]:
+              - row [ref=f2e732]:
+                - cell [ref=f2e733]:
+                  - paragraph [ref=f2e734]: Content-Type
+                - cell [ref=f2e735]:
+                  - paragraph [ref=f2e736]: string
+                - cell [ref=f2e737]:
+                  - paragraph [ref=f2e738]: 是
+                - cell [ref=f2e739]:
+                  - paragraph [ref=f2e740]: 请求体类型。
+                  - paragraph [ref=f2e741]:
+                    - strong [ref=f2e742]: 固定值：
+                    - code [ref=f2e743]: application/x-www-form-urlencoded
+                  - paragraph [ref=f2e749]:
+                    - text: 建议遵循RFC标准采用
+                    - code [ref=f2e750]: application/x-www-form-urlencoded
+                    - text: 格式。但本接口也兼容支持
+                    - code [ref=f2e751]: application/json
+                    - text: 格式
+          - heading "请求体" [level=3] [ref=f2e752]
+          - table [ref=f2e754]:
+            - rowgroup [ref=f2e755]:
+              - row [ref=f2e756]:
+                - columnheader "名称" [ref=f2e757]
+                - columnheader "类型" [ref=f2e758]
+                - columnheader "必填" [ref=f2e759]
+                - columnheader "描述" [ref=f2e760]
+            - rowgroup [ref=f2e761]:
+              - row [ref=f2e762]:
+                - cell "grant_type" [ref=f2e763]:
+                  - paragraph [ref=f2e764]:
+                    - generic [ref=f2e765]: grant_type
+                - cell "string" [ref=f2e766]:
+                  - paragraph [ref=f2e767]:
+                    - generic [ref=f2e768]: string
+                - cell [ref=f2e769]:
+                  - paragraph [ref=f2e770]: 是
+                - cell [ref=f2e771]:
+                  - paragraph [ref=f2e772]: 授权类型。
+                  - paragraph [ref=f2e773]:
+                    - strong [ref=f2e774]: 固定值：
+                    - code [ref=f2e775]: authorization_code
+              - row [ref=f2e776]:
+                - cell "client_id" [ref=f2e777]:
+                  - paragraph [ref=f2e778]:
+                    - generic [ref=f2e779]: client_id
+                - cell "string" [ref=f2e780]:
+                  - paragraph [ref=f2e781]:
+                    - generic [ref=f2e782]: string
+                - cell [ref=f2e783]:
+                  - paragraph [ref=f2e784]: 是
+                - cell [ref=f2e785]:
+                  - paragraph [ref=f2e786]: 应用的 App ID。应用凭证 App ID 和 App Secret 获取方式：
+                  - list [ref=f2e787]:
+                    - listitem [ref=f2e788]:
+                      - text: "1."
+                      - paragraph [ref=f2e789]:
+                        - text: 登录
+                        - link "飞书开发者后台" [ref=f2e790] [cursor=pointer]:
+                          - /url: https://open.feishu.cn/app
+                        - text: 。
+                    - listitem [ref=f2e791]:
+                      - text: "2."
+                      - paragraph [ref=f2e792]:
+                        - text: 进入应用详情页，在左侧导航栏，单击
+                        - strong [ref=f2e793]: 凭证与基础信息
+                        - text: 。
+                    - listitem [ref=f2e794]:
+                      - text: "3."
+                      - paragraph [ref=f2e795]:
+                        - text: 在
+                        - strong [ref=f2e796]: 应用凭证
+                        - text: 区域，获取并保存
+                        - strong [ref=f2e797]: App ID
+                        - text: 和
+                        - strong [ref=f2e798]: App Secret
+                        - text: 。
+                  - paragraph [ref=f2e799]:
+                    - strong [ref=f2e800]: 示例值：
+                    - code [ref=f2e801]: cli_a5ca35a685b0x26e
+              - row [ref=f2e802]:
+                - cell "client_secret" [ref=f2e803]:
+                  - paragraph [ref=f2e804]:
+                    - generic [ref=f2e805]: client_secret
+                - cell "string" [ref=f2e806]:
+                  - paragraph [ref=f2e807]:
+                    - generic [ref=f2e808]: string
+                - cell [ref=f2e809]:
+                  - paragraph [ref=f2e810]: 否
+                - cell [ref=f2e811]:
+                  - paragraph [ref=f2e812]: 应用的 App Secret。Public Client 属性的应用无需填入，但必须使用 PKCE（Proof Key for Code Exchange）流程；Confidential Client 属性的应用必填。应用凭证 App ID 和 App Secret 获取方式：
+                  - paragraph [ref=f2e813]: 说明：
+                  - list [ref=f2e814]:
+                    - listitem [ref=f2e815]:
+                      - text: • 通过飞书开放平台创建的应用均属于 Confidential Client，需要填写
+                      - code [ref=f2e816]: client_secret
+                      - text: 。
+                    - listitem [ref=f2e817]: • Public Client 未开放注册，仅飞书官方 MCP 应用是 Public Client；该类型应用无法安全保存密钥，因此必须使用 PKCE 流程。
+                  - list [ref=f2e818]:
+                    - listitem [ref=f2e819]:
+                      - text: "1."
+                      - paragraph [ref=f2e820]:
+                        - text: 登录
+                        - link "飞书开发者后台" [ref=f2e821] [cursor=pointer]:
+                          - /url: https://open.feishu.cn/app
+                        - text: 。
+                    - listitem [ref=f2e822]:
+                      - text: "2."
+                      - paragraph [ref=f2e823]:
+                        - text: 进入应用详情页，在左侧导航栏，单击
+                        - strong [ref=f2e824]: 凭证与基础信息
+                        - text: 。
+                    - listitem [ref=f2e825]:
+                      - text: "3."
+                      - paragraph [ref=f2e826]:
+                        - text: 在
+                        - strong [ref=f2e827]: 应用凭证
+                        - text: 区域，获取并保存
+                        - strong [ref=f2e828]: App ID
+                        - text: 和
+                        - strong [ref=f2e829]: App Secret
+                        - text: 。
+                  - paragraph [ref=f2e830]:
+                    - strong [ref=f2e831]: 示例值：
+                    - code [ref=f2e832]: baBqE5um9LbFGDy3X7LcfxQX1sqpXlwy
+              - row [ref=f2e833]:
+                - cell "code" [ref=f2e834]:
+                  - paragraph [ref=f2e835]:
+                    - generic [ref=f2e836]: code
+                - cell "string" [ref=f2e837]:
+                  - paragraph [ref=f2e838]:
+                    - generic [ref=f2e839]: string
+                - cell [ref=f2e840]:
+                  - paragraph [ref=f2e841]: 是
+                - cell [ref=f2e842]:
+                  - paragraph [ref=f2e843]:
+                    - text: 授权码，详见
+                    - link "获取授权码" [ref=f2e844] [cursor=pointer]:
+                      - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                    - text: 。
+                  - paragraph [ref=f2e845]:
+                    - strong [ref=f2e846]: 示例值：
+                    - code [ref=f2e847]: a61hb967bd094dge949h79bbexd16dfe
+              - row [ref=f2e848]:
+                - cell "redirect_uri" [ref=f2e849]:
+                  - paragraph [ref=f2e850]:
+                    - generic [ref=f2e851]: redirect_uri
+                - cell "string" [ref=f2e852]:
+                  - paragraph [ref=f2e853]:
+                    - generic [ref=f2e854]: string
+                - cell [ref=f2e855]:
+                  - paragraph [ref=f2e856]: 否
+                - cell [ref=f2e857]:
+                  - paragraph [ref=f2e858]: 在构造授权页页面链接时所拼接的应用回调地址。
+                  - paragraph [ref=f2e859]:
+                    - strong [ref=f2e860]: 示例值：
+                    - code [ref=f2e861]: https://example.com/api/oauth/callback
+              - row [ref=f2e862]:
+                - cell "code_verifier" [ref=f2e863]:
+                  - paragraph [ref=f2e864]:
+                    - generic [ref=f2e865]: code_verifier
+                - cell "string" [ref=f2e866]:
+                  - paragraph [ref=f2e867]:
+                    - generic [ref=f2e868]: string
+                - cell [ref=f2e869]:
+                  - paragraph [ref=f2e870]: 否
+                - cell [ref=f2e871]:
+                  - paragraph [ref=f2e872]: 在发起授权前，本地生成的随机字符串，用于 PKCE（Proof Key for Code Exchange）流程。使用 PKCE 时，该值为必填项。
+                  - paragraph [ref=f2e873]:
+                    - text: 有关 PKCE 的详细介绍，请参阅
+                    - link "RFC 7636 - Proof Key for Code Exchange by OAuth Public Clients" [ref=f2e874] [cursor=pointer]:
+                      - /url: https://datatracker.ietf.org/doc/html/rfc7636
+                    - text: 。
+                  - paragraph [ref=f2e875]:
+                    - strong [ref=f2e876]: 长度限制：
+                    - text: 最短 43 字符，最长 128 字符
+                  - paragraph [ref=f2e877]:
+                    - strong [ref=f2e878]: 可用字符集：
+                    - text: "[A-Z] / [a-z] / [0-9] / \"-\" / \".\" / \"_\" / \"~\""
+                  - paragraph [ref=f2e879]:
+                    - strong [ref=f2e880]: 示例值：
+                    - code [ref=f2e881]: TxYmzM4PHLBlqm5NtnCmwxMH8mFlRWl_ipie3O0aVzo
+              - row [ref=f2e882]:
+                - cell "scope" [ref=f2e883]:
+                  - paragraph [ref=f2e884]:
+                    - generic [ref=f2e885]: scope
+                - cell "string" [ref=f2e886]:
+                  - paragraph [ref=f2e887]:
+                    - generic [ref=f2e888]: string
+                - cell [ref=f2e889]:
+                  - paragraph [ref=f2e890]: 否
+                - cell [ref=f2e891]:
+                  - paragraph [ref=f2e892]:
+                    - text: 该参数用于缩减
+                    - code [ref=f2e893]: user_access_token
+                    - text: 的权限范围。
+                  - paragraph [ref=f2e894]: 例如：
+                  - list [ref=f2e895]:
+                    - listitem [ref=f2e896]:
+                      - text: "1."
+                      - paragraph [ref=f2e897]:
+                        - text: 在
+                        - link "获取授权码" [ref=f2e898] [cursor=pointer]:
+                          - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                        - text: 时通过
+                        - code [ref=f2e899]: scope
+                        - text: 参数授权了
+                        - code [ref=f2e900]: contact:user.base:readonly contact:contact.base:readonly contact:user.employee:readonly
+                        - text: 三个权限。
+                    - listitem [ref=f2e901]:
+                      - text: "2."
+                      - paragraph [ref=f2e902]:
+                        - text: 在当前接口可通过
+                        - code [ref=f2e903]: scope
+                        - text: 参数传入
+                        - code [ref=f2e904]: contact:user.base:readonly
+                        - text: ，将
+                        - code [ref=f2e905]: user_access_token
+                        - text: 的权限缩减为
+                        - code [ref=f2e906]: contact:user.base:readonly
+                        - text: 这一个。
+                  - paragraph [ref=f2e907]:
+                    - strong [ref=f2e908]: 注意
+                    - text: ：
+                  - list [ref=f2e909]:
+                    - listitem [ref=f2e910]:
+                      - text: •
+                      - paragraph [ref=f2e911]:
+                        - text: 如果不指定当前参数，生成的
+                        - code [ref=f2e912]: user_access_token
+                        - text: 将包含用户授权时的所有权限。
+                    - listitem [ref=f2e913]:
+                      - text: •
+                      - paragraph [ref=f2e914]: 当前参数不能传入重复的权限，否则会接口调用会报错，返回错误码 20067。
+                    - listitem [ref=f2e915]:
+                      - text: •
+                      - paragraph [ref=f2e916]:
+                        - text: 当前参数不能传入未授权的权限（即
+                        - link "获取授权码" [ref=f2e917] [cursor=pointer]:
+                          - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                        - text: 时用户已授权范围外的其他权限），否则接口调用会报错，返回错误码 20068。
+                    - listitem [ref=f2e918]:
+                      - text: •
+                      - paragraph [ref=f2e919]:
+                        - text: 多次调用当前接口缩减权限的范围不会叠加。例如，用户授予了权限 A 和 B，第一次调用该接口缩减为权限 A，则
+                        - code [ref=f2e920]: user_access_token
+                        - text: 只包含权限 A；第二次调用该接口缩减为权限 B，则
+                        - code [ref=f2e921]: user_access_token
+                        - text: 只包含权限 B。
+                    - listitem [ref=f2e922]:
+                      - text: •
+                      - paragraph [ref=f2e923]: 生效的权限列表可通过本接口返回值 scope 查看。
+                  - paragraph [ref=f2e924]:
+                    - strong [ref=f2e925]: 格式要求：
+                    - text: 以空格分隔的
+                    - code [ref=f2e926]: scope
+                    - text: 列表
+                  - paragraph [ref=f2e927]:
+                    - strong [ref=f2e928]: 示例值：
+                    - code [ref=f2e929]: auth:user.id:read task:task:read
+          - heading "请求体示例" [level=3] [ref=f2e930]
+          - generic [ref=f2e931]:
+            - generic [ref=f2e932] [cursor=pointer]
+            - code [ref=f2e937]:
+              - generic [ref=f2e938]:
+                - generic [ref=f2e939]: "1 {"
+                - generic [ref=f2e940]: "2 \"grant_type\": \"authorization_code\","
+                - generic [ref=f2e941]: "3 \"client_id\": \"cli_a5ca35a685b0x26e\","
+                - generic [ref=f2e942]: "4 \"client_secret\": \"baBqE5um9LbFGDy3X7LcfxQX1sqpXlwy\","
+                - generic [ref=f2e943]: "5 \"code\": \"a61hb967bd094dge949h79bbexd16dfe\","
+                - generic [ref=f2e944]: "6 \"redirect_uri\": \"https://example.com/api/oauth/callback\","
+                - generic [ref=f2e945]: "7 \"code_verifier\": \"TxYmzM4PHLBlqm5NtnCmwxMH8mFlRWl_ipie3O0aVzo\""
+                - generic [ref=f2e946]: "8 }"
+          - heading "响应" [level=2] [ref=f2e947]
+          - paragraph [ref=f2e948]:
+            - text: 响应体类型为
+            - code [ref=f2e949]: application/json; charset=utf-8
+            - text: 。
+          - heading "响应体" [level=3] [ref=f2e950]
+          - paragraph [ref=f2e956]:
+            - strong [ref=f2e957]:
+              - text: 响应体中的
+              - code [ref=f2e958]: access_token
+              - text: 和
+              - code [ref=f2e959]: refresh_token
+              - text: 长度较长
+            - text: ，一般在 1~2KB 之间，且可能由于
+            - code [ref=f2e960]: scope
+            - text: 数量的变多或后续变更导致长度进一步增加，建议预留 4KB 的存储容量
+          - table [ref=f2e962]:
+            - rowgroup [ref=f2e963]:
+              - row [ref=f2e964]:
+                - columnheader "名称" [ref=f2e965]
+                - columnheader "类型" [ref=f2e966]
+                - columnheader "描述" [ref=f2e967]
+            - rowgroup [ref=f2e968]:
+              - row [ref=f2e969]:
+                - cell "code" [ref=f2e970]:
+                  - paragraph [ref=f2e971]:
+                    - generic [ref=f2e972]: code
+                - cell "int" [ref=f2e973]:
+                  - paragraph [ref=f2e974]:
+                    - generic [ref=f2e975]: int
+                - cell [ref=f2e976]:
+                  - paragraph [ref=f2e977]:
+                    - text: 错误码，为 0 时表明请求成功，非 0 表示失败，请参照下文
+                    - link "错误码" [ref=f2e978] [cursor=pointer]:
+                      - /url: "#%E9%94%99%E8%AF%AF%E7%A0%81"
+                    - text: 一节进行相应处理
+              - row [ref=f2e979]:
+                - cell "access_token" [ref=f2e980]:
+                  - paragraph [ref=f2e981]:
+                    - generic [ref=f2e982]: access_token
+                - cell "string" [ref=f2e983]:
+                  - paragraph [ref=f2e984]:
+                    - generic [ref=f2e985]: string
+                - cell [ref=f2e986]:
+                  - paragraph [ref=f2e987]:
+                    - text: 即
+                    - code [ref=f2e988]: user_access_token
+                    - text: ，仅在请求成功时返回
+              - row [ref=f2e989]:
+                - cell "expires_in" [ref=f2e990]:
+                  - paragraph [ref=f2e991]:
+                    - generic [ref=f2e992]: expires_in
+                - cell "int" [ref=f2e993]:
+                  - paragraph [ref=f2e994]:
+                    - generic [ref=f2e995]: int
+                - cell [ref=f2e996]:
+                  - paragraph [ref=f2e997]:
+                    - text: 即
+                    - code [ref=f2e998]: user_access_token
+                    - text: 的有效期，单位为秒，仅在请求成功时返回
+                  - paragraph [ref=f2e1004]:
+                    - text: 建议使用该字段以确定
+                    - code [ref=f2e1005]: user_access_token
+                    - text: 的过期时间，不要硬编码有效期
+              - row [ref=f2e1006]:
+                - cell "refresh_token" [ref=f2e1007]:
+                  - paragraph [ref=f2e1008]:
+                    - generic [ref=f2e1009]: refresh_token
+                - cell "string" [ref=f2e1010]:
+                  - paragraph [ref=f2e1011]:
+                    - generic [ref=f2e1012]: string
+                - cell [ref=f2e1013]:
+                  - paragraph [ref=f2e1014]:
+                    - text: 用于刷新
+                    - code [ref=f2e1015]: user_access_token
+                    - text: ，详见
+                    - link "刷新 user_access_token" [ref=f2e1016] [cursor=pointer]:
+                      - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+                    - text: 。该字段仅在请求成功且用户授予
+                    - code [ref=f2e1017]: offline_access
+                    - text: 权限时返回。
+                  - paragraph [ref=f2e1023]:
+                    - code [ref=f2e1024]: refresh_token
+                    - text: 仅能被使用一次。
+              - row [ref=f2e1025]:
+                - cell "refresh_token_expires_in" [ref=f2e1026]:
+                  - paragraph [ref=f2e1027]:
+                    - generic [ref=f2e1028]: refresh_token_expires_in
+                - cell "int" [ref=f2e1029]:
+                  - paragraph [ref=f2e1030]:
+                    - generic [ref=f2e1031]: int
+                - cell [ref=f2e1032]:
+                  - paragraph [ref=f2e1033]:
+                    - text: 即
+                    - code [ref=f2e1034]: refresh_token
+                    - text: 的有效期，单位为秒，仅在返回
+                    - code [ref=f2e1035]: refresh_token
+                    - text: 时返回。
+                  - paragraph [ref=f2e1041]:
+                    - text: 建议在到期前调用
+                    - link "刷新 user_access_token" [ref=f2e1042] [cursor=pointer]:
+                      - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+                    - text: 接口获取新的
+                    - code [ref=f2e1043]: refresh_token
+                    - text: 。
+              - row [ref=f2e1044]:
+                - cell "token_type" [ref=f2e1045]:
+                  - paragraph [ref=f2e1046]:
+                    - generic [ref=f2e1047]: token_type
+                - cell "string" [ref=f2e1048]:
+                  - paragraph [ref=f2e1049]:
+                    - generic [ref=f2e1050]: string
+                - cell [ref=f2e1051]:
+                  - paragraph [ref=f2e1052]:
+                    - text: 值固定为
+                    - code [ref=f2e1053]: Bearer
+                    - text: ，仅在请求成功时返回
+              - row [ref=f2e1054]:
+                - cell "scope" [ref=f2e1055]:
+                  - paragraph [ref=f2e1056]:
+                    - generic [ref=f2e1057]: scope
+                - cell "string" [ref=f2e1058]:
+                  - paragraph [ref=f2e1059]:
+                    - generic [ref=f2e1060]: string
+                - cell [ref=f2e1061]:
+                  - paragraph [ref=f2e1062]:
+                    - text: 本次请求所获得的
+                    - code [ref=f2e1063]: access_token
+                    - text: 实际具备的权限列表，以空格分隔。
+                  - paragraph [ref=f2e1064]:
+                    - strong [ref=f2e1065]: 注意：
+                    - text: 服务端会根据情况对申请的 scope 进行裁剪，返回的 Scope 不一定等于授权时申请的 Scope，最终实际授予的权限范围请以该字段为准。该字段仅在请求成功时返回。
+              - row [ref=f2e1066]:
+                - cell "error" [ref=f2e1067]:
+                  - paragraph [ref=f2e1068]:
+                    - generic [ref=f2e1069]: error
+                - cell "string" [ref=f2e1070]:
+                  - paragraph [ref=f2e1071]:
+                    - generic [ref=f2e1072]: string
+                - cell [ref=f2e1073]:
+                  - paragraph [ref=f2e1074]: 错误类型，仅在请求失败时返回
+              - row [ref=f2e1075]:
+                - cell "error_description" [ref=f2e1076]:
+                  - paragraph [ref=f2e1077]:
+                    - generic [ref=f2e1078]: error_description
+                - cell "string" [ref=f2e1079]:
+                  - paragraph [ref=f2e1080]:
+                    - generic [ref=f2e1081]: string
+                - cell [ref=f2e1082]:
+                  - paragraph [ref=f2e1083]: 具体的错误信息，仅在请求失败时返回
+          - heading "响应体示例" [level=3] [ref=f2e1084]
+          - paragraph [ref=f2e1085]: 成功响应示例：
+          - generic [ref=f2e1086]:
+            - generic [ref=f2e1087] [cursor=pointer]
+            - code [ref=f2e1092]:
+              - generic [ref=f2e1093]:
+                - generic [ref=f2e1094]: "1 {"
+                - generic [ref=f2e1095]: "2 \"code\": 0,"
+                - generic [ref=f2e1096]: "3 \"access_token\": \"eyJhbGciOiJFUzI1NiIs**********X6wrZHYKDxJkWwhdkrYg\","
+                - generic [ref=f2e1097]: "4 \"expires_in\": 7200, // 非固定值，请务必根据响应体中返回的实际值来确定 access_token 的有效期"
+                - generic [ref=f2e1098]: "5 \"refresh_token\": \"eyJhbGciOiJFUzI1NiIs**********XXOYOZz1mfgIYHwM8ZJA\","
+                - generic [ref=f2e1099]: "6 \"refresh_token_expires_in\": 604800, // 非固定值，请务必根据响应体中返回的实际值来确定 refresh_token 的有效期"
+                - generic [ref=f2e1100]: "7 \"scope\": \"auth:user.id:read offline_access task:task:read user_profile\","
+                - generic [ref=f2e1101]: "8 \"token_type\": \"Bearer\""
+                - generic [ref=f2e1102]: "9 }"
+          - paragraph [ref=f2e1103]: 失败响应示例：
+          - generic [ref=f2e1104]:
+            - generic [ref=f2e1105] [cursor=pointer]
+            - code [ref=f2e1110]:
+              - generic [ref=f2e1111]:
+                - generic [ref=f2e1112]: "1 {"
+                - generic [ref=f2e1113]: "2 \"code\": 20050,"
+                - generic [ref=f2e1114]: "3 \"error\": \"server_error\","
+                - generic [ref=f2e1115]: "4 \"error_description\": \"An unexpected server error occurred. Please retry your request.\""
+                - generic [ref=f2e1116]: "5 }"
+          - heading "错误码" [level=3] [ref=f2e1117]
+          - table [ref=f2e1119]:
+            - rowgroup [ref=f2e1120]:
+              - row [ref=f2e1121]:
+                - columnheader "HTTP 状态码" [ref=f2e1122]
+                - columnheader "错误码" [ref=f2e1123]
+                - columnheader "描述" [ref=f2e1124]
+                - columnheader "排查建议" [ref=f2e1125]
+            - rowgroup [ref=f2e1126]:
+              - row [ref=f2e1127]:
+                - cell [ref=f2e1128]:
+                  - paragraph [ref=f2e1129]: "400"
+                - cell [ref=f2e1130]:
+                  - paragraph [ref=f2e1131]: "20001"
+                - cell [ref=f2e1132]:
+                  - paragraph [ref=f2e1133]: The request is missing a required parameter.
+                - cell [ref=f2e1134]:
+                  - paragraph [ref=f2e1135]: 必要参数缺失，请检查请求时传入的参数是否有误
+              - row [ref=f2e1136]:
+                - cell [ref=f2e1137]:
+                  - paragraph [ref=f2e1138]: "400"
+                - cell [ref=f2e1139]:
+                  - paragraph [ref=f2e1140]: "20002"
+                - cell [ref=f2e1141]:
+                  - paragraph [ref=f2e1142]: The client secret is invalid.
+                - cell [ref=f2e1143]:
+                  - paragraph [ref=f2e1144]:
+                    - text: 应用认证失败，请检查提供的
+                    - code [ref=f2e1145]: client_id
+                    - text: 与
+                    - code [ref=f2e1146]: client_secret
+                    - text: 是否正确
+              - row [ref=f2e1147]:
+                - cell [ref=f2e1148]:
+                  - paragraph [ref=f2e1149]: "400"
+                - cell [ref=f2e1150]:
+                  - paragraph [ref=f2e1151]: "20003"
+                - cell [ref=f2e1152]:
+                  - paragraph [ref=f2e1153]: The authorization code is not found. Please note that an authorization code can only be used once.
+                - cell [ref=f2e1154]:
+                  - paragraph [ref=f2e1155]: 无效的授权码，请检查授权码是否有效，注意授权码仅能使用一次
+              - row [ref=f2e1156]:
+                - cell [ref=f2e1157]:
+                  - paragraph [ref=f2e1158]: "400"
+                - cell [ref=f2e1159]:
+                  - paragraph [ref=f2e1160]: "20004"
+                - cell [ref=f2e1161]:
+                  - paragraph [ref=f2e1162]: The authorization code has expired.
+                - cell [ref=f2e1163]:
+                  - paragraph [ref=f2e1164]: 授权码已经过期，请在授权码生成后的 5 分钟内使用
+              - row [ref=f2e1165]:
+                - cell [ref=f2e1166]:
+                  - paragraph [ref=f2e1167]: "400"
+                - cell [ref=f2e1168]:
+                  - paragraph [ref=f2e1169]: "20008"
+                - cell [ref=f2e1170]:
+                  - paragraph [ref=f2e1171]: The user does not exist.
+                - cell [ref=f2e1172]:
+                  - paragraph [ref=f2e1173]: 用户不存在，请检查发起授权的用户的当前状态
+              - row [ref=f2e1174]:
+                - cell [ref=f2e1175]:
+                  - paragraph [ref=f2e1176]: "400"
+                - cell [ref=f2e1177]:
+                  - paragraph [ref=f2e1178]: "20009"
+                - cell [ref=f2e1179]:
+                  - paragraph [ref=f2e1180]: The specified app is not installed.
+                - cell [ref=f2e1181]:
+                  - paragraph [ref=f2e1182]: 租户未安装应用，请检查应用状态
+              - row [ref=f2e1183]:
+                - cell [ref=f2e1184]:
+                  - paragraph [ref=f2e1185]: "400"
+                - cell [ref=f2e1186]:
+                  - paragraph [ref=f2e1187]: "20010"
+                - cell [ref=f2e1188]:
+                  - paragraph [ref=f2e1189]: The user does not have permission to use this app.
+                - cell [ref=f2e1190]:
+                  - paragraph [ref=f2e1191]: 用户无应用使用权限，请检查发起授权的用户是否仍具有应用使用权限
+              - row [ref=f2e1192]:
+                - cell [ref=f2e1193]:
+                  - paragraph [ref=f2e1194]: "400"
+                - cell [ref=f2e1195]:
+                  - paragraph [ref=f2e1196]: "20024"
+                - cell [ref=f2e1197]:
+                  - paragraph [ref=f2e1198]: The provided authorization code or refresh token does not match the provided client ID.
+                - cell [ref=f2e1199]:
+                  - paragraph [ref=f2e1200]:
+                    - text: 提供的授权码与
+                    - code [ref=f2e1201]: client_id
+                    - text: 不匹配，请勿混用不同应用的凭证
+              - row [ref=f2e1202]:
+                - cell [ref=f2e1203]:
+                  - paragraph [ref=f2e1204]: "400"
+                - cell [ref=f2e1205]:
+                  - paragraph [ref=f2e1206]: "20036"
+                - cell [ref=f2e1207]:
+                  - paragraph [ref=f2e1208]: The specified grant_type is not supported.
+                - cell [ref=f2e1209]:
+                  - paragraph [ref=f2e1210]:
+                    - text: 无效的
+                    - code [ref=f2e1211]: grant_type
+                    - text: ，请检查请求体中
+                    - code [ref=f2e1212]: grant_type
+                    - text: 字段的取值
+              - row [ref=f2e1213]:
+                - cell [ref=f2e1214]:
+                  - paragraph [ref=f2e1215]: "400"
+                - cell [ref=f2e1216]:
+                  - paragraph [ref=f2e1217]: "20048"
+                - cell [ref=f2e1218]:
+                  - paragraph [ref=f2e1219]: The specified app does not exist.
+                - cell [ref=f2e1220]:
+                  - paragraph [ref=f2e1221]: 应用不存在，请检查应用状态
+              - row [ref=f2e1222]:
+                - cell [ref=f2e1223]:
+                  - paragraph [ref=f2e1224]: "400"
+                - cell [ref=f2e1225]:
+                  - paragraph [ref=f2e1226]: "20049"
+                - cell [ref=f2e1227]:
+                  - paragraph [ref=f2e1228]: PKCE code challenge failed.
+                - cell [ref=f2e1229]:
+                  - paragraph [ref=f2e1230]:
+                    - text: PKCE 校验失败，请检查请求体中
+                    - code [ref=f2e1231]: code_verifier
+                    - text: 字段是否存在且有效
+              - row [ref=f2e1232]:
+                - cell [ref=f2e1233]:
+                  - paragraph [ref=f2e1234]: "500"
+                - cell [ref=f2e1235]:
+                  - paragraph [ref=f2e1236]: "20050"
+                - cell [ref=f2e1237]:
+                  - paragraph [ref=f2e1238]: An unexpected server error occurred. Please retry your request.
+                - cell [ref=f2e1239]:
+                  - paragraph [ref=f2e1240]:
+                    - text: 内部服务错误，请稍后重试，如果持续报错请联系
+                    - link "技术支持" [ref=f2e1241] [cursor=pointer]:
+                      - /url: https://applink.feishu.cn/TLJpeNdW
+              - row [ref=f2e1242]:
+                - cell [ref=f2e1243]:
+                  - paragraph [ref=f2e1244]: "400"
+                - cell [ref=f2e1245]:
+                  - paragraph [ref=f2e1246]: "20063"
+                - cell [ref=f2e1247]:
+                  - paragraph [ref=f2e1248]: The request is malformed. Please check your request.
+                - cell [ref=f2e1249]:
+                  - paragraph [ref=f2e1250]: 请求体中缺少必要字段，请根据具体的错误信息补齐字段
+              - row [ref=f2e1251]:
+                - cell [ref=f2e1252]:
+                  - paragraph [ref=f2e1253]: "400"
+                - cell [ref=f2e1254]:
+                  - paragraph [ref=f2e1255]: "20065"
+                - cell [ref=f2e1256]:
+                  - paragraph [ref=f2e1257]: The authorization code has been used. Please note that an authorization code can only be used once.
+                - cell [ref=f2e1258]:
+                  - paragraph [ref=f2e1259]: 授权码已被使用，授权码仅能使用一次，请检查是否有被重复使用
+              - row [ref=f2e1260]:
+                - cell [ref=f2e1261]:
+                  - paragraph [ref=f2e1262]: "400"
+                - cell [ref=f2e1263]:
+                  - paragraph [ref=f2e1264]: "20066"
+                - cell [ref=f2e1265]:
+                  - paragraph [ref=f2e1266]: The user status is invalid.
+                - cell [ref=f2e1267]:
+                  - paragraph [ref=f2e1268]: 用户状态非法，请检查发起授权的用户的当前状态
+              - row [ref=f2e1269]:
+                - cell [ref=f2e1270]:
+                  - paragraph [ref=f2e1271]: "400"
+                - cell [ref=f2e1272]:
+                  - paragraph [ref=f2e1273]: "20067"
+                - cell [ref=f2e1274]:
+                  - paragraph [ref=f2e1275]: The provided scope list contains duplicate scopes. Please ensure all scopes are unique.
+                - cell [ref=f2e1276]:
+                  - paragraph [ref=f2e1277]:
+                    - text: 无效的
+                    - code [ref=f2e1278]: scope
+                    - text: 列表，其中存在重复项，请确保传入的
+                    - code [ref=f2e1279]: scope
+                    - text: 列表中没有重复项
+              - row [ref=f2e1280]:
+                - cell [ref=f2e1281]:
+                  - paragraph [ref=f2e1282]: "400"
+                - cell [ref=f2e1283]:
+                  - paragraph [ref=f2e1284]: "20068"
+                - cell [ref=f2e1285]:
+                  - paragraph [ref=f2e1286]: The provided scope list contains scopes that are not permitted. Please ensure all scopes are allowed.
+                - cell [ref=f2e1287]:
+                  - paragraph [ref=f2e1288]:
+                    - text: 无效的
+                    - code [ref=f2e1289]: scope
+                    - text: 列表，其中存在用户未授权的权限。当前接口
+                    - code [ref=f2e1290]: scope
+                    - text: 参数传入的权限必须是
+                    - link "获取授权码" [ref=f2e1291] [cursor=pointer]:
+                      - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                    - text: 时
+                    - code [ref=f2e1292]: scope
+                    - text: 参数值的子集。
+                  - paragraph [ref=f2e1293]:
+                    - text: 例如，在获取授权码时，用户授权了权限 A、B，则当前接口
+                    - code [ref=f2e1294]: scope
+                    - text: 可传入的值只有权限 A、B，若传入权限 C 则会返回当前错误码。
+              - row [ref=f2e1295]:
+                - cell [ref=f2e1296]:
+                  - paragraph [ref=f2e1297]: "400"
+                - cell [ref=f2e1298]:
+                  - paragraph [ref=f2e1299]: "20069"
+                - cell [ref=f2e1300]:
+                  - paragraph [ref=f2e1301]: The specified app is not enabled.
+                - cell [ref=f2e1302]:
+                  - paragraph [ref=f2e1303]: 应用未启用，请检查应用状态
+              - row [ref=f2e1304]:
+                - cell [ref=f2e1305]:
+                  - paragraph [ref=f2e1306]: "400"
+                - cell [ref=f2e1307]:
+                  - paragraph [ref=f2e1308]: "20070"
+                - cell [ref=f2e1309]:
+                  - paragraph [ref=f2e1310]: Multiple authentication methods were provided. Please only use one to proceed.
+                - cell [ref=f2e1311]:
+                  - paragraph [ref=f2e1312]:
+                    - text: 请求时同时使用了
+                    - code [ref=f2e1313]: Basic Authentication
+                    - text: 和
+                    - code [ref=f2e1314]: client_secret
+                    - text: 两种身份验证方式。请仅使用
+                    - code [ref=f2e1315]: client_id
+                    - text: 、
+                    - code [ref=f2e1316]: client_secret
+                    - text: 身份验证方式调用本接口。
+              - row [ref=f2e1317]:
+                - cell [ref=f2e1318]:
+                  - paragraph [ref=f2e1319]: "400"
+                - cell [ref=f2e1320]:
+                  - paragraph [ref=f2e1321]: "20071"
+                - cell [ref=f2e1322]:
+                  - paragraph [ref=f2e1323]: The provided redirect URI does not match the one used during authorization.
+                - cell [ref=f2e1324]:
+                  - paragraph [ref=f2e1325]:
+                    - text: 无效的
+                    - code [ref=f2e1326]: redirect_uri
+                    - text: ，请确保
+                    - code [ref=f2e1327]: redirect_uri
+                    - text: 与
+                    - link "获取授权码" [ref=f2e1328] [cursor=pointer]:
+                      - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                    - text: 时传入的
+                    - code [ref=f2e1329]: redirect_uri
+                    - text: 保持一致
+              - row [ref=f2e1330]:
+                - cell [ref=f2e1331]:
+                  - paragraph [ref=f2e1332]: "503"
+                - cell [ref=f2e1333]:
+                  - paragraph [ref=f2e1334]: "20072"
+                - cell [ref=f2e1335]:
+                  - paragraph [ref=f2e1336]: The server is temporarily unavailable. Please retry your request.
+                - cell [ref=f2e1337]:
+                  - paragraph [ref=f2e1338]: 服务暂不可用，请稍后重试
+          - heading "代码示例" [level=2] [ref=f2e1339]
+          - paragraph [ref=f2e1345]:
+            - text: 此处提供的代码示例
+            - strong [ref=f2e1346]: 仅供参考
+            - text: ，请勿直接在生产环境使用
+          - heading "Golang" [level=3] [ref=f2e1347]
+          - paragraph [ref=f2e1348]: 运行下面示例程序的步骤：
+          - list [ref=f2e1349]:
+            - listitem [ref=f2e1350]:
+              - text: 1. 点击下方代码块右上角复制按钮，将代码复制到本地文件中，保存为
+              - code [ref=f2e1351]: main.go
+              - text: ；
+            - listitem [ref=f2e1352]: 2. 参照注释部分，完成配置；
+            - listitem [ref=f2e1353]:
+              - text: 3. 在
+              - code [ref=f2e1354]: main.go
+              - text: 所在目录下新建
+              - code [ref=f2e1355]: .env
+              - text: 文件，内容如下：
+              - generic [ref=f2e1356]:
+                - generic [ref=f2e1357] [cursor=pointer]
+                - code [ref=f2e1362]:
+                  - generic [ref=f2e1363]:
+                    - generic [ref=f2e1364]: "1 APP_ID=cli_xxxxxx # 仅为示例值，请使用你的应用的 App ID，获取方式：开发者后台 -> 基础信息 -> 凭证与基础信息 -> 应用凭证 -> App ID"
+                    - generic [ref=f2e1365]: "2 APP_SECRET=xxxxxx # 仅为示例值，请使用你的应用的 App Secret，获取方式：开发者后台 -> 基础信息 -> 凭证与基础信息 -> 应用凭证 -> App Secret"
+            - listitem [ref=f2e1366]:
+              - text: 4. 在
+              - code [ref=f2e1367]: main.go
+              - text: 所在目录执行以下命令：
+              - generic [ref=f2e1368]:
+                - generic [ref=f2e1369] [cursor=pointer]
+                - code [ref=f2e1374]:
+                  - generic [ref=f2e1375]:
+                    - generic [ref=f2e1376]: 1 go mod init oauth-test
+                    - generic [ref=f2e1377]: 2 go get github.com/gin-gonic/gin
+                    - generic [ref=f2e1378]: 3 go get github.com/gin-contrib/sessions
+                    - generic [ref=f2e1379]: 4 go get github.com/gin-contrib/sessions/cookie
+                    - generic [ref=f2e1380]: 5 go get github.com/joho/godotenv
+                    - generic [ref=f2e1381]: 6 go get golang.org/x/oauth2
+                    - generic [ref=f2e1382]: 7 go run main.go
+            - listitem [ref=f2e1383]:
+              - text: 5. 浏览器打开
+              - link "http://localhost:8080" [ref=f2e1384] [cursor=pointer]:
+                - /url: http://localhost:8080
+              - text: ，按照页面提示完成授权流程；
+          - generic [ref=f2e1385]:
+            - generic [ref=f2e1386] [cursor=pointer]
+            - code [ref=f2e1391]:
+              - generic [ref=f2e1392]:
+                - generic [ref=f2e1393]: 1 package main
+                - generic [ref=f2e1394]: "2"
+                - generic [ref=f2e1395]: 3 import (
+                - generic [ref=f2e1396]: 4 "context"
+                - generic [ref=f2e1397]: 5 "encoding/json"
+                - generic [ref=f2e1398]: 6 "fmt"
+                - generic [ref=f2e1399]: 7 "log"
+                - generic [ref=f2e1400]: 8 "math/rand"
+                - generic [ref=f2e1401]: 9 "net/http"
+                - generic [ref=f2e1402]: 10 "os"
+                - generic [ref=f2e1403]: "11"
+                - generic [ref=f2e1404]: 12 "github.com/gin-contrib/sessions"
+                - generic [ref=f2e1405]: 13 "github.com/gin-contrib/sessions/cookie"
+                - generic [ref=f2e1406]: 14 "github.com/gin-gonic/gin"
+                - generic [ref=f2e1407]: 15 _ "github.com/joho/godotenv/autoload"
+                - generic [ref=f2e1408]: 16 "golang.org/x/oauth2"
+                - generic [ref=f2e1409]: 17 )
+                - generic [ref=f2e1410]: "18"
+                - generic [ref=f2e1411]: "19 var oauthEndpoint = oauth2.Endpoint{"
+                - generic [ref=f2e1412]: "20 AuthURL: \"https://accounts.feishu.cn/open-apis/authen/v1/authorize\","
+                - generic [ref=f2e1413]: "21 TokenURL: \"https://accounts.feishu.cn/oauth/v3/token\","
+                - generic [ref=f2e1414]: "22 }"
+                - generic [ref=f2e1415]: "23"
+                - generic [ref=f2e1416]: "24 var oauthConfig = &oauth2.Config{"
+                - generic [ref=f2e1417]: "25 ClientID: os.Getenv(\"APP_ID\"),"
+                - generic [ref=f2e1418]: "26 ClientSecret: os.Getenv(\"APP_SECRET\"),"
+                - generic [ref=f2e1419]: "27 RedirectURL: \"http://localhost:8080/callback\", // 请先添加该重定向 URL，配置路径：开发者后台 -> 开发配置 -> 安全设置 -> 重定向 URL -> 添加"
+                - generic [ref=f2e1420]: "28 Endpoint: oauthEndpoint,"
+                - generic [ref=f2e1421]: "29 Scopes: []string{\"offline_access\"}, // 如果你不需要 refresh_token，请注释掉该行，否则你需要先申请 offline_access 权限方可使用，配置路径：开发者后台 -> 开发配置 -> 权限管理"
+                - generic [ref=f2e1422]: "30 }"
+                - generic [ref=f2e1423]: "31"
+                - generic [ref=f2e1424]: "32 func main() {"
+                - generic [ref=f2e1425]: 33 r := gin.Default()
+                - generic [ref=f2e1426]: "34"
+                - generic [ref=f2e1427]: 35 // 使用 Cookie 存储 session
+                - generic [ref=f2e1428]: 36 store := cookie.NewStore([]byte("secret")) // 此处仅为示例，务必不要硬编码密钥
+                - generic [ref=f2e1429]: 37 r.Use(sessions.Sessions("mysession", store))
+                - generic [ref=f2e1430]: "38"
+                - generic [ref=f2e1431]: 39 r.GET("/", indexController)
+                - generic [ref=f2e1432]: 40 r.GET("/login", loginController)
+                - generic [ref=f2e1433]: 41 r.GET("/callback", oauthCallbackController)
+                - generic [ref=f2e1434]: "42"
+                - generic [ref=f2e1435]: 43 fmt.Println("Server running on http://localhost:8080")
+                - generic [ref=f2e1436]: 44 log.Fatal(r.Run(":8080"))
+                - generic [ref=f2e1437]: "45 }"
+                - generic [ref=f2e1438]: "46"
+                - generic [ref=f2e1439]: "47 func indexController(c *gin.Context) {"
+                - generic [ref=f2e1440]: 48 c.Header("Content-Type", "text/html; charset=utf-8")
+                - generic [ref=f2e1441]: 49 var username string
+                - generic [ref=f2e1442]: 50 session := sessions.Default(c)
+                - generic [ref=f2e1443]: "51 if session.Get(\"user\") != nil {"
+                - generic [ref=f2e1444]: 52 username = session.Get("user").(string)
+                - generic [ref=f2e1445]: "53 }"
+                - generic [ref=f2e1446]: "54 html := fmt.Sprintf(`<html><head><style>body{font-family:Arial,sans-serif;background:#f4f4f4;margin:0;display:flex;justify-content:center;align-items:center;height:100vh}.container{text-align:center;background:#fff;padding:30px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,0.1)}a{padding:10px 20px;font-size:16px;color:#fff;background:#007bff;border-radius:5px;text-decoration:none;transition:0.3s}a:hover{background:#0056b3}}</style></head><body><div class=\"container\"><h2>欢迎%s！</h2><a href=\"/login\">使用飞书登录</a></div></body></html>`, username)"
+                - generic [ref=f2e1447]: 55 c.String(http.StatusOK, html)
+                - generic [ref=f2e1448]: "56 }"
+                - generic [ref=f2e1449]: "57"
+                - generic [ref=f2e1450]: "58 func loginController(c *gin.Context) {"
+                - generic [ref=f2e1451]: 59 session := sessions.Default(c)
+                - generic [ref=f2e1452]: "60"
+                - generic [ref=f2e1453]: 61 // 生成随机 state 字符串，你也可以用其他有意义的信息来构建 state
+                - generic [ref=f2e1454]: 62 state := fmt.Sprintf("%d", rand.Int())
+                - generic [ref=f2e1455]: 63 // 将 state 存入 session 中
+                - generic [ref=f2e1456]: 64 session.Set("state", state)
+                - generic [ref=f2e1457]: 65 // 生成 PKCE 需要的 code verifier
+                - generic [ref=f2e1458]: 66 verifier := oauth2.GenerateVerifier()
+                - generic [ref=f2e1459]: 67 // 将 code verifier 存入 session 中
+                - generic [ref=f2e1460]: 68 session.Set("code_verifier", verifier)
+                - generic [ref=f2e1461]: 69 session.Save()
+                - generic [ref=f2e1462]: "70"
+                - generic [ref=f2e1463]: 71 url := oauthConfig.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
+                - generic [ref=f2e1464]: 72 // 用户点击登录时，重定向到授权页面
+                - generic [ref=f2e1465]: 73 c.Redirect(http.StatusTemporaryRedirect, url)
+                - generic [ref=f2e1466]: "74 }"
+                - generic [ref=f2e1467]: "75"
+                - generic [ref=f2e1468]: "76 func oauthCallbackController(c *gin.Context) {"
+                - generic [ref=f2e1469]: 77 session := sessions.Default(c)
+                - generic [ref=f2e1470]: 78 ctx := context.Background()
+                - generic [ref=f2e1471]: "79"
+                - generic [ref=f2e1472]: 80 // 从 session 中获取 state
+                - generic [ref=f2e1473]: 81 expectedState := session.Get("state")
+                - generic [ref=f2e1474]: 82 state := c.Query("state")
+                - generic [ref=f2e1475]: "83"
+                - generic [ref=f2e1476]: 84 // 如果 state 不匹配，说明是 CSRF 攻击，拒绝处理
+                - generic [ref=f2e1477]: "85 if state != expectedState {"
+                - generic [ref=f2e1478]: 86 log.Printf("invalid oauth state, expected '%s', got '%s'\n", expectedState, state)
+                - generic [ref=f2e1479]: 87 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f2e1480]: 88 return
+                - generic [ref=f2e1481]: "89 }"
+                - generic [ref=f2e1482]: "90"
+                - generic [ref=f2e1483]: 91 code := c.Query("code")
+                - generic [ref=f2e1484]: 92 // 如果 code 为空，说明用户拒绝了授权
+                - generic [ref=f2e1485]: "93 if code == \"\" {"
+                - generic [ref=f2e1486]: "94 log.Printf(\"error: %s\", c.Query(\"error\"))"
+                - generic [ref=f2e1487]: 95 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f2e1488]: 96 return
+                - generic [ref=f2e1489]: "97 }"
+                - generic [ref=f2e1490]: 98 codeVerifier, _ := session.Get("code_verifier").(string)
+                - generic [ref=f2e1491]: 99 // 使用获取到的 code 获取 token
+                - generic [ref=f2e1492]: 100 token, err := oauthConfig.Exchange(ctx, code, oauth2.VerifierOption(codeVerifier))
+                - generic [ref=f2e1493]: "101 if err != nil {"
+                - generic [ref=f2e1494]: 102 log.Printf("oauthConfig.Exchange() failed with '%s'\n", err)
+                - generic [ref=f2e1495]: 103 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f2e1496]: 104 return
+                - generic [ref=f2e1497]: "105 }"
+                - generic [ref=f2e1498]: "106"
+                - generic [ref=f2e1499]: 107 client := oauthConfig.Client(ctx, token)
+                - generic [ref=f2e1500]: "108"
+                - generic [ref=f2e1501]: 109 req, err := http.NewRequest("GET", "https://open.feishu.cn/open-apis/authen/v1/user_info", nil)
+                - generic [ref=f2e1502]: "110 if err != nil {"
+                - generic [ref=f2e1503]: 111 log.Fatal(err)
+                - generic [ref=f2e1504]: "112 }"
+                - generic [ref=f2e1505]: 113 req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+                - generic [ref=f2e1506]: "114"
+                - generic [ref=f2e1507]: 115 // 使用 token 发起请求，获取用户信息
+                - generic [ref=f2e1508]: 116 resp, err := client.Do(req)
+                - generic [ref=f2e1509]: "117 if err != nil {"
+                - generic [ref=f2e1510]: 118 log.Printf("client.Get() failed with '%s'\n", err)
+                - generic [ref=f2e1511]: 119 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f2e1512]: 120 return
+                - generic [ref=f2e1513]: "121 }"
+                - generic [ref=f2e1514]: 122 defer resp.Body.Close()
+                - generic [ref=f2e1515]: "123"
+                - generic [ref=f2e1516]: "124 var user struct {"
+                - generic [ref=f2e1517]: "125 Data struct {"
+                - generic [ref=f2e1518]: "126 Name string `json:\"name\"`"
+                - generic [ref=f2e1519]: "127 } `json:\"data\"`"
+                - generic [ref=f2e1520]: "128 }"
+                - generic [ref=f2e1521]: "129 if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {"
+                - generic [ref=f2e1522]: 130 log.Printf("json.NewDecoder() failed with '%s'\n", err)
+                - generic [ref=f2e1523]: 131 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f2e1524]: 132 return
+                - generic [ref=f2e1525]: "133 }"
+                - generic [ref=f2e1526]: 134 // 后续可以用获取到的用户信息构建登录态，此处仅为示例，请勿直接使用
+                - generic [ref=f2e1527]: 135 session.Set("user", user.Data.Name)
+                - generic [ref=f2e1528]: 136 session.Save()
+                - generic [ref=f2e1529]: "137"
+                - generic [ref=f2e1530]: 138 c.Header("Content-Type", "text/html; charset=utf-8")
+                - generic [ref=f2e1531]: "139 html := fmt.Sprintf(`<html><head><style>body{font-family:Arial,sans-serif;background:#f4f4f4;margin:0;display:flex;justify-content:center;align-items:center;height:100vh}.container{text-align:center;background:#fff;padding:30px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,0.1)}a{padding:10px 20px;font-size:16px;color:#fff;background:#007bff;border-radius:5px;text-decoration:none;transition:0.3s}a:hover{background:#0056b3}}</style></head><body><div class=\"container\"><h2>你好，%s！</h2><p>你已成功完成授权登录流程。</p><a href=\"/\">返回主页</a></div></body></html>`, user.Data.Name)"
+                - generic [ref=f2e1532]: 140 c.String(http.StatusOK, html)
+                - generic [ref=f2e1533]: "141 }"
+        - generic [ref=f2e1534]:
+          - generic [ref=f2e1535]:
+            - generic [ref=f2e1536]: 相关问题
+            - generic [ref=f2e1537]:
+              - link "如何解决 tenant token invalid (99991663) 错误？" [ref=f2e1539] [cursor=pointer]:
+                - /url: https://open.feishu.cn/document/faq/trouble-shooting/how-to-fix-99991663-error
+              - link "如何选择不同类型的 access token？" [ref=f2e1541] [cursor=pointer]:
+                - /url: https://open.feishu.cn/document/faq/trouble-shooting/how-to-choose-which-type-of-token-to-use
+              - link "如何准确选择 SDK 内 API 对应的方法？" [ref=f2e1543] [cursor=pointer]:
+                - /url: https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/server-side-sdk/python--sdk/invoke-server-api#5954789
+              - link "如何获取自己的 Open ID？" [ref=f2e1545] [cursor=pointer]:
+                - /url: https://open.feishu.cn/document/faq/trouble-shooting/how-to-obtain-openid
+              - link "如何为应用申请所需权限？" [ref=f2e1547] [cursor=pointer]:
+                - /url: https://open.feishu.cn/document/faq/trouble-shooting/how-to-fix-the-99991672-error
+          - generic [ref=f2e1548]:
+            - generic [ref=f2e1549]: 遇到其他问题？问问
+            - generic [ref=f2e1550] [cursor=pointer]: 开放平台智能助手
+        - generic [ref=f2e1557]:
+          - link "上一篇：获取授权码" [ref=f2e1558] [cursor=pointer]:
+            - /url: /document/authentication-management/access-token/obtain-oauth-code
+          - link "下一篇：刷新 user_access_token" [ref=f2e1562] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token-v3
+  - generic:
+    - generic: 技术支持
+    - generic: 收起
+  - generic [ref=f2e1567]: 展开

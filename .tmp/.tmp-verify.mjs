@@ -1,0 +1,21 @@
+import * as support from '../tools/support/browser.mjs';
+const { base, token } = support.browserConfig();
+const chromium = await support.loadChromium({});
+const browser = await support.launchBrowser({ chromium });
+const context = await browser.newContext({ viewport: { width: 1030, height: 690 }, deviceScaleFactor: 2 });
+await support.addAuthCookie(context, base, await support.authenticate(base, token));
+const page = await context.newPage();
+await page.goto(base + '/', { waitUntil: 'networkidle' });
+await page.waitForTimeout(2600);
+const gap = await page.evaluate(() => {
+  const b = document.querySelector('.hHd-Xa_brand').getBoundingClientRect();
+  const row = document.querySelector('.hHd-Xa_panelRow').getBoundingClientRect();
+  return { brandBottom: Math.round(b.bottom), rowTop: Math.round(row.top), gap: Math.round(row.top - b.bottom), cssRev: (document.getElementById('fairy-early-css')?.href || '').slice(-20) };
+});
+console.log('sidebar gap', JSON.stringify(gap));
+await page.click('.hHd-Xa_brand', { force: true });
+await page.waitForTimeout(2800);
+console.log('corner', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('button')].filter((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.y < 60 && b.x > innerWidth - 120; }).map((n) => `${n.getAttribute('aria-label')} @ y=${Math.round(n.getBoundingClientRect().y)}`))));
+await page.screenshot({ path: '.tmp/final-sidebar.png', clip: { x: 0, y: 0, width: 290, height: 210 } });
+await page.screenshot({ path: '.tmp/final-header.png', clip: { x: 880, y: 0, width: 150, height: 60 } });
+await browser.close();

@@ -1,0 +1,19 @@
+{
+  "package": "@changfenhuang/dsh-genui",
+  "version": "0.17.0",
+  "files": {
+    "vendor/genui/lib/host.js": "78c92652f96f6ae38c3549ce3ebe268820c00d61ca53fb26d62240d30cba5c7e",
+    "vendor/genui/lib/client.js": "5ebc11dd6ef0339f898ed4f60511dbdd1a0cf0d13a34d0d8381b8c1d08efe791",
+    "vendor/genui/SKILL.md": "7384da909b198004a39b27093ea1b320d300186606ce36890cfbd4441d3ce9e3",
+    "vendor/genui/SKILL.full.md": "f5974faa74c7d949141263154ad48cbada5427ec2605e7ea27b0fec1e61b4973"
+  },
+  "assets": {
+    "vendor/genui/lib/assets/icons.js": "1b2bb5c7256fb28de549cf0f43fa908dc8ae674ed4d6d13006909f9995aa1fe1",
+    "vendor/genui/lib/assets/three.js": "3b61ad28030d938519dd52db05152690ef01c58f17bfdb5cd8c4579b25e1c7a9",
+    "vendor/genui/lib/assets/echarts-core.js": "5eed01ed23a0246559d14f59c2ff5fc1b4fcca13558c2ed763a73724cd2b01e0",
+    "vendor/genui/lib/assets/mermaid.js": "95ca96372cd16e2354a311c70fbf67d7f28a134394e0fa9de0b7347d8677a0f5",
+    "vendor/genui/lib/assets/maplibre.js": "895cb7463511a787dd6e742195744011e54b676253540fbe572a67cfc6350180",
+    "vendor/genui/lib/assets/echarts-full.js": "53914c2d4957bf29614738f34ce14698ae6d677e5d595a88b79fadef2881c644",
+    "vendor/genui/lib/assets/standalone-runtime.js": "59f8f45789d53132fd3f210027decdc89b129290eb3866ad18274be2f1d00f17"
+  }
+}

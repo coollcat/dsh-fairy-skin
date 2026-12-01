@@ -1,0 +1,163 @@
+- generic [ref=f2e2]:
+  - complementary [ref=f2e3]:
+    - generic [ref=f2e6]:
+      - text: FAIRY
+      - generic [ref=f2e7]: Ⅲ型总序式集成泛用人工智能
+    - generic [ref=f2e8]:
+      - link "✛ 插件" [ref=f2e9] [cursor=pointer]:
+        - /url: "#"
+        - generic [ref=f2e10]: ✛
+        - text: 插件
+      - link "▤ 大肥鱼军械库" [ref=f2e11] [cursor=pointer]:
+        - /url: "#"
+        - generic [ref=f2e12]: ▤
+        - text: 大肥鱼军械库
+      - link "✳ 记忆图谱" [ref=f2e13] [cursor=pointer]:
+        - /url: "#"
+        - generic [ref=f2e14]: ✳
+        - text: 记忆图谱
+      - link "▦ 会话与工作区" [ref=f2e15] [cursor=pointer]:
+        - /url: "#"
+        - generic [ref=f2e16]: ▦
+        - text: 会话与工作区
+    - generic [ref=f2e17]:
+      - text: 工作区
+      - generic [ref=f2e18]: ⌕ ＋
+    - generic [ref=f2e19]:
+      - generic [ref=f2e20]:
+        - generic [ref=f2e21]: ▣
+        - text: Work
+      - generic [ref=f2e22]:
+        - generic [ref=f2e23]: ▢
+        - text: furina-web
+      - generic [ref=f2e24]: 上海外滩游玩路线规划
+      - generic [ref=f2e25]: 深圳湾至平安金融中心
+      - generic [ref=f2e26]: 检查 agent.md 与记忆插件…
+      - generic [ref=f2e27]: 服务器内存存储现状
+      - generic [ref=f2e28]: 详细罗列当前首页内容
+      - generic [ref=f2e29]: 展开其余 10 个会话
+      - generic [ref=f2e30]:
+        - generic [ref=f2e31]: ▣
+        - text: dsh-work
+      - generic [ref=f2e32]:
+        - generic [ref=f2e33]: ▢
+        - text: lingshu-graph
+      - generic [ref=f2e34]:
+        - generic [ref=f2e35]: ▢
+        - text: dsh-output-spec
+    - generic [ref=f2e36]:
+      - generic [ref=f2e37]:
+        - generic [ref=f2e39]: GO
+        - generic [ref=f2e40]: 周 69% · 月 17%
+      - generic [ref=f2e41]: koogking
+  - main [ref=f2e44]:
+    - generic [ref=f2e48] [cursor=pointer]: ⚙
+    - generic [ref=f2e52]:
+      - generic [ref=f2e53]:
+        - generic [ref=f2e54]:
+          - generic [ref=f2e56]: 会话任务
+          - generic [ref=f2e57]: 4 进行中 · 今日完成 2
+          - generic [ref=f2e58] [cursor=pointer]: 全部 7 →
+        - generic [ref=f2e59]:
+          - generic [ref=f2e60] [cursor=pointer]:
+            - generic [ref=f2e62]:
+              - generic [ref=f2e63]: 修复登录重试
+              - generic [ref=f2e64]:
+                - generic [ref=f2e67]: 62%
+                - generic [ref=f2e68]: 12 分钟前
+            - generic [ref=f2e69]: "2"
+          - generic [ref=f2e72] [cursor=pointer]:
+            - generic [ref=f2e73]: 时间线插件验收
+            - generic [ref=f2e74]:
+              - generic [ref=f2e77]: 40%
+              - generic [ref=f2e78]: 等待依赖 · 1 小时前
+          - generic [ref=f2e79] [cursor=pointer]:
+            - generic [ref=f2e81]:
+              - generic [ref=f2e82]: 数据导出脚本
+              - generic [ref=f2e83]:
+                - generic [ref=f2e86]: 88%
+                - generic [ref=f2e87]: 3 小时前
+            - generic [ref=f2e88]: "1"
+          - generic [ref=f2e91] [cursor=pointer]:
+            - generic [ref=f2e92]: 首页待办与任务卡
+            - generic [ref=f2e93]:
+              - generic [ref=f2e94]: 任务进行中
+              - generic [ref=f2e95]: 无时间线 · 2 小时前
+          - generic [ref=f2e98] [cursor=pointer]:
+            - generic [ref=f2e99]: 论文图表重绘
+            - generic [ref=f2e100]:
+              - generic [ref=f2e103]: 100%
+              - generic [ref=f2e104]: 已完成 · 昨天
+        - generic [ref=f2e105] [cursor=pointer]: 展开全部 7 个会话 →
+      - generic [ref=f2e106]:
+        - generic [ref=f2e107]:
+          - generic [ref=f2e108]:
+            - generic [ref=f2e109]: 个人待办
+            - generic [ref=f2e110]: 2/5
+            - generic [ref=f2e111] [cursor=pointer]: ＋ 添加
+          - generic [ref=f2e112]:
+            - checkbox "交这周房租 今天" [ref=f2e113] [cursor=pointer]
+            - generic [ref=f2e114]: 交这周房租
+            - generic [ref=f2e115]: 今天
+          - generic [ref=f2e116]:
+            - checkbox "预约体检 周五" [ref=f2e117] [cursor=pointer]
+            - generic [ref=f2e118]: 预约体检
+            - generic [ref=f2e119]: 周五
+          - generic [ref=f2e120]:
+            - checkbox "取快递 本周" [ref=f2e121] [cursor=pointer]
+            - generic [ref=f2e122]: 取快递
+            - generic [ref=f2e123]: 本周
+          - generic [ref=f2e124]:
+            - checkbox "给家里打电话 11-28" [checked] [ref=f2e125] [cursor=pointer]
+            - generic [ref=f2e126]: 给家里打电话
+            - generic [ref=f2e127]: 11-28
+          - generic [ref=f2e128]:
+            - generic [ref=f2e129]: ＋
+            - textbox "添加个人待办，回车保存" [ref=f2e130]
+        - generic [ref=f2e131]:
+          - generic [ref=f2e132]:
+            - generic [ref=f2e133]: 68%
+            - generic [ref=f2e135]: 项目待办
+            - generic [ref=f2e136]: furina-web · 3/6
+            - generic [ref=f2e137] [cursor=pointer]: 切换项目 ▾
+          - generic [ref=f2e140]:
+            - checkbox "P1 上线前检查移动端布局 今天" [ref=f2e141] [cursor=pointer]
+            - generic [ref=f2e142]: P1
+            - generic [ref=f2e143]: 上线前检查移动端布局
+            - generic [ref=f2e144]: 今天
+          - generic [ref=f2e145]:
+            - checkbox "P2 补 3 张验收截图 明天" [ref=f2e146] [cursor=pointer]
+            - generic [ref=f2e147]: P2
+            - generic [ref=f2e148]: 补 3 张验收截图
+            - generic [ref=f2e149]: 明天
+          - generic [ref=f2e150]:
+            - checkbox "写项目 README 本周" [ref=f2e151] [cursor=pointer]
+            - generic [ref=f2e152]: 写项目 README
+            - generic [ref=f2e153]: 本周
+          - generic [ref=f2e154]:
+            - checkbox "配色对齐实际首页 11-28" [checked] [ref=f2e155] [cursor=pointer]
+            - generic [ref=f2e156]: 配色对齐实际首页
+            - generic [ref=f2e157]: 11-28
+          - generic [ref=f2e158]:
+            - generic [ref=f2e159]: ＋
+            - textbox "给 furina-web 添加待办，回车保存" [ref=f2e160]
+    - generic [ref=f2e161]:
+      - generic [ref=f2e162]:
+        - generic [ref=f2e163]:
+          - generic [ref=f2e164]: ◫ dsh-fairy-skin
+          - generic [ref=f2e165]: ⌄
+        - generic [ref=f2e166]:
+          - generic [ref=f2e167]: 标准模式
+          - generic [ref=f2e168]: 完全权限
+        - generic [ref=f2e169]:
+          - generic [ref=f2e170]: ＋ 附件
+          - generic [ref=f2e171]: / 命令
+      - generic [ref=f2e172]:
+        - generic [ref=f2e173]: 向 Fairy 交代任务，或输入 / 唤起命令…
+        - generic [ref=f2e174]:
+          - generic [ref=f2e175]: ∞
+          - generic [ref=f2e176]: 记忆开
+          - generic [ref=f2e178]:
+            - generic [ref=f2e179]: DeepSeek V4.1 Flash 1017
+            - generic [ref=f2e180]: 团队
+            - generic [ref=f2e181]: ↑

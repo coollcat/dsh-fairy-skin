@@ -10,15 +10,10 @@
 // capture directory's measure.json or screenshots.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
-// Local machine path, see tools/visual-baseline.mjs.
-const requireLocal = createRequire('/home/ubuntu/.npm-global/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireLocal('playwright');
+import { launchBrowser } from './support/browser.mjs';
 
 const beforeDir = process.argv[2] || 'visual-baseline';
 const afterDir = process.argv[3] || 'visual-after';
-const chromePath = process.env.CHROME_PATH || '/opt/google/chrome/chrome';
 
 for (const dir of [beforeDir, afterDir]) {
   if (!fs.existsSync(path.join(dir, 'measure.json'))) {
@@ -82,7 +77,7 @@ for (const w of widths) {
 
 // Pixel diff. Screenshots are decoded in the browser (canvas), which keeps the
 // repo free of image libraries; only the numbers and the diff images leave.
-const browser = await chromium.launch({ headless: true, executablePath: chromePath });
+const browser = await launchBrowser();
 const page = await browser.newPage();
 const pairs = [];
 for (const w of widths) {

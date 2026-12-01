@@ -1,8 +1,8 @@
 {
   "name": "dsh-fairy-skin",
-  "version": "0.3.15",
+  "version": "0.3.20",
   "private": true,
-  "description": "Fairy v3 skin for the DSH Web GUI (also caches the host Session list so the sidebar paints immediately): fairy palette, eye stage, three-wing composer dock, motion and low-power optimizations; settings and the workspace sidebar view persist on the host (cross-device), and the command chip opens the native menu without touching the draft.",
+  "description": "Fairy v3 skin for the DSH Web GUI with self-contained GenUI, native fairy_map_* route/geocode/POI tools, Amap/OSM fallback, free-form GenUI maps, session-list acceleration, composer dock, motion and low-power optimizations; settings and workspace view persist on the host across devices.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {

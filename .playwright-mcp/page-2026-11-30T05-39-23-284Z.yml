@@ -1,0 +1,97 @@
+- generic [ref=f4e4]:
+  - generic [ref=f4e7]:
+    - generic [ref=f4e8]:
+      - button "New session" [ref=f4e9] [cursor=pointer]:
+        - generic [ref=f4e24]:
+          - generic [ref=f4e25]: FAIRY
+          - generic [ref=f4e26]: Ⅲ型总序式集成泛用人工智能
+      - button "Collapse sidebar" [ref=f4e27] [cursor=pointer]
+    - generic [ref=f4e31]:
+      - navigation "Global panels" [ref=f4e32]:
+        - button "Plugins" [ref=f4e34] [cursor=pointer]
+        - button "Big Fish Armory" [ref=f4e41] [cursor=pointer]
+        - button "Automation tasks" [ref=f4e48] [cursor=pointer]
+        - button "Code review" [ref=f4e55] [cursor=pointer]
+        - button "会话与工作区" [ref=f4e66] [cursor=pointer]
+        - button "待办" [ref=f4e77] [cursor=pointer]
+      - generic [ref=f4e87]:
+        - generic [ref=f4e88]:
+          - generic [ref=f4e89]: Workspaces
+          - generic [ref=f4e91]:
+            - button "Search sessions" [ref=f4e92] [cursor=pointer]
+            - textbox "Search session names"
+          - generic [ref=f4e95]:
+            - button "View options" [ref=f4e97] [cursor=pointer]
+            - button "Add workspace" [ref=f4e100] [cursor=pointer]
+        - tree "Sessions" [ref=f4e105]:
+          - treeitem "Work" [ref=f4e108] [cursor=pointer]
+          - generic [ref=f4e114]:
+            - treeitem "dsh-work Workspace actions for dsh-work New session in dsh-work" [expanded] [ref=f4e116] [cursor=pointer]:
+              - generic [ref=f4e120]: dsh-work
+              - generic [ref=f4e122]:
+                - button "Workspace actions for dsh-work" [ref=f4e123]
+                - button "New session in dsh-work" [ref=f4e126]
+            - group [ref=f4e129]:
+              - treeitem "lingshu-graph" [ref=f4e132] [cursor=pointer]
+              - treeitem "dsh-output-spec" [ref=f4e140] [cursor=pointer]
+              - treeitem "dsh-timer-board Workspace actions for dsh-timer-board New session in dsh-timer-board" [expanded] [ref=f4e148] [cursor=pointer]:
+                - generic [ref=f4e152]: dsh-timer-board
+                - generic [ref=f4e154]:
+                  - button "Workspace actions for dsh-timer-board" [ref=f4e155]
+                  - button "New session in dsh-timer-board" [ref=f4e158]
+              - treeitem "dsh-phone-panel Workspace actions for dsh-phone-panel New session in dsh-phone-panel" [expanded] [ref=f4e163] [cursor=pointer]:
+                - generic [ref=f4e167]: dsh-phone-panel
+                - generic [ref=f4e169]:
+                  - button "Workspace actions for dsh-phone-panel" [ref=f4e170]
+                  - button "New session in dsh-phone-panel" [ref=f4e173]
+              - treeitem "dsh-fairy-skin Workspace actions for dsh-fairy-skin New session in dsh-fairy-skin" [expanded] [ref=f4e178] [cursor=pointer]:
+                - generic [ref=f4e182]: dsh-fairy-skin
+                - generic [ref=f4e184]:
+                  - button "Workspace actions for dsh-fairy-skin" [ref=f4e185]
+                  - button "New session in dsh-fairy-skin" [ref=f4e188]
+              - treeitem "fabric" [ref=f4e193] [cursor=pointer]
+          - treeitem "opt" [ref=f4e201] [cursor=pointer]
+          - treeitem "测试 Workspace actions for 测试 New session in 测试" [expanded] [ref=f4e209] [cursor=pointer]:
+            - generic [ref=f4e213]: 测试
+            - generic [ref=f4e215]:
+              - button "Workspace actions for 测试" [ref=f4e216]
+              - button "New session in 测试" [ref=f4e219]
+          - treeitem "StudyMate" [ref=f4e224] [cursor=pointer]
+          - treeitem "Lern" [ref=f4e232] [cursor=pointer]
+          - treeitem "pl" [ref=f4e240] [cursor=pointer]
+    - generic [ref=f4e246]:
+      - button "GO ···" [ref=f4e250] [cursor=pointer]:
+        - generic [ref=f4e254]: GO
+        - generic [ref=f4e255]: ···
+      - button "Account menu" [ref=f4e262] [cursor=pointer]
+  - generic [ref=f4e270]:
+    - banner [ref=f4e272]
+    - generic [ref=f4e281]:
+      - generic [ref=f4e282]: 看板数据读取中…
+      - generic [ref=f4e320] [cursor=pointer]:
+        - generic [ref=f4e322]:
+          - textbox "向 Fairy 交代任务，或输入 / 唤起命令…" [ref=f4e323]
+          - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Choose a workspace to start
+        - button "Add files or run commands" [disabled] [ref=f4e325]
+        - generic [aria-hidden]:
+          - generic [ref=f4e328]: Choose workspace
+          - generic:
+            - button [ref=f4e334]:
+              - generic [ref=f4e337]: 标准模式
+            - button [ref=f4e338]:
+              - generic [ref=f4e340]: 权限
+          - generic [ref=f4e341]:
+            - button [ref=f4e342]:
+              - generic [ref=f4e345]: 附件
+            - button [ref=f4e346]:
+              - generic [aria-hidden] [ref=f4e347]: /
+              - generic [ref=f4e348]: 命令
+        - generic [aria-hidden]:
+          - generic [ref=f4e368]:
+            - button [ref=f4e369]:
+              - generic [ref=f4e370]: 模型
+            - button [ref=f4e371]:
+              - generic [ref=f4e373]: 团队
+          - slider [disabled] [ref=f4e375]
+        - generic "拖动调整输入框高度" [ref=f4e377]: 拖动调整高度
+        - button "发送消息" [disabled] [ref=f4e378]

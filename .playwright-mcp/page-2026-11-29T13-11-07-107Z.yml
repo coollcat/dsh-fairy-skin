@@ -1,0 +1,70 @@
+- generic [ref=f2e4]:
+  - generic [ref=f2e7]:
+    - generic [ref=f2e8]:
+      - button "New session" [ref=f2e9] [cursor=pointer]:
+        - generic [ref=f2e24]:
+          - generic [ref=f2e25]: FAIRY
+          - generic [ref=f2e26]: Ⅲ型总序式集成泛用人工智能
+      - button "Collapse sidebar" [ref=f2e27] [cursor=pointer]
+    - generic [ref=f2e31]:
+      - navigation "Global panels" [ref=f2e32]:
+        - button "Plugins" [ref=f2e34] [cursor=pointer]
+        - button "Big Fish Armory" [ref=f2e41] [cursor=pointer]
+        - button "Automation tasks" [ref=f2e48] [cursor=pointer]
+        - button "灵枢" [ref=f2e55] [cursor=pointer]
+        - button "Code review" [ref=f2e62] [cursor=pointer]
+        - button "会话与工作区" [ref=f2e73] [cursor=pointer]
+        - button "待办" [ref=f2e84] [cursor=pointer]
+        - button "More" [ref=f2e93] [cursor=pointer]
+      - generic [ref=f2e100]:
+        - generic [ref=f2e101]:
+          - generic [ref=f2e102]: Workspaces
+          - generic [ref=f2e104]:
+            - button "Search sessions" [ref=f2e105] [cursor=pointer]
+            - textbox "Search session names"
+          - generic [ref=f2e108]:
+            - button "View options" [ref=f2e110] [cursor=pointer]
+            - button "Add workspace" [ref=f2e113] [cursor=pointer]
+        - tree "Sessions" [ref=f2e118]:
+          - generic [ref=f2e119]: No sessions yet
+    - generic [ref=f2e123]:
+      - button "订阅余额" [ref=f2e127] [cursor=pointer]
+      - button "Account menu" [ref=f2e138] [cursor=pointer]:
+        - generic [ref=f2e141]: More
+  - generic [ref=f2e146]:
+    - banner [ref=f2e148]
+    - generic [ref=f2e157]:
+      - generic [ref=f2e163]:
+        - heading [level=1] [ref=f2e191]:
+          - text: 世界全剧终，
+          - emphasis [ref=f2e192]: 欢迎来到新艾利都
+          - text: 。
+        - paragraph [ref=f2e193]: 至少，不要「独自」进入空洞。
+      - generic [ref=f2e198] [cursor=pointer]:
+        - generic [ref=f2e200]:
+          - textbox "向 Fairy 交代任务，或输入 / 唤起命令…" [ref=f2e201]
+          - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Choose a workspace to start
+        - generic [ref=f2e202]:
+          - button "Add files or run commands" [disabled] [ref=f2e203]
+          - button "Send message" [disabled] [ref=f2e206]
+        - generic [aria-hidden]:
+          - generic [ref=f2e209]: Choose workspace
+          - generic:
+            - button [ref=f2e215]:
+              - generic [ref=f2e218]: 标准模式
+            - button [ref=f2e219]:
+              - generic [ref=f2e221]: 权限
+          - generic [ref=f2e222]:
+            - button [ref=f2e223]:
+              - generic [ref=f2e226]: 附件
+            - button [ref=f2e227]:
+              - generic [aria-hidden] [ref=f2e228]: /
+              - generic [ref=f2e229]: 命令
+        - generic [aria-hidden]:
+          - generic [ref=f2e249]:
+            - button [ref=f2e250]:
+              - generic [ref=f2e251]: 模型
+            - button [ref=f2e254]:
+              - generic [ref=f2e256]: 团队
+          - slider [disabled] [ref=f2e258]
+        - generic "拖动调整输入框高度" [ref=f2e260]: 拖动调整高度

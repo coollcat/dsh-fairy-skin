@@ -1,0 +1,295 @@
+- generic [ref=f2e1]:
+  - generic [ref=f2e4]:
+    - generic [ref=f2e113]:
+      - generic [ref=f2e114]:
+        - button "New session" [ref=f2e577] [cursor=pointer]:
+          - generic [ref=f2e592]:
+            - generic [ref=f2e593]: FAIRY
+            - generic [ref=f2e594]: Ⅲ型总序式集成泛用人工智能
+        - button "Collapse sidebar" [ref=f2e595] [cursor=pointer]
+      - generic [ref=f2e128]:
+        - navigation "Global panels" [ref=f2e129]:
+          - button "Plugins" [ref=f2e131] [cursor=pointer]
+          - button "Big Fish Armory" [ref=f2e134] [cursor=pointer]
+          - button "Automation tasks" [ref=f2e140] [cursor=pointer]
+          - button "Code review" [ref=f2e146] [cursor=pointer]
+          - button "会话与工作区" [ref=f2e156] [cursor=pointer]
+          - button "待办" [ref=f2e166] [cursor=pointer]
+        - generic [ref=f2e175]:
+          - generic [ref=f2e176]:
+            - generic [ref=f2e605]: Workspaces
+            - generic [ref=f2e607]:
+              - button "Search sessions" [ref=f2e608] [cursor=pointer]
+              - textbox "Search session names"
+            - generic [ref=f2e10]:
+              - button "View options" [ref=f2e612] [cursor=pointer]
+              - button "Add workspace" [ref=f2e15] [cursor=pointer]
+          - tree "Sessions" [ref=f2e617]:
+            - generic [ref=f2e618]:
+              - treeitem "Work" [expanded] [ref=f2e620] [cursor=pointer]
+              - group [ref=f2e626]:
+                - generic [ref=f2e627]:
+                  - treeitem "furina-web" [expanded] [ref=f2e629] [cursor=pointer]
+                  - treeitem "道具材质与场景挂载预设 4h" [ref=f2e640] [cursor=pointer]:
+                    - generic [ref=f2e642]: 道具材质与场景挂载预设
+                    - generic [ref=f2e643]: 4h
+                  - treeitem "SAU动作适配FuFu的方法 5h" [ref=f2e646] [cursor=pointer]:
+                    - generic [ref=f2e648]: SAU动作适配FuFu的方法
+                    - generic [ref=f2e649]: 5h
+                  - treeitem "银狼和雅渲染移植修复 7h" [ref=f2e652] [cursor=pointer]:
+                    - generic [ref=f2e654]: 银狼和雅渲染移植修复
+                    - generic [ref=f2e655]: 7h
+                  - treeitem "完整的重新设计制作/fufu的加 11h" [ref=f2e658] [cursor=pointer]:
+                    - generic [ref=f2e660]: 完整的重新设计制作/fufu的加
+                    - generic [ref=f2e661]: 11h
+                  - treeitem "光污染与建筑交互修复 22h" [ref=f2e664] [cursor=pointer]:
+                    - generic [ref=f2e666]: 光污染与建筑交互修复
+                    - generic [ref=f2e667]: 22h
+                  - button "Show 20 more sessions" [ref=f2e669] [cursor=pointer]
+              - treeitem "Waiting for answer Unread 微信 · 现在李大霄是否正常" [ref=f2e671] [cursor=pointer]:
+                - generic [ref=f2e672]:
+                  - generic [ref=f2e674]: Waiting for answer
+                  - generic [ref=f2e675]: Unread
+                - generic [ref=f2e676]: 微信 · 现在李大霄是否正常
+                - generic [aria-hidden] [ref=f2e678]: Answer
+              - treeitem "微信初始化失败排查 3h" [selected] [ref=f2e680] [cursor=pointer]:
+                - generic [ref=f2e682]: 微信初始化失败排查
+                - generic [ref=f2e683]: 3h
+              - generic [ref=f2e685]:
+                - treeitem "上海外滩游玩路线规划 Session actions for 上海外滩游玩路线规划 Archive session Pin session" [ref=f2e910] [cursor=pointer]:
+                  - generic [ref=f2e688]: 上海外滩游玩路线规划
+                  - generic [ref=f2e912]:
+                    - button "Session actions for 上海外滩游玩路线规划" [ref=f2e913]
+                    - generic [ref=f2e917]:
+                      - button "Archive session" [ref=f2e918]
+                      - button "Pin session" [ref=f2e921]
+                - status [ref=f2e924]
+              - treeitem "深圳湾至平安金融中心 1d" [ref=f2e692] [cursor=pointer]:
+                - generic [ref=f2e694]: 深圳湾至平安金融中心
+                - generic [ref=f2e695]: 1d
+              - treeitem "检查agent.md与记忆插件重叠 1d" [ref=f2e698] [cursor=pointer]:
+                - generic [ref=f2e700]: 检查agent.md与记忆插件重叠
+                - generic [ref=f2e701]: 1d
+              - button "Show 12 more sessions" [ref=f2e703] [cursor=pointer]
+            - generic [ref=f2e704]:
+              - treeitem "dsh-work" [expanded] [ref=f2e706] [cursor=pointer]
+              - group [ref=f2e712]:
+                - treeitem "lingshu-graph" [ref=f2e715] [cursor=pointer]
+                - treeitem "dsh-output-spec" [ref=f2e723] [cursor=pointer]
+                - treeitem "dsh-timer-board" [expanded] [ref=f2e731] [cursor=pointer]
+                - treeitem "dsh-phone-panel" [expanded] [ref=f2e739] [cursor=pointer]
+                - generic [ref=f2e745]:
+                  - treeitem "dsh-fairy-skin" [expanded] [ref=f2e747] [cursor=pointer]
+                  - treeitem "Run failed Web会话模块加载时间 20min" [ref=f2e907] [cursor=pointer]:
+                    - generic [ref=f2e755]: Run failed
+                    - generic [ref=f2e758]: Web会话模块加载时间
+                    - generic [ref=f2e759]: 20min
+                  - treeitem "Running 修复手机上方按钮不齐 55min" [ref=f2e908] [cursor=pointer]:
+                    - generic [ref=f2e763]: Running
+                    - generic [ref=f2e768]: 修复手机上方按钮不齐
+                    - generic [ref=f2e769]: 55min
+                  - treeitem "Unread 首页对话任务进度条方案 55min" [ref=f2e909] [cursor=pointer]:
+                    - generic [ref=f2e773]: Unread
+                    - generic [ref=f2e776]: 首页对话任务进度条方案
+                    - generic [ref=f2e777]: 55min
+                  - treeitem "进行移动端适配 3h" [ref=f2e780] [cursor=pointer]:
+                    - generic [ref=f2e782]: 进行移动端适配
+                    - generic [ref=f2e783]: 3h
+                  - treeitem "已编辑 6 个文件这种完全折叠 3h" [ref=f2e786] [cursor=pointer]:
+                    - generic [ref=f2e788]: 已编辑 6 个文件这种完全折叠
+                    - generic [ref=f2e789]: 3h
+                  - button "Show 27 more sessions" [ref=f2e791] [cursor=pointer]
+                - treeitem "fabric" [ref=f2e794] [cursor=pointer]
+              - treeitem "1 automation tasks 每晚4点自动维护任务 23h" [ref=f2e801] [cursor=pointer]:
+                - generic [ref=f2e802]: 1 automation tasks
+                - generic [ref=f2e808]: 每晚4点自动维护任务
+                - generic [ref=f2e809]: 23h
+              - treeitem "灵枢静音插件去向 1d" [ref=f2e812] [cursor=pointer]:
+                - generic [ref=f2e814]: 灵枢静音插件去向
+                - generic [ref=f2e815]: 1d
+              - treeitem "工作区与对话加载缓慢 1d" [ref=f2e818] [cursor=pointer]:
+                - generic [ref=f2e820]: 工作区与对话加载缓慢
+                - generic [ref=f2e821]: 1d
+              - treeitem "检查当前MCP是否正常 1d" [ref=f2e824] [cursor=pointer]:
+                - generic [ref=f2e826]: 检查当前MCP是否正常
+                - generic [ref=f2e827]: 1d
+              - treeitem "灵枢静音插件位置 2d" [ref=f2e830] [cursor=pointer]:
+                - generic [ref=f2e832]: 灵枢静音插件位置
+                - generic [ref=f2e833]: 2d
+              - button "Show 11 more sessions" [ref=f2e835] [cursor=pointer]
+            - treeitem "opt" [ref=f2e838] [cursor=pointer]
+            - treeitem "测试" [expanded] [ref=f2e846] [cursor=pointer]
+            - treeitem "StudyMate" [ref=f2e854] [cursor=pointer]
+            - treeitem "Lern" [ref=f2e862] [cursor=pointer]
+            - treeitem "pl" [ref=f2e870] [cursor=pointer]
+      - generic [ref=f2e181]:
+        - button "GO 周 64% · 月 15%" [ref=f2e876] [cursor=pointer]:
+          - generic [ref=f2e877]: GO
+          - generic [ref=f2e878]: 周 64% · 月 15%
+        - button "Account menu" [ref=f2e195] [cursor=pointer]:
+          - generic [ref=f2e879]: koogking
+    - generic [ref=f2e925]:
+      - banner [ref=f2e927]:
+        - generic [ref=f2e928]:
+          - generic [ref=f2e929]:
+            - generic [ref=f2e930]:
+              - navigation "Session hierarchy" [ref=f2e931]:
+                - generic [ref=f2e932]: 微信初始化失败排查
+              - generic "Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed." [ref=f2e936]: Standard mode
+            - generic [ref=f2e939]:
+              - generic [ref=f2e940]:
+                - button "Session panel" [ref=f2e941] [cursor=pointer]
+                - button "Expand bottom panel" [ref=f2e945] [cursor=pointer]
+              - button "More actions" [ref=f2e949] [cursor=pointer]
+            - button "Open right sidebar" [ref=f2e955] [cursor=pointer]
+          - generic [ref=f2e958]:
+            - tablist [ref=f2e959]:
+              - tab "Chat" [selected] [ref=f2e960] [cursor=pointer]
+              - tab "Trajectory" [ref=f2e962] [cursor=pointer]
+            - button "More conversation views" [ref=f2e965] [cursor=pointer]
+      - generic [ref=f2e971]:
+        - generic [ref=f2e978]:
+          - button "Load earlier" [ref=f2e980] [cursor=pointer]
+          - generic [ref=f2e982]:
+            - generic [ref=f2e985]:
+              - generic [ref=f2e986]: Continue (The previous tool "read" may not have completed. Check its state before continuing and do not run it again.)
+              - generic [ref=f2e990]:
+                - generic [ref=f2e991]: 19:02
+                - button "Copy" [ref=f2e992] [cursor=pointer]
+            - generic [ref=f2e996]:
+              - status [ref=f2e997]: Completed
+              - button "Completed in 13m 35s" [ref=f2e998] [cursor=pointer]
+            - generic [ref=f2e1006]:
+              - paragraph [ref=f2e1007]:
+                - text: 好修，根因已确认：
+                - strong [ref=f2e1008]:
+                  - text: DSH 0.2.3-alpha.2 的 Cordis 4.2 已移除
+                  - code [ref=f2e1009]: ctx.root
+                  - text: ，而 dsh-im 5.11.0 仍在 5 处读取它
+                - text: ，渠道构造时直接抛错，被兜底成
+                - code [ref=f2e1010]: "reason: unknown"
+                - text: 。与上游
+                - 'link "issue #607" [ref=f2e1011] [cursor=pointer]':
+                  - /url: https://github.com/xmanrui/dsh-im/issues/607
+                - text: 完全一致，修复已在
+                - 'link "PR #644" [ref=f2e1014] [cursor=pointer]':
+                  - /url: https://github.com/xmanrui/dsh-im/pull/644
+                - text: 验证，但尚未合并。
+              - paragraph [ref=f2e1017]:
+                - text: 参考号在
+                - code [ref=f2e1018]: systemd-web.log
+                - text: 和 journal 中都查不到：插件诊断写进了 Cordis 内存 logger，启动后未导出到文件。
+              - paragraph [ref=f2e1019]: 可复制反馈：
+              - generic [ref=f2e1022]:
+                - generic [ref=f2e1024]:
+                  - generic [ref=f2e1025]: Code block
+                  - generic [ref=f2e1027]:
+                    - button "Wrap lines" [pressed] [ref=f2e1028] [cursor=pointer]
+                    - button "Copy" [ref=f2e1031] [cursor=pointer]
+                - code [ref=f2e1036]: "referenceId: WX-CONN-70B0C306 occurredAt: 2026-11-29T10:02:04.536Z error: weixin-startup-failed stage: startup.load rootCause: Error: cannot get property \"root\" without inject environment: DSH 0.2.3-alpha.2 / Cordis 4.2.0-alpha.1 / @xmanrui/dsh-im 5.11.0 / Node 26.13.1 / linux upstream: https://github.com/xmanrui/dsh-im/issues/607 fixPR: https://github.com/xmanrui/dsh-im/pull/644"
+              - paragraph [ref=f2e1037]:
+                - text: 修复只需给 5 处调用加
+                - code [ref=f2e1038]: Symbol.for('cordis.root')
+                - text: 兼容 helper、重建
+                - code [ref=f2e1039]: lib/index.js
+                - text: ，再重启
+                - code [ref=f2e1040]: dsh-web
+                - text: ；
+                - strong [ref=f2e1041]: 账号、配置和凭据都不用动
+                - text: 。我没改配置，也没重启服务。
+            - generic [ref=f2e1045]:
+              - button "Copy" [ref=f2e1046] [cursor=pointer]
+              - generic [ref=f2e1049]:
+                - button "Good response" [ref=f2e1050] [cursor=pointer]
+                - button "Bad response" [ref=f2e1053] [cursor=pointer]
+              - button "Branch into a new conversation" [ref=f2e1056] [cursor=pointer]
+              - generic [ref=f2e1059]: 19:15
+            - generic [ref=f2e1063]:
+              - generic [ref=f2e1064]: 直接拉取修复
+              - generic [ref=f2e1068]:
+                - generic [ref=f2e1069]: 20:08
+                - button "Copy" [ref=f2e1070] [cursor=pointer]
+            - generic [ref=f2e1074]:
+              - status [ref=f2e1075]: Completed
+              - button "Completed in 25m 16s" [ref=f2e1076] [cursor=pointer]
+            - generic [ref=f2e1084]:
+              - paragraph [ref=f2e1085]: 已拉取并安装修复：
+              - list [ref=f2e1086]:
+                - listitem [ref=f2e1087]:
+                  - text: 提交：
+                  - code [ref=f2e1088]: 79a53b2
+                  - text: （
+                  - 'link "PR #644" [ref=f2e1089] [cursor=pointer]':
+                    - /url: https://github.com/xmanrui/dsh-im/pull/644
+                  - text: ）
+                - listitem [ref=f2e1092]:
+                  - text: 测试：
+                  - strong [ref=f2e1093]: 5160/5160 通过
+                - listitem [ref=f2e1094]: 本机 steer 静音补丁已保留
+                - listitem [ref=f2e1095]:
+                  - text: 微信实测：
+                  - strong [ref=f2e1096]: 1/1 connected，health=healthy
+                - listitem [ref=f2e1097]:
+                  - text: 插件状态：
+                  - code [ref=f2e1098]: active
+                  - text: ，无需额外重启
+              - paragraph [ref=f2e1099]:
+                - text: 当前使用
+                - button "本地修复目录" [ref=f2e1100] [cursor=pointer]
+                - text: ，原插件已备份到
+                - button "dsh-im-backup-20261129-2019.tar.gz" [ref=f2e1104] [cursor=pointer]
+                - text: 。
+            - generic [ref=f2e1111]:
+              - button "Copy" [ref=f2e1112] [cursor=pointer]
+              - generic [ref=f2e1115]:
+                - button "Good response" [ref=f2e1116] [cursor=pointer]
+                - button "Bad response" [ref=f2e1119] [cursor=pointer]
+              - button "Branch into a new conversation" [ref=f2e1122] [cursor=pointer]
+              - generic [ref=f2e1125]: 20:33
+        - generic [ref=f2e1130]:
+          - region "Task Tree" [ref=f2e1132]:
+            - generic [ref=f2e1133] [cursor=pointer]:
+              - generic [ref=f2e1134]: 拉取并安装微信启动修复
+              - progressbar "Progress" [ref=f2e1135]
+              - generic [ref=f2e1137]: 100.00%
+              - button "Open task tree" [ref=f2e1138]
+          - generic [ref=f2e1144]:
+            - generic [ref=f2e1146]:
+              - textbox "向 Fairy 交代任务，或输入 / 唤起命令… Message or run a task, / commands, @ files or sessions" [active] [ref=f2e1147]
+              - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Message or run a task, / commands, @ files or sessions
+            - generic [ref=f2e1148]:
+              - generic [ref=f2e1149]:
+                - 'button "Access mode, current: Full access" [ref=f2e1150] [cursor=pointer]':
+                  - generic [ref=f2e1154]: Full access
+                - generic [ref=f2e1158]:
+                  - generic "Only affects this session. Saved immediately and synced across tabs. Off also disables loop-guard interruptions here." [ref=f2e1159]:
+                    - generic [ref=f2e1160]:
+                      - 'switch "Auto-continue: Follow default (Recovery only)" [checked] [ref=f2e1161] [cursor=pointer]'
+                      - 'button "Auto-continue mode: Follow default (Recovery only)" [ref=f2e1165] [cursor=pointer]'
+                  - switch "记忆开关：当前对话已开启记录。点击静音" [ref=f2e1169] [cursor=pointer]:
+                    - generic [ref=f2e1171]: 记忆开
+              - generic:
+                - generic [ref=f2e1172]:
+                  - generic [ref=f2e1173]:
+                    - button "优化提示词" [ref=f2e1174] [cursor=pointer]
+                    - button "Open the skills/MCPs/experts quick-invoke menu" [ref=f2e1181] [cursor=pointer]
+                  - button "Select model, current HungerG Free, reasoning effort Max" [ref=f2e1184] [cursor=pointer]
+                - button "Send message" [disabled] [ref=f2e1189]
+            - generic [ref=f2e1192]:
+              - button "Work" [ref=f2e1193] [cursor=pointer]
+              - button "标准模式" [ref=f2e1195] [cursor=pointer]
+              - button "完全访问" [ref=f2e1197] [cursor=pointer]
+            - generic [ref=f2e1199] [cursor=pointer]:
+              - button "HungerG Free" [ref=f2e1200]
+              - button "团队" [pressed] [ref=f2e1204]
+              - button "Max" [ref=f2e1207]
+              - button "命令" [ref=f2e1211]:
+                - generic [aria-hidden] [ref=f2e1212]: /
+              - button "上传文件" [ref=f2e1213]
+            - text: 拖动调整高度
+  - 'button "Copy: 上海外滩游玩路线规划" [ref=f2e1219] [cursor=pointer]':
+    - generic [ref=f2e1220]:
+      - generic [ref=f2e1221]: 上海外滩游玩路线规划
+      - generic [ref=f2e1222]: ~/Work
+      - generic [ref=f2e1223]: 1d ago
+      - generic [ref=f2e1224]: Idle

@@ -8,6 +8,9 @@ import { join } from 'node:path';
 const { installListAccel, listAccelStats } = await import('../lib/list-accel.js');
 
 const dir = mkdtempSync(join(tmpdir(), 'fairy-accel-'));
+// Keep the persisted header index out of the real profile: the memo resolves
+// its file from DSH_HOME on every write.
+process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'fairy-accel-home-'));
 const files = [];
 for (let index = 0; index < 4; index += 1) {
   const path = join(dir, `session-${index}.jsonl.zstd`);
@@ -117,6 +120,9 @@ listState.live[0].updatedAt = 1000;
 const moved = await listState.list();
 assert.equal(moved[0].updatedAt, 1000, 'live updates are visible immediately');
 assert.equal(listState.scans, 1, 'live updates never force a scan');
+assert.equal(listeners.get('session/created'), undefined, 'creating a live Session never scans the cold corpus');
+await new Promise((resolve) => setTimeout(resolve, 3100));
+assert.equal(listState.scans, 1, 'boot warm is skipped after the first request populated the cache');
 
 // A disposed Session is published into the cold half before it disappears.
 for (const listener of listeners.get('session/disposed') ?? []) {
@@ -138,5 +144,137 @@ const partial = installListAccel(bare);
 assert.equal(partial.list, false, 'no controller means no list hook');
 assert.ok(partial.reasons.includes('no-controller'));
 
+/** Each isolated harness starts with no restored cold half from a previous case. */
+function clearPersistedColdRows() {
+  rmSync(join(process.env.DSH_HOME, 'storages', 'fairy-skin', 'list-cold-rows.json'), { force: true });
+}
+
+function listHarness(ListState, { keepColdRows = false } = {}) {
+  if (!keepColdRows) clearPersistedColdRows();
+  const listeners = new Map();
+  const cleanups = [];
+  const ctx = {
+    logger: { info() {}, warn() {}, error() {} },
+    effect: (install) => { const cleanup = install(); if (typeof cleanup === 'function') cleanups.push(cleanup); },
+    on: (name, fn) => {
+      const list = listeners.get(name) || [];
+      list.push(fn);
+      listeners.set(name, list);
+      return () => {
+        const next = listeners.get(name) || [];
+        listeners.set(name, next.filter((entry) => entry !== fn));
+      };
+    },
+    get: (name) => (name === 'sessionController' ? controller : undefined),
+  };
+  const state = new ListState(ctx);
+  state.ctx = ctx;
+  const controller = { listState: state };
+  ctx.sessions = { list: () => state.live || [] };
+  const installed = installListAccel(ctx);
+  return { ctx, state, controller, listeners, cleanups, installed };
+}
+
+// A failed first scan must keep the original error contract, not return [].
+class FailingListState {
+  constructor() { this.scans = 0; this.live = []; }
+  async list(signal) {
+    this.scans += 1;
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if (this.scans === 1) throw new Error('scan failed');
+    return [{ sessionId: 'cold', updatedAt: 1 }];
+  }
+  summaryFor(session) { return { sessionId: session.id, updatedAt: session.updatedAt }; }
+}
+clearPersistedColdRows();
+const failing = listHarness(FailingListState);
+await assert.rejects(failing.state.list(), /scan failed/);
+assert.deepEqual((await failing.state.list()).map((row) => row.sessionId), ['cold']);
+const aborted = new AbortController();
+aborted.abort();
+await assert.rejects(failing.state.list(aborted.signal), { name: 'AbortError' });
+failing.cleanups.forEach((cleanup) => cleanup());
+
+// A live summary failure falls back to the stock list instead of dropping a row.
+class SummaryFailureListState {
+  constructor() { this.scans = 0; this.live = []; }
+  async list() {
+    this.scans += 1;
+    return [{ sessionId: 'cold', updatedAt: 1 }, ...this.live.map((session) => ({ sessionId: session.id, updatedAt: session.updatedAt }))]
+      .sort((left, right) => right.updatedAt - left.updatedAt);
+  }
+  summaryFor() { throw new Error('summary failed'); }
+}
+const summaryFailure = listHarness(SummaryFailureListState);
+await summaryFailure.state.list();
+summaryFailure.state.live = [{ id: 'live', updatedAt: 2 }];
+const fallbackRows = await summaryFailure.state.list();
+assert.deepEqual(fallbackRows.map((row) => row.sessionId), ['live', 'cold']);
+assert.equal(summaryFailure.state.scans, 2, 'summary failure performs one stock fallback scan');
+summaryFailure.cleanups.forEach((cleanup) => cleanup());
+
+// An event arriving during a scan dirties the cache and forces one follow-up scan.
+let releaseFirstScan;
+const firstScanGate = new Promise((resolve) => { releaseFirstScan = resolve; });
+class DirtyListState {
+  constructor() { this.scans = 0; this.live = []; }
+  async list() {
+    const scan = ++this.scans;
+    if (scan === 1) await firstScanGate;
+    return [{ sessionId: scan === 1 ? 'stale' : 'fresh', updatedAt: scan }];
+  }
+  summaryFor(session) { return { sessionId: session.id, updatedAt: session.updatedAt }; }
+}
+const dirty = listHarness(DirtyListState);
+const pending = dirty.state.list();
+await Promise.resolve();
+for (const listener of dirty.listeners.get('session/disposed') || []) listener({ id: 'gone', updatedAt: 0 });
+releaseFirstScan();
+assert.deepEqual((await pending).map((row) => row.sessionId), ['fresh']);
+assert.equal(dirty.state.scans, 2, 'a lifecycle event during refresh is not lost');
+dirty.cleanups.forEach((cleanup) => cleanup());
+
+// A later process serves the persisted cold half before scanning again.
+{
+  // A fresh base class: the marker lives on each patched prototype, and an
+  // inherited one would route this harness through an earlier closure.
+  class ColdOnly {
+    constructor(ctx) { this.ctx = ctx; this.scans = 0; this.live = []; }
+    summaryFor(session) { return { sessionId: session.id, updatedAt: session.updatedAt }; }
+    async list() {
+      this.scans += 1;
+      return [{ sessionId: 'a', updatedAt: 1 }, { sessionId: 'b', updatedAt: 2 }];
+    }
+  }
+  const first = listHarness(ColdOnly);
+  const warmRows = await first.state.list();
+  assert.ok(warmRows.length > 0, 'first process scans once');
+  const coldFile = join(process.env.DSH_HOME, 'storages', 'fairy-skin', 'list-cold-rows.json');
+  assert.ok(statSync(coldFile).size > 0, 'cold rows are persisted');
+  first.cleanups.forEach((cleanup) => cleanup());
+
+  const scansBefore = first.state.scans;
+  const second = listHarness(ColdOnly, { keepColdRows: true });
+  const restored = await second.state.list();
+  assert.equal(second.state.scans, 0, 'restored rows answer before any scan starts');
+  assert.deepEqual(restored.map((row) => row.sessionId), warmRows.map((row) => row.sessionId));
+  await new Promise((resolve) => setTimeout(resolve, 4300));
+  assert.equal(second.state.scans, 1, 'one deferred scan revalidates the restored rows');
+  assert.ok(scansBefore >= 1);
+  second.cleanups.forEach((cleanup) => cleanup());
+}
+
+// Disposal restores the live prototype and removes lifecycle listeners.
+const originalList = DirtyListState.prototype.list;
+// The previous cleanup already restored it; install a fresh instance to verify.
+const lifecycle = listHarness(DirtyListState);
+const patchedList = DirtyListState.prototype.list;
+assert.notEqual(patchedList, originalList);
+lifecycle.cleanups.forEach((cleanup) => cleanup());
+assert.equal(DirtyListState.prototype.list, originalList);
+assert.equal(Object.getPrototypeOf(lifecycle.state)[Symbol.for('fairy-skin.list-accel.v2')], undefined);
+assert.equal(lifecycle.listeners.get('session/disposed')?.length || 0, 0);
+
+for (const cleanup of effects) cleanup();
 rmSync(dir, { recursive: true, force: true });
 console.log('test-list-accel: ok');

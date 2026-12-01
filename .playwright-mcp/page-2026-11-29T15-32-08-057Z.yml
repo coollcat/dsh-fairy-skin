@@ -1,0 +1,55 @@
+- generic [ref=f1e4]:
+  - generic [ref=f1e7]:
+    - button "Open sidebar" [ref=f1e9] [cursor=pointer]
+    - generic [ref=f1e22]:
+      - navigation "Global panels" [ref=f1e23]:
+        - button "Plugins" [ref=f1e25] [cursor=pointer]
+        - button "Big Fish Armory" [ref=f1e31] [cursor=pointer]
+        - button "Automation tasks" [ref=f1e37] [cursor=pointer]
+        - button "Code review" [ref=f1e43] [cursor=pointer]
+        - button "会话与工作区" [ref=f1e53] [cursor=pointer]
+        - button "待办" [ref=f1e63] [cursor=pointer]
+      - generic [ref=f1e72]:
+        - button "Add workspace" [ref=f1e75] [cursor=pointer]
+        - button "Search sessions" [ref=f1e79] [cursor=pointer]
+    - generic [ref=f1e82]:
+      - button "opencodego 额度（点击切换）" [ref=f1e86] [cursor=pointer]
+      - button "Account menu" [ref=f1e96] [cursor=pointer]
+  - generic [ref=f1e103]:
+    - banner [ref=f1e105]
+    - generic [ref=f1e114]:
+      - generic [ref=f1e120]:
+        - heading [level=1] [ref=f1e148]:
+          - text: 世界全剧终，
+          - emphasis [ref=f1e149]: 欢迎来到新艾利都
+          - text: 。
+        - paragraph [ref=f1e150]: 至少，不要「独自」进入空洞。
+        - generic [ref=f1e151]: 看板数据读取中…
+      - generic [ref=f1e156] [cursor=pointer]:
+        - generic [ref=f1e158]:
+          - textbox "向 Fairy 交代任务，或输入 / 唤起命令…" [ref=f1e159]
+          - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Choose a workspace to start
+        - generic [ref=f1e160]:
+          - button "Add files or run commands" [disabled] [ref=f1e161]
+          - button "Send message" [disabled] [ref=f1e164]
+        - generic [aria-hidden]:
+          - generic [ref=f1e167]: Choose workspace
+          - generic:
+            - button [ref=f1e171]:
+              - generic [ref=f1e174]: 标准模式
+            - button [ref=f1e175]:
+              - generic [ref=f1e177]: 权限
+          - generic [ref=f1e178]:
+            - button [ref=f1e179]:
+              - generic [ref=f1e182]: 附件
+            - button [ref=f1e183]:
+              - generic [aria-hidden] [ref=f1e184]: /
+              - generic [ref=f1e185]: 命令
+        - generic [aria-hidden]:
+          - generic [ref=f1e205]:
+            - button [ref=f1e206]:
+              - generic [ref=f1e207]: 模型
+            - button [ref=f1e210]:
+              - generic [ref=f1e212]: 团队
+          - slider [disabled] [ref=f1e214]
+        - generic "拖动调整输入框高度" [ref=f1e216]: 拖动调整高度

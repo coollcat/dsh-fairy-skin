@@ -1,0 +1,65 @@
+- generic [ref=f5e4]:
+  - generic [ref=f5e7]:
+    - generic [ref=f5e8]:
+      - button "New session" [ref=f5e9] [cursor=pointer]:
+        - generic [ref=f5e24]:
+          - generic [ref=f5e25]: FAIRY
+          - generic [ref=f5e26]: Ⅲ型总序式集成泛用人工智能
+      - button "Collapse sidebar" [ref=f5e27] [cursor=pointer]
+    - generic [ref=f5e31]:
+      - navigation "Global panels" [ref=f5e32]:
+        - button "Plugins" [ref=f5e34] [cursor=pointer]
+        - button "Big Fish Armory" [ref=f5e41] [cursor=pointer]
+        - button "Automation tasks" [ref=f5e48] [cursor=pointer]
+        - button "Code review" [ref=f5e55] [cursor=pointer]
+        - button "会话与工作区" [ref=f5e66] [cursor=pointer]
+        - button "待办" [ref=f5e77] [cursor=pointer]
+      - generic [ref=f5e87]:
+        - generic [ref=f5e88]:
+          - generic [ref=f5e89]: Workspaces
+          - generic [ref=f5e91]:
+            - button "Search sessions" [ref=f5e92] [cursor=pointer]
+            - textbox "Search session names"
+          - generic [ref=f5e95]:
+            - button "View options" [ref=f5e97] [cursor=pointer]
+            - button "Add workspace" [ref=f5e100] [cursor=pointer]
+        - tree "Sessions" [ref=f5e105]:
+          - generic [ref=f5e106]: No sessions yet
+    - generic [ref=f5e110]:
+      - button "GO ···" [ref=f5e114] [cursor=pointer]:
+        - generic [ref=f5e118]: GO
+        - generic [ref=f5e119]: ···
+      - button "Account menu" [ref=f5e126] [cursor=pointer]:
+        - generic [ref=f5e129]: More
+  - generic [ref=f5e134]:
+    - banner [ref=f5e136]
+    - generic [ref=f5e145]:
+      - generic [ref=f5e146]: 看板数据读取中…
+      - generic [ref=f5e184] [cursor=pointer]:
+        - generic [ref=f5e186]:
+          - textbox "向 Fairy 交代任务，或输入 / 唤起命令…" [ref=f5e187]
+          - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Choose a workspace to start
+        - generic [ref=f5e188]:
+          - button "Add files or run commands" [disabled] [ref=f5e189]
+          - button "Send message" [disabled] [ref=f5e192]
+        - generic [aria-hidden]:
+          - generic [ref=f5e195]: Choose workspace
+          - generic:
+            - button [ref=f5e201]:
+              - generic [ref=f5e204]: 标准模式
+            - button [ref=f5e205]:
+              - generic [ref=f5e207]: 权限
+          - generic [ref=f5e208]:
+            - button [ref=f5e209]:
+              - generic [ref=f5e212]: 附件
+            - button [ref=f5e213]:
+              - generic [aria-hidden] [ref=f5e214]: /
+              - generic [ref=f5e215]: 命令
+        - generic [aria-hidden]:
+          - generic [ref=f5e235]:
+            - button [ref=f5e236]:
+              - generic [ref=f5e237]: 模型
+            - button [ref=f5e240]:
+              - generic [ref=f5e242]: 团队
+          - slider [disabled] [ref=f5e244]
+        - generic "拖动调整输入框高度" [ref=f5e246]: 拖动调整高度

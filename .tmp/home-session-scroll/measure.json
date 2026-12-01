@@ -1,0 +1,46 @@
+{
+  "widths": [
+    360,
+    900
+  ],
+  "homeEntries": [
+    {
+      "width": 360,
+      "personal": "personal",
+      "project": "dsh-fairy-skin",
+      "emptyWorkspace": "workspace-empty"
+    }
+  ],
+  "writes": [
+    {
+      "width": 360,
+      "single": {
+        "op": "add",
+        "scope": "project",
+        "project": "workspace-empty",
+        "text": "空工作区待办",
+        "due": "2026-12-04"
+      },
+      "batch": {
+        "op": "batch",
+        "scope": "project",
+        "project": "workspace-empty",
+        "items": [
+          {
+            "text": "带日期",
+            "due": "2026-12-06"
+          },
+          {
+            "text": "简写日期",
+            "due": "2026-12-07"
+          },
+          {
+            "text": "无日期事项",
+            "due": "2026-12-08"
+          }
+        ]
+      }
+    }
+  ],
+  "integrations": {}
+}

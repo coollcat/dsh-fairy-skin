@@ -1,0 +1,336 @@
+- generic [ref=e1]:
+  - generic [ref=e4]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - button "New session" [ref=e9] [cursor=pointer]:
+          - generic [ref=e24]:
+            - generic [ref=e25]: FAIRY
+            - generic [ref=e26]: Ⅲ型总序式集成泛用人工智能
+        - button "Collapse sidebar" [ref=e27] [cursor=pointer]
+      - generic [ref=e31]:
+        - navigation "Global panels" [ref=e32]:
+          - button "Plugins" [ref=e34] [cursor=pointer]
+          - button "Big Fish Armory" [ref=e41] [cursor=pointer]
+          - button "Automation tasks" [ref=e48] [cursor=pointer]
+          - button "Code review" [ref=e55] [cursor=pointer]
+          - button "会话与工作区" [ref=e66] [cursor=pointer]
+          - button "待办" [ref=e77] [cursor=pointer]
+        - generic [ref=e87]:
+          - generic [ref=e88]:
+            - generic [ref=e89]: Workspaces
+            - generic [ref=e91]:
+              - button "Search sessions" [ref=e92] [cursor=pointer]
+              - textbox "Search session names"
+            - generic [ref=e95]:
+              - button "View options" [ref=e97] [cursor=pointer]
+              - button "Add workspace" [ref=e100] [cursor=pointer]
+          - tree "Sessions" [ref=e105]:
+            - generic [ref=e246]:
+              - treeitem "Work" [expanded] [ref=e248] [cursor=pointer]
+              - group [ref=e254]:
+                - generic [ref=e255]:
+                  - treeitem "furina-web" [expanded] [ref=e257] [cursor=pointer]
+                  - treeitem "道具材质与场景挂载预设 4h" [ref=e264] [cursor=pointer]:
+                    - generic [ref=e266]: 道具材质与场景挂载预设
+                    - generic [ref=e267]: 4h
+                  - treeitem "SAU动作适配FuFu的方法 5h" [ref=e270] [cursor=pointer]:
+                    - generic [ref=e272]: SAU动作适配FuFu的方法
+                    - generic [ref=e273]: 5h
+                  - treeitem "银狼和雅渲染移植修复 6h" [ref=e276] [cursor=pointer]:
+                    - generic [ref=e278]: 银狼和雅渲染移植修复
+                    - generic [ref=e279]: 6h
+                  - treeitem "完整的重新设计制作/fufu的加 10h" [ref=e282] [cursor=pointer]:
+                    - generic [ref=e284]: 完整的重新设计制作/fufu的加
+                    - generic [ref=e285]: 10h
+                  - treeitem "光污染与建筑交互修复 21h" [ref=e288] [cursor=pointer]:
+                    - generic [ref=e290]: 光污染与建筑交互修复
+                    - generic [ref=e291]: 21h
+                  - button "Show 20 more sessions" [ref=e293] [cursor=pointer]
+              - treeitem "New Session" [selected] [ref=e295] [cursor=pointer]
+              - treeitem "Waiting for answer Unread 微信 · 现在李大霄是否正常" [ref=e299] [cursor=pointer]:
+                - generic [ref=e300]:
+                  - generic [ref=e302]: Waiting for answer
+                  - generic [ref=e303]: Unread
+                - generic [ref=e304]: 微信 · 现在李大霄是否正常
+                - generic [aria-hidden] [ref=e306]: Answer
+              - treeitem "微信初始化失败排查 3h" [ref=e308] [cursor=pointer]:
+                - generic [ref=e310]: 微信初始化失败排查
+                - generic [ref=e311]: 3h
+              - treeitem "上海外滩游玩路线规划 1d" [ref=e314] [cursor=pointer]:
+                - generic [ref=e316]: 上海外滩游玩路线规划
+                - generic [ref=e317]: 1d
+              - treeitem "深圳湾至平安金融中心 1d" [ref=e320] [cursor=pointer]:
+                - generic [ref=e322]: 深圳湾至平安金融中心
+                - generic [ref=e323]: 1d
+              - treeitem "检查agent.md与记忆插件重叠 1d" [ref=e326] [cursor=pointer]:
+                - generic [ref=e328]: 检查agent.md与记忆插件重叠
+                - generic [ref=e329]: 1d
+              - button "Show 12 more sessions" [ref=e331] [cursor=pointer]
+            - generic [ref=e332]:
+              - treeitem "dsh-work" [expanded] [ref=e334] [cursor=pointer]
+              - group [ref=e340]:
+                - treeitem "lingshu-graph" [ref=e343] [cursor=pointer]
+                - treeitem "dsh-output-spec" [ref=e351] [cursor=pointer]
+                - treeitem "dsh-timer-board" [expanded] [ref=e359] [cursor=pointer]
+                - treeitem "dsh-phone-panel" [expanded] [ref=e367] [cursor=pointer]
+                - generic [ref=e373]:
+                  - treeitem "dsh-fairy-skin" [expanded] [ref=e375] [cursor=pointer]
+                  - treeitem "Running Web会话模块加载时间 21min" [ref=e382] [cursor=pointer]:
+                    - generic [ref=e383]: Running
+                    - generic [ref=e388]: Web会话模块加载时间
+                    - generic [ref=e389]: 21min
+                  - treeitem "Running 修复手机上方按钮不齐 21min" [ref=e392] [cursor=pointer]:
+                    - generic [ref=e393]: Running
+                    - generic [ref=e398]: 修复手机上方按钮不齐
+                    - generic [ref=e399]: 21min
+                  - treeitem "Running 首页对话任务进度条方案 21min" [ref=e402] [cursor=pointer]:
+                    - generic [ref=e403]: Running
+                    - generic [ref=e408]: 首页对话任务进度条方案
+                    - generic [ref=e409]: 21min
+                  - treeitem "进行移动端适配 2h" [ref=e412] [cursor=pointer]:
+                    - generic [ref=e414]: 进行移动端适配
+                    - generic [ref=e415]: 2h
+                  - treeitem "已编辑 6 个文件这种完全折叠 3h" [ref=e418] [cursor=pointer]:
+                    - generic [ref=e420]: 已编辑 6 个文件这种完全折叠
+                    - generic [ref=e421]: 3h
+                  - button "Show 27 more sessions" [ref=e423] [cursor=pointer]
+                - treeitem "fabric" [ref=e426] [cursor=pointer]
+              - treeitem "1 automation tasks 每晚4点自动维护任务 23h" [ref=e433] [cursor=pointer]:
+                - generic [ref=e434]: 1 automation tasks
+                - generic [ref=e440]: 每晚4点自动维护任务
+                - generic [ref=e441]: 23h
+              - treeitem "灵枢静音插件去向 1d" [ref=e444] [cursor=pointer]:
+                - generic [ref=e446]: 灵枢静音插件去向
+                - generic [ref=e447]: 1d
+              - treeitem "工作区与对话加载缓慢 1d" [ref=e450] [cursor=pointer]:
+                - generic [ref=e452]: 工作区与对话加载缓慢
+                - generic [ref=e453]: 1d
+              - treeitem "检查当前MCP是否正常 1d" [ref=e456] [cursor=pointer]:
+                - generic [ref=e458]: 检查当前MCP是否正常
+                - generic [ref=e459]: 1d
+              - treeitem "灵枢静音插件位置 1d" [ref=e462] [cursor=pointer]:
+                - generic [ref=e464]: 灵枢静音插件位置
+                - generic [ref=e465]: 1d
+              - button "Show 11 more sessions" [ref=e467] [cursor=pointer]
+            - treeitem "opt" [ref=e470] [cursor=pointer]
+            - treeitem "测试" [expanded] [ref=e478] [cursor=pointer]
+            - treeitem "StudyMate" [ref=e486] [cursor=pointer]
+            - treeitem "Lern" [ref=e494] [cursor=pointer]
+            - treeitem "pl" [ref=e502] [cursor=pointer]
+      - generic [ref=e110]:
+        - button "GO 周 64% · 月 15%" [ref=e508] [cursor=pointer]:
+          - generic [ref=e118]: GO
+          - generic [ref=e509]: 周 64% · 月 15%
+        - button "Account menu" [ref=e125] [cursor=pointer]:
+          - generic [ref=e128]: koogking
+    - generic [ref=e133]:
+      - banner [ref=e135]:
+        - button "Open right sidebar" [ref=e515] [cursor=pointer]
+      - generic [ref=e144]:
+        - generic [ref=e182]:
+          - generic [ref=e518]:
+            - generic [ref=e519]:
+              - generic [ref=e520]: 25%
+              - generic [ref=e522]: 今日待办
+              - generic [ref=e523]: 1/4
+            - generic [ref=e524]:
+              - generic [ref=e525] [cursor=pointer]:
+                - checkbox "整理 11 月账单 2026-11-27" [ref=e526]
+                - generic [ref=e527]: 整理 11 月账单
+                - generic [ref=e528]: 2026-11-27
+              - generic [ref=e529] [cursor=pointer]:
+                - checkbox "回复导师邮件 今天" [ref=e530]
+                - generic [ref=e531]: 回复导师邮件
+                - generic [ref=e532]: 今天
+              - generic [ref=e533] [cursor=pointer]:
+                - checkbox "备份服务器证书 今天" [ref=e534]
+                - generic [ref=e535]: 备份服务器证书
+                - generic [ref=e536]: 今天
+              - generic [ref=e537] [cursor=pointer]:
+                - checkbox "提交周报 今天" [checked] [ref=e538]
+                - generic [ref=e539]: 提交周报
+                - generic [ref=e540]: 今天
+            - generic [ref=e541]:
+              - generic [ref=e542]: ＋
+              - textbox "添加今日待办，回车保存" [ref=e543]
+          - generic [ref=e544]:
+            - generic [ref=e545]:
+              - generic [ref=e546]: 45%
+              - generic [ref=e548]: dsh-fairy-skin
+              - generic [ref=e549]: 1/10 待办 · 5 个会话
+              - generic [ref=e550]:
+                - button "已读全部" [ref=e551] [cursor=pointer]
+                - button "＋ 新对话" [ref=e552] [cursor=pointer]
+            - generic [ref=e553]: 35% 完成 · 6% 进行 · 59% 等待
+            - generic [ref=e555]:
+              - generic [ref=e556] [cursor=pointer]:
+                - checkbox "节点2 三栏布局与响应式 2026-11-26" [ref=e557]
+                - generic [ref=e558]: 节点2 三栏布局与响应式
+                - generic [ref=e559]: 2026-11-26
+              - generic [ref=e560] [cursor=pointer]:
+                - checkbox "节点3 待办页与设置迁移 2026-11-27" [ref=e561]
+                - generic [ref=e562]: 节点3 待办页与设置迁移
+                - generic [ref=e563]: 2026-11-27
+              - generic [ref=e564] [cursor=pointer]:
+                - checkbox "节点4 节点依赖与阻塞标记 2026-12-02" [ref=e565]
+                - generic [ref=e566]: 节点4 节点依赖与阻塞标记
+                - generic [ref=e567]: 2026-12-02
+              - generic [ref=e568] [cursor=pointer]:
+                - checkbox "节点5 飞书多维表格双向同步 2026-12-05" [ref=e569]
+                - generic [ref=e570]: 节点5 飞书多维表格双向同步
+                - generic [ref=e571]: 2026-12-05
+              - generic [ref=e572] [cursor=pointer]:
+                - checkbox "节点6 周报导出与复盘 2026-12-08" [ref=e573]
+                - generic [ref=e574]: 节点6 周报导出与复盘
+                - generic [ref=e575]: 2026-12-08
+              - generic [ref=e576] [cursor=pointer]:
+                - checkbox "节点7 移动端长按排序 2026-12-12" [ref=e577]
+                - generic [ref=e578]: 节点7 移动端长按排序
+                - generic [ref=e579]: 2026-12-12
+              - generic [ref=e580] [cursor=pointer]:
+                - checkbox "节点8 长期规划回顾 2026-12-15" [ref=e581]
+                - generic [ref=e582]: 节点8 长期规划回顾
+                - generic [ref=e583]: 2026-12-15
+              - generic [ref=e584] [cursor=pointer]:
+                - checkbox "节点9 归档旧看板 2026-12-20" [ref=e585]
+                - generic [ref=e586]: 节点9 归档旧看板
+                - generic [ref=e587]: 2026-12-20
+              - generic [ref=e588] [cursor=pointer]:
+                - checkbox "节点10 发布 0.4 2026-12-25" [ref=e589]
+                - generic [ref=e590]: 节点10 发布 0.4
+                - generic [ref=e591]: 2026-12-25
+              - generic [ref=e592] [cursor=pointer]:
+                - checkbox "节点1 看板数据结构与磁盘缓存 2026-11-25" [checked] [ref=e593]
+                - generic [ref=e594]: 节点1 看板数据结构与磁盘缓存
+                - generic [ref=e595]: 2026-11-25
+            - generic [ref=e596]:
+              - generic [ref=e597]: 下一步
+              - generic [ref=e598]: 节点2 三栏布局与响应式
+              - generic [ref=e599]: 11-26
+            - generic [ref=e600]:
+              - generic [ref=e601]:
+                - button "进行移动端适配 100%" [ref=e602] [cursor=pointer]:
+                  - generic [ref=e604]: 进行移动端适配
+                  - generic [ref=e607]: 100%
+                - generic [ref=e608]: 定位待办页与现有响应式规则
+                - generic [ref=e611]: 实现待办页移动端适配
+                - generic [ref=e614]: 构建并验证移动端效果
+              - generic [ref=e617]:
+                - button "已编辑 6 个文件这种完全折叠 100%" [ref=e618] [cursor=pointer]:
+                  - generic [ref=e620]: 已编辑 6 个文件这种完全折叠
+                  - generic [ref=e623]: 100%
+                - generic [ref=e624]: 确认宿主 bundle 的 data-changed-files DOM 钩子
+                - generic [ref=e627]: 在 skin.css 加折叠 0 行规则
+                - generic [ref=e630]: 重建皮肤产物
+              - generic [ref=e633]:
+                - button "图文混排方案咨询 100%" [ref=e634] [cursor=pointer]:
+                  - generic [ref=e636]: 图文混排方案咨询
+                  - generic [ref=e639]: 100%
+                - generic [ref=e640]: 梳理注入点与约束
+                - generic [ref=e643]: Host 侧放行 svg/html
+                - generic [ref=e646]: Client 侧渲染 svg/html
+              - generic [ref=e649]:
+                - button "修复手机上方按钮不齐 标记完成 0%" [ref=e650] [cursor=pointer]:
+                  - generic [ref=e652]: 修复手机上方按钮不齐
+                  - button "标记完成" [ref=e656]: ✓
+                  - generic [ref=e657]: 0%
+                - generic [ref=e658]: 排查四种状态顶部按键实际位置
+              - generic [ref=e661]:
+                - button "Web会话模块加载时间 标记完成 0%" [ref=e662] [cursor=pointer]:
+                  - generic [ref=e664]: Web会话模块加载时间
+                  - button "标记完成" [ref=e668]: ✓
+                  - generic [ref=e669]: 0%
+                - generic [ref=e670]: 复现并采样会话切换耗时
+          - generic [ref=e673]:
+            - generic [ref=e674]:
+              - generic [ref=e675]: 73%
+              - generic [ref=e677]: Work
+              - generic [ref=e678]: 2 个会话
+              - generic [ref=e679]:
+                - button "已读全部" [ref=e680] [cursor=pointer]
+                - button "＋ 新对话" [ref=e681] [cursor=pointer]
+            - generic [ref=e682]: 73% 完成 · 15% 进行 · 13% 等待
+            - generic [ref=e684]:
+              - generic [ref=e685]:
+                - button "微信初始化失败排查 100%" [ref=e686] [cursor=pointer]:
+                  - generic [ref=e688]: 微信初始化失败排查
+                  - generic [ref=e691]: 100%
+                - generic [ref=e692]: 获取并核验修复源码
+                - generic [ref=e695]: 构建并保留本机补丁
+                - generic [ref=e698]: 安装修复版插件
+              - generic [ref=e701]:
+                - button "微信 · 现在李大霄是否正常 标记完成 46%" [ref=e702] [cursor=pointer]:
+                  - generic [ref=e704]: 微信 · 现在李大霄是否正常
+                  - button "标记完成" [ref=e709]: ✓
+                  - generic [ref=e710]: 46%
+                - generic [ref=e711]: 定位原任务与产物
+                - generic [ref=e714]: 移除过时面板偏好
+                - generic [ref=e717]: 恢复每日任务
+          - generic [ref=e720]:
+            - generic [ref=e721]:
+              - generic [ref=e722]: 100%
+              - generic [ref=e724]: furina-web
+              - generic [ref=e725]: 1 个会话
+              - generic [ref=e726]:
+                - button "已读全部" [ref=e727] [cursor=pointer]
+                - button "＋ 新对话" [ref=e728] [cursor=pointer]
+            - generic [ref=e729]: 100% 完成 · 0% 进行 · 0% 等待
+            - generic [ref=e732]:
+              - button "道具材质问题与预设 100%" [ref=e733] [cursor=pointer]:
+                - generic [ref=e735]: 道具材质问题与预设
+                - generic [ref=e738]: 100%
+              - generic [ref=e739]: 建立按道具种类的绘制材质预设模块
+              - generic [ref=e742]: 把预设接入道具加载流程
+              - generic [ref=e745]: 类型检查与构建验证
+        - generic [ref=e750]:
+          - 'button "Current branch: main" [ref=e751] [cursor=pointer]':
+            - generic [ref=e754]: main
+          - generic [ref=e755] [cursor=pointer]:
+            - checkbox "New worktree" [ref=e756]
+            - text: New worktree
+        - generic [ref=e186]:
+          - generic [ref=e188]:
+            - textbox "向 Fairy 交代任务，或输入 / 唤起命令… Describe what you want to build, / commands, @ files or sessions" [active] [ref=e757]
+            - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Describe what you want to build, / commands, @ files or sessions
+          - generic [ref=e190]:
+            - generic:
+              - button "Add files or run commands" [ref=e191] [cursor=pointer]
+              - 'button "Access mode, current: Full access" [ref=e758] [cursor=pointer]':
+                - generic [ref=e762]: Full access
+              - generic [ref=e766]:
+                - generic "Only affects this session. Saved immediately and synced across tabs. Off also disables loop-guard interruptions here." [ref=e767]:
+                  - generic [ref=e768]:
+                    - 'switch "Auto-continue: Follow default (Recovery only)" [checked] [ref=e769] [cursor=pointer]'
+                    - 'button "Auto-continue mode: Follow default (Recovery only)" [ref=e773] [cursor=pointer]'
+                - switch "记忆开关：当前对话已开启记录。点击静音" [ref=e777] [cursor=pointer]:
+                  - generic [ref=e779]: 记忆开
+            - generic:
+              - generic:
+                - generic [ref=e780]:
+                  - button "优化提示词" [ref=e781] [cursor=pointer]
+                  - button "Open the skills/MCPs/experts quick-invoke menu" [ref=e788] [cursor=pointer]
+                - button "Select model, current HungerG Free, reasoning effort Max" [ref=e791] [cursor=pointer]
+              - button "Send message" [disabled] [ref=e194]
+          - generic [aria-hidden]:
+            - generic [ref=e197] [cursor=pointer]: Work
+            - generic:
+              - button [ref=e202] [cursor=pointer]:
+                - generic [ref=e797]: 标准模式
+              - button [ref=e205] [cursor=pointer]:
+                - generic [ref=e798]: 完全访问
+            - generic [ref=e207] [cursor=pointer]:
+              - button [ref=e208]:
+                - generic [ref=e211]: 附件
+              - button [ref=e212]:
+                - generic [aria-hidden] [ref=e213]: /
+                - generic [ref=e214]: 命令
+          - generic [aria-hidden]:
+            - generic [ref=e215] [cursor=pointer]
+            - generic [ref=e234] [cursor=pointer]:
+              - button [ref=e235]:
+                - generic [ref=e799]: HungerG Free
+              - button [pressed] [ref=e238]:
+                - generic [ref=e240]: 团队
+            - slider [ref=e242] [cursor=pointer]
+          - generic "拖动调整输入框高度" [ref=e244]: 拖动调整高度
+  - button "Expand bottom panel" [ref=e804] [cursor=pointer]

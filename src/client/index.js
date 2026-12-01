@@ -4,16 +4,22 @@
     // native interaction tree; decorated rows delegate to the official
     // controls by overlaying them, and every change is removed on dispose.
     //
-    // The composer is skinned by CSS keyed on the host's `[data-composer-card]`
-    // (not on an attribute this plugin adds later), and the wings are mounted
-    // from a MutationObserver callback, i.e. before the browser paints the
-    // freshly mounted native composer. A route switch therefore never shows
-    // the stock DSH composer first. Everything that measures or copies values
-    // is deferred to one rAF pass and only writes when a value changed.
+    // The composer CSS is keyed on `data-fairy-composer`, which is placed only
+    // on the visible primary host card. The MutationObserver mounts its wings
+    // in the same structural pass; the global boot gate is released before
+    // decoration so a partial host update falls back to the native composer
+    // instead of hiding it. Measurements and value copies settle in one rAF.
     const React = require('react');
+    const ReactDOM = require('react-dom');
     const h = React.createElement;
     const ROOT = document.documentElement;
     const COMPOSER_ATTR = 'data-fairy-composer';
+    // `apply` receives the plugin context, but the Settings components are
+    // defined above it and therefore cannot close over it. Service lookups
+    // that the settings card needs (the model catalog) go through this handle;
+    // it is assigned once in `apply` and never cleared, so a component that
+    // survives an HMR re-apply still resolves services.
+    let fairyCtx = null;
     const HERO_COPY = {
       titleA: '世界全剧终，',
       titleB: '欢迎来到新艾利都',
@@ -22,6 +28,61 @@
       placeholder: '向 Fairy 交代任务，或输入 / 唤起命令…',
     };
     const BRAND_SUB = 'Ⅲ型总序式集成泛用人工智能';
+
+    // ── startup restoration policy ────────────────────────────────────────
+    // Stock ui-workspace reopens the remembered selection (or mints a fresh
+    // blank in the most recent workspace) as soon as both catalogs are ready.
+    // With more than one stored conversation that drops the user back into
+    // yesterday's chat on every reload; Fairy keeps them on the home board and
+    // still reopens a lone session, which has nothing else to show.
+    const FAIRY_RESTORE_MANY_KEY = 'restoreManySessions';
+    /**
+     * Whether the remembered Session should be reopened.
+     * @param workspaces - Workspace snapshot (its archived list is excluded).
+     * @param sessions - Session list snapshot with `ids` and `byId`.
+     * @returns true when only one conversation exists and the stock restore may run.
+     */
+    const fairyShouldRestoreSession = (workspaces, sessions) => {
+      const ids = (sessions && sessions.ids) || [];
+      const byId = (sessions && sessions.byId) || {};
+      const archived = new Set((workspaces && workspaces.archivedSessionIds) || []);
+      let stored = 0;
+      for (const id of ids) {
+        const row = byId[id];
+        if (!row || row.blank === true || row.origin === 'subagent' || archived.has(id)) continue;
+        stored += 1;
+        if (stored > 1) return false;
+      }
+      return true;
+    };
+    /**
+     * Wrap the one-shot startup restore on the live ui-workspace service.
+     * Manual navigation never calls it, so this only changes what a reload opens.
+     * @returns whether the hook was installed.
+     */
+    const installRestorePolicy = (ctx) => {
+      let workspace = null;
+      try { workspace = ctx && typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : null; } catch (error) { workspace = null; }
+      const proto = workspace && Object.getPrototypeOf(workspace);
+      if (!proto || typeof proto.restoreSelection !== 'function') return false;
+      const original = proto.restoreSelection;
+      const wrapped = async function restoreSelection(workspaces, sessions) {
+        try {
+          if (fairySettings[FAIRY_RESTORE_MANY_KEY] !== true && !fairyShouldRestoreSession(workspaces, sessions)) {
+            // Leave the main panel empty: the home hero is the reload target.
+            return;
+          }
+        } catch (error) { /* any shape surprise falls back to the stock restore */ }
+        return original.call(this, workspaces, sessions);
+      };
+      proto.restoreSelection = wrapped;
+      if (typeof ctx.effect === 'function') {
+        ctx.effect(() => () => {
+          if (proto.restoreSelection === wrapped) proto.restoreSelection = original;
+        });
+      }
+      return true;
+    };
 
     // Injected by tools/build.mjs from package.json; shown in the settings
     // header so a stale/cached bundle is obvious at a glance.
@@ -45,16 +106,45 @@
       // stock DSH and the client mounts only the re-enable card.
       enabled: true,
       motion: 'auto', eye: true, wave: true, grain: true,
-      brandSub: true, heroCopy: true, grid: true, footerEntry: true, actionBar: true, hiddenPlugins: [],
+      // Decorations that used to carry their own on/off switch are now driven
+      // by their content: an empty brand subtitle, hero block or footer label
+      // hides that decoration, so one field replaces a switch plus a field.
+      grid: true, balanceProvider: 'off', hiddenPlugins: [],
+      // Empty = optimizer follows the model selected in the composer.
+      optimizeProvider: '', optimizeModel: '',
+      // Fairy-owned map engine. The key is deliberately absent from this store.
+      mapProvider: 'amap', mapTimeoutMs: 15000, mapMaxQps: 2,
       // Conversation column width: three presets in Fairy settings; dragging
       // an edge grip stores 'custom' plus the exact width.
       chatWidth: 'standard',
+      // Composer width: match the transcript column by default, or fill the
+      // whole conversation area with no side gaps.
+      composerWidth: 'match',
+      // Stock DSH reopens the last conversation on every reload. Fairy holds
+      // on the home board once more than one conversation exists; turn this on
+      // to restore the stock behaviour.
+      restoreManySessions: false,
       brandSubText: BRAND_SUB, heroTitleA: HERO_COPY.titleA, heroTitleB: HERO_COPY.titleB, heroTitleC: HERO_COPY.titleC,
       heroSub: HERO_COPY.sub, placeholder: HERO_COPY.placeholder, footerLabel: '会话与工作区',
     };
+    // `brandSub`, `heroCopy`, `footerEntry` and `actionBar` were removed as
+    // separate switches: the first three are now implied by empty text, and the
+    // composer action bar always follows the installed plugins. Convert a stored
+    // `false` once, then drop the key so it cannot come back as a ghost setting.
+    const LEGACY_TOGGLES = ['brandSub', 'heroCopy', 'footerEntry', 'actionBar'];
+    const migrateFairySettings = (parsed) => {
+      if (parsed.brandSub === false) parsed.brandSubText = '';
+      if (parsed.heroCopy === false) {
+        parsed.heroTitleA = ''; parsed.heroTitleB = ''; parsed.heroTitleC = ''; parsed.heroSub = '';
+      }
+      if (parsed.footerEntry === false) parsed.footerLabel = '';
+      for (const key of LEGACY_TOGGLES) delete parsed[key];
+      return parsed;
+    };
     const readFairySettings = () => {
       try {
-        const parsed = { ...DEFAULT_SETTINGS, ...(JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || '{}') || {}) };
+        const stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+        const parsed = migrateFairySettings({ ...DEFAULT_SETTINGS, ...stored });
         // Drop legacy raw-label keys (e.g. 「更多」) that would otherwise
         // become ghost toggles once labels are normalized to stable ids.
         parsed.hiddenPlugins = sanitizeHidden(parsed.hiddenPlugins);
@@ -73,7 +163,6 @@
     // toggle the user just flipped.
     const SETTINGS_ENDPOINT = '/fairy-skin/settings';
     const dirtyKeys = new Set();
-    let hostSettingsRev = '';
     let hostSyncState = 'idle';
     let hostWriteTimer = 0;
     let pendingHostPatch = {};
@@ -126,7 +215,6 @@
             return;
           }
           for (const key of keys) dirtyKeys.delete(key);
-          hostSettingsRev = data.rev || '';
           hostSyncState = 'synced';
           publishHostSync();
         })
@@ -158,7 +246,6 @@
             publishHostSync();
             return;
           }
-          hostSettingsRev = data.rev || '';
           hostSyncState = 'synced';
           mergeHostSettings(data.settings);
           publishHostSync();
@@ -168,7 +255,7 @@
           publishHostSync();
         });
     };
-    const setAttributeIf = (node, name, value) => {
+    const setAttrIf = (node, name, value) => {
       if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
     };
     // DOM builder shared by apply(ctx) and the module-level Settings card.
@@ -181,6 +268,7 @@
       return node;
     };
     const readHidden = () => new Set(sanitizeHidden(fairySettings.hiddenPlugins).map(pluginKey));
+    let appliedHiddenKey = '';
     // Sidebar panel rows carry a stable aria-label (native SidebarRoot sets
     // aria-label from the same `label` it renders). Match on that first, with
     // textContent as fallback. The two fixed entries are identified by
@@ -202,77 +290,255 @@
       panelRows().forEach((row) => {
         const label = panelLabel(row);
         const value = hidden.has(pluginKey(label)) ? '1' : '0';
-        setAttributeIf(row, 'data-fairy-plugin-hidden', value);
+        setAttrIf(row, 'data-fairy-plugin-hidden', value);
         if (row.classList.contains('hHd-Xa_panelTitle')) {
           const entry = row.closest('.hHd-Xa_panelEntry');
           if (entry) {
-            setAttributeIf(entry, 'data-fairy-plugin-hidden', value);
+            setAttrIf(entry, 'data-fairy-plugin-hidden', value);
             // A real plugin entry always carries the native unpin control;
             // the 「Plugins」 group heading does not. Do NOT key off the
             // `sidebar.panellist` slot — every plugin glyph uses that slot,
             // which used to mark all seven entries as fixed and hijack clicks.
             const isGroupHeading = !entry.querySelector('.hHd-Xa_panelUnpin')
               && !entry.querySelector('[aria-haspopup="menu"]');
-            if (isGroupHeading || isFixedLabel(label)) setAttributeIf(entry, 'data-fairy-plugin-fixed', '1');
+            if (isGroupHeading || isFixedLabel(label)) setAttrIf(entry, 'data-fairy-plugin-fixed', '1');
             else entry.removeAttribute('data-fairy-plugin-fixed');
           }
         }
       });
     };
+    // Empty copy IS the switch: clearing a field removes that decoration, so the
+    // four former on/off toggles no longer need a row of their own.
+    const hasText = (value) => typeof value === 'string' && value.trim() !== '';
     const applyFairySettings = (settings) => {
-      ROOT.setAttribute('data-fairy-motion', settings.motion);
-      ROOT.setAttribute('data-fairy-eye', settings.eye ? 'on' : 'off');
-      ROOT.setAttribute('data-fairy-wave', settings.wave ? 'on' : 'off');
-      ROOT.setAttribute('data-fairy-grain', settings.grain ? 'on' : 'off');
-      ROOT.setAttribute('data-fairy-brandsub', settings.brandSub === false ? 'off' : 'on');
-      ROOT.setAttribute('data-fairy-herocopy', settings.heroCopy === false ? 'off' : 'on');
-      ROOT.setAttribute('data-fairy-grid', settings.grid === false ? 'off' : 'on');
-      ROOT.setAttribute('data-fairy-footer', settings.footerEntry === false ? 'off' : 'on');
-      ROOT.setAttribute('data-fairy-actions', settings.actionBar === false ? 'off' : 'on');
-      applyPluginVisibility();
+      setAttrIf(ROOT, 'data-fairy-motion', settings.motion);
+      setAttrIf(ROOT, 'data-fairy-eye', settings.eye ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-wave', settings.wave ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-grain', settings.grain ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-brandsub', hasText(settings.brandSubText) ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-herot',
+        hasText(settings.heroTitleA) || hasText(settings.heroTitleB) || hasText(settings.heroTitleC) ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-heros', hasText(settings.heroSub) ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-grid', settings.grid === false ? 'off' : 'on');
+      setAttrIf(ROOT, 'data-fairy-footer', hasText(settings.footerLabel) ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-composer-width', settings.composerWidth === 'full' ? 'full' : 'match');
+      const hiddenKey = JSON.stringify(sanitizeHidden(settings.hiddenPlugins).map(pluginKey).sort());
+      if (hiddenKey !== appliedHiddenKey) { appliedHiddenKey = hiddenKey; applyPluginVisibility(); }
     };
-    const writeFairySettings = (patch) => {
+    const writeFairySettings = (patch, options = {}) => {
       fairySettings = { ...fairySettings, ...patch };
       try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
       applyFairySettings(fairySettings);
-      queueHostPatch(patch);
+      if (options.persist !== false) queueHostPatch(patch);
       try { window.dispatchEvent(new Event('fairy-settings-change')); } catch (error) { /* ignore */ }
       return fairySettings;
     };
 
-    function FairyFooterAction() {
+    // Subscription balance lives in the same footer slot, one provider at a
+    // time. A single button cycles hidden → opencodego → DeepSeek → hidden;
+    // the chosen provider persists as a Fairy setting (host + localStorage,
+    // just like the workspace view). The host resolves the API key and does
+    // the network call, so only derived numbers ever reach the browser.
+    const BALANCE_CYCLE = ['off', 'opencodego', 'deepseek'];
+    const BALANCE_LABEL = {
+      off: '订阅余额',
+      opencodego: 'opencodego 额度',
+      deepseek: 'DeepSeek 余额',
+    };
+    const BALANCE_KEY = 'dsh-fairy-balance-provider';
+    const readBalanceProvider = () => {
+      const fromSetting = BALANCE_CYCLE.indexOf(fairySettings.balanceProvider);
+      if (fromSetting >= 0) return fairySettings.balanceProvider;
+      try {
+        const stored = window.localStorage.getItem(BALANCE_KEY);
+        if (BALANCE_CYCLE.indexOf(stored) >= 0) return stored;
+      } catch (error) { /* ignore */ }
+      return 'off';
+    };
+
+    function balanceGlyph() {
+      return h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        h('circle', { cx: 8, cy: 8, r: 5.6 }),
+        h('path', { d: 'M5.4 8h5.2M8 5.4v5.2' }));
+    }
+
+    const moneyText = (entry, includeCurrency = false) => {
+      const symbol = entry.currency === 'CNY' ? '¥' : entry.currency === 'USD' ? '$' : '';
+      return symbol + Number(entry.total || 0).toFixed(2) + (includeCurrency ? ' ' + entry.currency : '');
+    };
+
+    function balanceText(provider, value) {
+      if (!value) return '···';
+      if (provider === 'deepseek') {
+        if (value.kind !== 'money' || !Array.isArray(value.balances) || !value.balances.length) return '—';
+        return value.balances.map((entry) => moneyText(entry)).join(' · ');
+      }
+      if (provider === 'opencodego') {
+        if (value.kind !== 'quota' || !Array.isArray(value.windows)) return '—';
+        const pick = (kind) => value.windows.find((w) => w.kind === kind);
+        const weekly = pick('weekly');
+        const monthly = pick('monthly');
+        if (!weekly && !monthly) return '—';
+        const parts = [];
+        if (weekly) parts.push('周 ' + Math.max(0, 100 - weekly.used) + '%');
+        if (monthly) parts.push('月 ' + Math.max(0, 100 - monthly.used) + '%');
+        return parts.join(' · ');
+      }
+      return '—';
+    }
+
+    function balanceTitle(provider, value) {
+      const name = BALANCE_LABEL[provider] || BALANCE_LABEL.off;
+      if (provider === 'deepseek' && value && value.kind === 'money') {
+        const detail = value.balances.map((entry) => moneyText(entry, true)).join('，');
+        return name + '：' + detail + (value.available ? '（可用）' : '（不足）');
+      }
+      if (provider === 'opencodego' && value && value.kind === 'quota') {
+        const detail = value.windows.map((w) => {
+          const names = { rolling: '滚动', weekly: '周', monthly: '月' };
+          return (names[w.kind] || w.kind) + '剩余 ' + Math.max(0, 100 - w.used) + '%';
+        }).join('，');
+        return name + '：' + detail;
+      }
+      return name + '（点击切换）';
+    }
+
+    function FairyBalanceAction() {
+      const [provider, setProvider] = React.useState(readBalanceProvider);
+      const [value, setValue] = React.useState(null);
+      const [loading, setLoading] = React.useState(false);
+      React.useEffect(() => {
+        const sync = () => setProvider(readBalanceProvider());
+        window.addEventListener('fairy-settings-change', sync);
+        return () => window.removeEventListener('fairy-settings-change', sync);
+      }, []);
+      React.useEffect(() => {
+        if (provider === 'off') { setValue(null); setLoading(false); return; }
+        let live = true;
+        setLoading(true);
+        setValue(null);
+        window.fetch('/fairy-skin/balance?provider=' + encodeURIComponent(provider), {
+          credentials: 'same-origin', cache: 'no-store',
+        })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data) => {
+            if (!live) return;
+            setValue(data && data.ok ? data.value : null);
+            setLoading(false);
+          })
+          .catch(() => { if (live) { setValue(null); setLoading(false); } });
+        return () => { live = false; };
+      }, [provider]);
+      const next = () => {
+        const index = BALANCE_CYCLE.indexOf(provider);
+        const chosen = BALANCE_CYCLE[(index + 1) % BALANCE_CYCLE.length];
+        setProvider(chosen);
+        try { window.localStorage.setItem(BALANCE_KEY, chosen); } catch (error) { /* ignore */ }
+        writeFairySettings({ balanceProvider: chosen });
+      };
       return h('button', {
         type: 'button',
-        className: 'fairy-footer-action',
-        title: '会话与工作区',
-        onClick: () => {
-          const open = () => window.setTimeout(() => {
-            const trigger = document.querySelector('.sm-footerBtn, .sm-footerBtn-wide');
-            if (trigger) trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-          }, 0);
-          const ensure = window.__fairyEnsureSessionManager;
-          if (typeof ensure === 'function') ensure().then(open);
-          else open();
-        },
+        className: 'fairy-balance-action',
+        'data-provider': provider,
+        title: provider === 'off' ? '订阅余额：点击显示 opencodego / DeepSeek' : balanceTitle(provider, value),
+        onClick: next,
       },
-        h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        balanceGlyph(),
+        h('span', { className: 'fairy-balance-name' }, provider === 'off' ? '订阅余额' : (provider === 'deepseek' ? 'DS' : 'GO')),
+        h('span', { className: 'fairy-balance-value' }, provider === 'off' ? '' : (loading ? '···' : balanceText(provider, value))));
+    }
+
+    function FairyFooterBalanceAction() {
+      return h('div', { className: 'fairy-footer-stack' }, h(FairyBalanceAction));
+    }
+
+    // The session/workspace manager used to be anchored to a footer button and
+    // rendered as a floating dialog. It now lives in DSH's `main` slot as a
+    // standalone page selected from the global sidebar panel list, so opening
+    // it never covers the conversation and its filters survive navigation.
+    function FairySessionManagerNavIcon(props) {
+      const size = Number(props && props.size) || 16;
+      return h('span', { className: 'fairy-sm-navIcon', 'aria-hidden': 'true' },
+        h('svg', {
+          viewBox: '0 0 16 16', width: size, height: size, fill: 'none',
+          stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        },
           h('rect', { x: 2.2, y: 2.6, width: 5, height: 5, rx: 1 }),
           h('rect', { x: 8.8, y: 2.6, width: 5, height: 5, rx: 1 }),
           h('rect', { x: 2.2, y: 9, width: 5, height: 4.4, rx: 1 }),
-          h('rect', { x: 8.8, y: 9, width: 5, height: 4.4, rx: 1 })),
-        h('span', null, '会话与工作区'));
+          h('rect', { x: 8.8, y: 9, width: 5, height: 4.4, rx: 1 })));
+    }
+
+    // The host's SlotErrorBoundary freezes on the first thrown render
+    // (`getDerivedStateFromError -> {failed:true}`, render only emits
+    // `data-slot-error`, never resets). A single bad manager render therefore
+    // removed the "会话与工作区" page for the rest of the session — the user
+    // saw the entry vanish and could not open it again. Catch it inside our
+    // own fiber and offer a retry so the host slot stays healthy.
+    class FairyManagerRetry extends React.Component {
+      constructor(props) { super(props); this.state = { failed: false }; }
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() {
+        if (this.state.failed) {
+          return h('div', { className: 'sm-page sm-pageError' },
+            h('div', { className: 'sm-workspaceNotice', role: 'status' }, '会话与工作区加载失败'),
+            h('button', {
+              type: 'button', className: 'fairy-set-toggle',
+              onClick: () => this.setState({ failed: false }),
+            }, '重试'));
+        }
+        return this.props.children;
+      }
+    }
+
+    function FairySessionManagerPage() {
+      // The manager is loaded lazily and mounted in a child fiber, so its page
+      // component can appear a turn after the factory resolves. Probe instead
+      // of assuming the export is ready on the first paint.
+      const [Page, setPage] = React.useState(() => window.__fairySessionManager?.SessionManagerPage || null);
+      React.useEffect(() => {
+        if (Page) return undefined;
+        let alive = true;
+        const probe = () => {
+          const next = window.__fairySessionManager?.SessionManagerPage;
+          if (typeof next !== 'function') return false;
+          if (alive) setPage(() => next);
+          return true;
+        };
+        if (probe()) return undefined;
+        const ensure = window.__fairyEnsureSessionManager;
+        if (typeof ensure === 'function') ensure().then(probe);
+        const timer = window.setInterval(probe, 300);
+        return () => { alive = false; window.clearInterval(timer); };
+      }, [Page]);
+      if (typeof Page !== 'function') {
+        return h('div', { className: 'sm-page sm-pageLoading' },
+          h('div', { className: 'sm-workspaceNotice', role: 'status' }, '正在加载会话与工作区…'));
+      }
+      return h(FairyManagerRetry, null, h(Page));
     }
 
     const KNOWN_PLUGINS_KEY = 'dsh-fairy-known-plugins';
-    const rememberPluginRows = () => {
-      const seen = panelRows().map(panelLabel).filter(Boolean);
-      if (!seen.length) return;
+    let knownPluginRows = null;
+    const readKnownPluginRows = () => {
+      if (knownPluginRows) return knownPluginRows;
       try {
-        const known = new Set(JSON.parse(localStorage.getItem(KNOWN_PLUGINS_KEY) || '[]'));
-        const before = known.size;
-        seen.forEach((label) => known.add(label));
-        if (known.size !== before) localStorage.setItem(KNOWN_PLUGINS_KEY, JSON.stringify([...known]));
-      } catch (error) { /* ignore */ }
+        const stored = JSON.parse(localStorage.getItem(KNOWN_PLUGINS_KEY) || '[]');
+        knownPluginRows = Array.isArray(stored) ? [...new Set(stored.filter((label) => typeof label === 'string' && label))] : [];
+      } catch (error) {
+        knownPluginRows = [];
+      }
+      return knownPluginRows;
+    };
+    const rememberPluginRows = (seen = panelLabels()) => {
+      if (!seen.length) return;
+      const known = new Set(readKnownPluginRows());
+      const before = known.size;
+      seen.forEach((label) => known.add(label));
+      if (known.size !== before) {
+        knownPluginRows = [...known];
+        try { localStorage.setItem(KNOWN_PLUGINS_KEY, JSON.stringify(knownPluginRows)); } catch (error) { /* ignore */ }
+      }
     };
     // The settings list must mirror what is actually registered in the left
     // sidebar RIGHT NOW. The old `seen ∪ known` union kept every label ever
@@ -280,14 +546,12 @@
     // whose toggles did nothing. `known` is retained only as a first-paint
     // hint (before the sidebar mounts); live DOM always wins thereafter.
     const readPluginRows = () => {
-      const seen = panelRows().map(panelLabel).filter(Boolean);
+      const seen = panelLabels();
       if (seen.length) {
-        rememberPluginRows();
-        return [...new Set(seen)];
+        rememberPluginRows(seen);
+        return seen;
       }
-      let known = [];
-      try { known = JSON.parse(localStorage.getItem(KNOWN_PLUGINS_KEY) || '[]'); } catch (error) { /* ignore */ }
-      return Array.isArray(known) ? [...new Set(known.filter(Boolean))] : [];
+      return readKnownPluginRows();
     };
 
     function FairyPluginVisibility(props) {
@@ -297,8 +561,16 @@
           const next = readPluginRows();
           setRows((prev) => (prev.join('|') === next.join('|') ? prev : next));
         };
-        const observer = new MutationObserver(refresh);
-        observer.observe(document.body, { childList: true, subtree: true });
+        const root = document.querySelector('.hHd-Xa_root') || document.body;
+        const observer = new MutationObserver((records) => {
+          // Before the sidebar mounts, ignore unrelated body churn (chat
+          // streaming, portals, toasts) instead of rescanning the document.
+          if (root === document.body && !records.some((record) =>
+            record.target.closest?.('.hHd-Xa_root') || [...record.addedNodes, ...record.removedNodes].some((node) =>
+              node.nodeType === 1 && (node.matches?.(PANEL_ROWS) || node.querySelector?.(PANEL_ROWS))))) return;
+          refresh();
+        });
+        observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
         return () => { observer.disconnect(); };
       }, []);
       // All rows are controllable, including the fixed 「插件」 heading and 「更多」.
@@ -364,9 +636,288 @@
       };
       return h('div', { className: 'fairy-disabled-card', style: card },
         h('h3', { style: title }, 'Fairy 皮肤'),
-        h('p', { style: copy }, '皮肤总开关已关闭，所有设备均显示原生界面。'),
+        h('p', { style: copy }, '皮肤装饰已关闭；GenUI 与 Fairy 地图工具仍可用。'),
         h('button', { type: 'button', style: btn, disabled: busy, onClick: enable },
           busy ? '正在启用…' : '启用皮肤'));
+    }
+
+    // The host can keep retained/embedded composers mounted at the same time.
+    // `querySelector` therefore does not identify the composer the user is
+    // actually looking at: a hidden subagent card used to win, leaving the main
+    // conversation on the stock composer. Pick a rendered card, prefer the
+    // active session, and keep sidebar/embedded cards as the last fallback.
+    const findComposerCard = () => {
+      const rendered = (node) => {
+        if (!node.isConnected || node.closest('[hidden]') || !node.getClientRects().length) return false;
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0
+          && rect.top < window.innerHeight && rect.left < window.innerWidth;
+      };
+      const cards = [...document.querySelectorAll('[data-composer-card]')];
+      const visible = cards.filter(rendered);
+      if (!visible.length) return null;
+      const sessionId = [...document.querySelectorAll('[data-conversation-session]')]
+        .filter(rendered)
+        .map((node) => node.getAttribute('data-conversation-session'))
+        .find(Boolean);
+      const primary = visible.filter((card) => !card.closest('[data-sidebar-chat]')
+        && card.closest('.pI_x6G_mainPanel, [data-composer-seat]'));
+      if (sessionId) {
+        const activePrimary = primary.find((card) => card.closest('[data-conversation-session]')
+          ?.getAttribute('data-conversation-session') === sessionId);
+        if (activePrimary) return activePrimary;
+      }
+      // A new-chat hero has no session id, while an embedded subagent chat
+      // does. The main-panel card must still win over that child session.
+      if (primary.length) return primary[0];
+      if (sessionId) {
+        const active = visible.find((card) => card.closest('[data-conversation-session]')
+          ?.getAttribute('data-conversation-session') === sessionId);
+        if (active) return active;
+      }
+      return visible.find((card) => !card.closest('[data-sidebar-chat]')) || visible[0];
+    };
+    // Shared by Settings, the optimizer and composer value sync. The DOM is
+    // authoritative for the visible conversation; callers that need a service
+    // fallback layer it on top of this id.
+    const findVisibleConversationId = () => {
+      const card = findComposerCard();
+      // If the selected primary card has no session (new-chat hero), do not
+      // borrow a visible subagent/embedded session id from elsewhere in the DOM.
+      return card?.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') || '';
+    };
+    const readCurrentModel = (dirs, sessionId) => {
+      try {
+        if (!dirs || !sessionId || typeof dirs.directoryFor !== 'function') return null;
+        const current = dirs.directoryFor(sessionId)?.store?.getSnapshot?.()?.current;
+        if (!current || typeof current.provider !== 'string' || typeof current.model !== 'string') return null;
+        return { provider: current.provider, model: current.model };
+      } catch (error) { return null; }
+    };
+    const optimizeRowSessionId = () => findVisibleConversationId();
+    const optimizeRowLiveModel = () => readCurrentModel(fairyCtx?.get?.('modelDirectories'), optimizeRowSessionId());
+
+    // Model override for the composer prompt optimizer. Empty = follow the
+    // model currently selected in the composer; a chosen pair is persisted as
+    // a Fairy setting and applied by the host on every device.
+    //
+    // The optimizer itself is a session-independent host route, so this picker
+    // must not depend on a live conversation either: Settings can be opened on
+    // the new-chat screen, where no session directory exists. That dependency
+    // left the list with only the "follow" entry, so no provider could be
+    // chosen at all. Prefer the session directory (it carries the provider
+    // failures the composer shows) and fall back to the Host catalog, which is
+    // the same source the native model picker fills from.
+    function OptimizeModelRow(props) {
+      const [options, setOptions] = React.useState([]);
+      const [catalogState, setCatalogState] = React.useState('loading');
+      React.useEffect(() => {
+        let alive = true;
+        const collect = (groups) => {
+          const list = [];
+          for (const group of (Array.isArray(groups) ? groups : [])) {
+            for (const model of (Array.isArray(group.models) ? group.models : [])) {
+              const provider = String(group.id || '');
+              const modelId = String(model.id || '');
+              if (!provider || !modelId) continue;
+              list.push({
+                value: provider + '|' + modelId,
+                label: (group.name || group.label || provider) + ' · ' + (model.name || model.label || modelId),
+              });
+            }
+          }
+          return list;
+        };
+        const load = async () => {
+          const list = [];
+          try {
+            const dirs = fairyCtx?.get?.('modelDirectories');
+            const sid = optimizeRowSessionId();
+            if (dirs && sid && typeof dirs.directoryFor === 'function') {
+              try {
+                const directory = dirs.directoryFor(sid);
+                await directory.load?.();
+                if (!alive) return;
+                list.push(...collect(directory.store?.getSnapshot?.()?.groups));
+              } catch (error) { /* no live session scope: use the Host catalog */ }
+            }
+          } catch (error) { /* service absent */ }
+          if (!list.length) {
+            try {
+              const api = fairyCtx || {};
+              const response = await (api.remote?.session?.modelCatalog?.() || api.get?.('remote')?.session?.modelCatalog?.());
+              if (!alive) return;
+              if (response && response.ok && response.value) list.push(...collect(response.value.groups));
+            } catch (error) { /* offline: the stored value stays usable */ }
+          }
+          if (!alive) return;
+          setOptions(list);
+          setCatalogState(list.length ? 'ready' : 'empty');
+        };
+        load();
+        return () => { alive = false; };
+      }, []);
+      const value = (props.state.optimizeProvider || '') + '|' + (props.state.optimizeModel || '');
+      const known = options.some((option) => option.value === value);
+      // A stored pair that left the catalog must stay visible and selectable:
+      // silently showing "follow" hid exactly the wrong-provider state this
+      // setting exists to correct.
+      const stale = !!props.state.optimizeProvider && !!props.state.optimizeModel && !known;
+      const selected = known ? value : (stale ? value : '');
+      const live = optimizeRowLiveModel();
+      const followHint = live
+        ? '当前跟随：' + live.provider + ' · ' + live.model
+        : '当前跟随：输入框里选中的模型';
+      return h('div', { className: 'fairy-set-textrow' },
+        h('span', { className: 'fairy-set-textlabel' }, '提示词优化模型'),
+        h('select', {
+          className: 'fairy-set-input',
+          value: selected,
+          onChange: (event) => {
+            const picked = event.target.value;
+            if (!picked || picked === value) {
+              props.update({ optimizeProvider: '', optimizeModel: '' });
+              return;
+            }
+            const index = picked.indexOf('|');
+            props.update({
+              optimizeProvider: picked.slice(0, index),
+              optimizeModel: picked.slice(index + 1),
+            });
+          },
+        },
+          h('option', { value: '' }, '跟随输入框当前模型'),
+          ...(stale ? [h('option', { key: value, value }, '不可用：' + value.replace('|', ' · ') + '（选中即清除）')] : []),
+          ...options.map((option) => h('option', { key: option.value, value: option.value }, option.label))),
+        h('span', { className: 'fairy-set-texthint' },
+          stale
+            ? '已选的供应商 / 模型不在当前目录里，优化会失败；换成下面的可用项。'
+            : (catalogState === 'empty'
+              ? '模型目录加载失败，暂时无法指定；可先用「跟随输入框当前模型」。'
+              : followHint + '。指定后所有设备都固定用这个模型。')));
+    }
+
+    function FairyMapConfig() {
+      const [view, setView] = React.useState(null);
+      const [provider, setProvider] = React.useState('amap');
+      const [timeoutMs, setTimeoutMs] = React.useState('15000');
+      const [maxQps, setMaxQps] = React.useState('2');
+      const [amapKey, setAmapKey] = React.useState('');
+      const [tencentKey, setTencentKey] = React.useState('');
+      const [busy, setBusy] = React.useState(false);
+      const [note, setNote] = React.useState('');
+      const applyView = (data) => {
+        setView(data);
+        setProvider(data.provider || 'amap');
+        setTimeoutMs(String(data.timeoutMs || 15000));
+        setMaxQps(String(data.maxQps || 2));
+      };
+      const load = async () => {
+        try {
+          const response = await window.fetch('/fairy-skin/map-config', { credentials: 'same-origin', cache: 'no-store' });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || '地图配置读取失败');
+          applyView(data);
+          setNote('');
+        } catch (error) {
+          setNote(error.message || '地图配置读取失败');
+        }
+      };
+      React.useEffect(() => { load(); }, []);
+      const save = async (clear = false) => {
+        const timeout = Number(timeoutMs);
+        const qps = Number(maxQps);
+        if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
+          setNote('超时必须是 1000–60000 毫秒'); return;
+        }
+        if (!Number.isInteger(qps) || qps < 1 || qps > 20) {
+          setNote('QPS 必须是 1–20 的整数'); return;
+        }
+        if (!clear && amapKey && (amapKey.length < 8 || amapKey.length > 200)) {
+          setNote('高德 Key 长度应为 8–200'); return;
+        }
+        if (!clear && tencentKey && (tencentKey.length < 8 || tencentKey.length > 200)) {
+          setNote('腾讯 Key 长度应为 8–200'); return;
+        }
+        setBusy(true); setNote('');
+        try {
+          const body = { provider, timeoutMs: timeout, maxQps: qps };
+          if (clear) {
+            // Clear only the provider that is actually selected: the old button
+            // always sent clearAmapKey, so a Tencent key could never be removed.
+            body[provider === 'tencent' ? 'clearTencentKey' : 'clearAmapKey'] = true;
+          } else {
+            if (amapKey) body.amapKey = amapKey;
+            if (tencentKey) body.tencentKey = tencentKey;
+          }
+          const response = await window.fetch('/fairy-skin/map-config', {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || '地图配置保存失败');
+          applyView(data);
+          setAmapKey('');
+          setTencentKey('');
+          writeFairySettings({ mapProvider: data.provider, mapTimeoutMs: data.timeoutMs, mapMaxQps: data.maxQps }, { persist: false });
+          setNote(clear ? 'Key 已清除' : '地图配置已更新');
+        } catch (error) {
+          setNote(error.message || '地图配置保存失败');
+        } finally {
+          setBusy(false);
+        }
+      };
+      const amapReady = view?.key?.configured === true;
+      const tencentReady = view?.tencent?.configured === true;
+      // One connection card: the data source decides which single Key field is
+      // relevant, so the other provider's field is not shown at all.
+      const keyRow = (label, value, setValue, ready, placeholder) => h('label', { className: 'fairy-set-textrow' },
+        h('span', { className: 'fairy-set-textlabel' }, label),
+        h('input', {
+          className: 'fairy-set-input', type: 'password', value,
+          placeholder: ready ? '已配置；留空表示不修改' : placeholder,
+          autoComplete: 'new-password', spellCheck: false,
+          onChange: (event) => setValue(event.target.value),
+        }),
+        h('span', { className: 'fairy-set-texthint' },
+          view ? (ready ? 'Key 已配置，浏览器永远看不到原值。' : '尚未配置 Key，该数据源不可用。') : '正在读取配置…'));
+      return h('div', { className: 'fairy-map-config' },
+        h('div', { className: 'fairy-set-textrow' },
+          h('span', { className: 'fairy-set-textlabel' }, '数据源'),
+          h('div', { className: 'fairy-set-seg' },
+            h('button', { type: 'button', className: 'fairy-set-seg-btn', 'data-on': provider === 'amap' ? 'true' : 'false', onClick: () => setProvider('amap') }, '高德'),
+            h('button', { type: 'button', className: 'fairy-set-seg-btn', 'data-on': provider === 'tencent' ? 'true' : 'false', onClick: () => setProvider('tencent') }, '腾讯'),
+            h('button', { type: 'button', className: 'fairy-set-seg-btn', 'data-on': provider === 'osm' ? 'true' : 'false', onClick: () => setProvider('osm') }, '免费 OSM')),
+          h('span', { className: 'fairy-set-texthint' }, provider === 'osm'
+            ? 'OSM 不需要 Key，但只覆盖驾车/步行/骑行，没有公交与 POI。'
+            : '路线、地址解析与 POI 都走这一家；两家 Key 不会同时使用。')),
+        provider === 'amap'
+          ? keyRow('高德 Web 服务 Key', amapKey, setAmapKey, amapReady, '填写后只保存在 DSH 凭据中')
+          : null,
+        provider === 'tencent'
+          ? keyRow('腾讯位置服务 Key', tencentKey, setTencentKey, tencentReady, '填写后只保存在 DSH 凭据中')
+          : null,
+        h('details', { className: 'fairy-set-details fairy-map-advanced' },
+          h('summary', null, h('span', null, '高级'),
+            h('span', { className: 'fairy-set-sect-hint' }, '超时 / 限流')),
+          h('div', { className: 'fairy-set-details-body' },
+            h('div', { className: 'fairy-map-config-numbers' },
+              h('label', { className: 'fairy-set-textrow' },
+                h('span', { className: 'fairy-set-textlabel' }, '超时（毫秒）'),
+                h('input', { className: 'fairy-set-input', type: 'number', min: 1000, max: 60000, step: 1000, value: timeoutMs, onChange: (event) => setTimeoutMs(event.target.value) })),
+              h('label', { className: 'fairy-set-textrow' },
+                h('span', { className: 'fairy-set-textlabel' }, 'QPS 上限'),
+                h('input', { className: 'fairy-set-input', type: 'number', min: 1, max: 20, step: 1, value: maxQps, onChange: (event) => setMaxQps(event.target.value) }))),
+            h('div', { className: 'fairy-set-texthint' }, '默认值够用；只有遇到配额限制或网络慢时才需要调。QPS 同时约束高德与腾讯。'))),
+        h('div', { className: 'fairy-map-config-actions' },
+          h('button', { type: 'button', className: 'fairy-set-action primary', disabled: busy, onClick: () => save(false) }, busy ? '保存中…' : '保存'),
+          provider !== 'osm' && (provider === 'amap' ? amapReady : tencentReady)
+            ? h('button', { type: 'button', className: 'fairy-set-action', disabled: busy, onClick: () => save(true) },
+              provider === 'amap' ? '清除高德 Key' : '清除腾讯 Key')
+            : null,
+          h('span', { className: 'fairy-set-texthint', role: 'status' }, note)));
     }
 
     function FairySettingsCard() {
@@ -386,17 +937,11 @@
           window.removeEventListener('fairy-host-sync', refresh);
         };
       }, []);
-      const segment = (value, label) => h('button', {
+      const segment = (key, value, label) => h('button', {
         type: 'button',
         className: 'fairy-set-seg-btn',
-        'data-on': state.motion === value ? 'true' : 'false',
-        onClick: () => update({ motion: value }),
-      }, label);
-      const widthSegment = (value, label) => h('button', {
-        type: 'button',
-        className: 'fairy-set-seg-btn',
-        'data-on': (state.chatWidth || 'standard') === value ? 'true' : 'false',
-        onClick: () => update({ chatWidth: value }),
+        'data-on': (state[key] || (key === 'chatWidth' ? 'standard' : '')) === value ? 'true' : 'false',
+        onClick: () => update({ [key]: value }),
       }, label);
       const toggle = (key) => h('button', {
         type: 'button',
@@ -404,12 +949,20 @@
         'data-on': state[key] ? 'true' : 'false',
         onClick: () => update({ [key]: !state[key] }),
       }, state[key] ? '开' : '关');
-      const textRow = (key, label, hint, fallback) => h('label', { className: 'fairy-set-textrow' },
-        h('span', { className: 'fairy-set-textlabel' }, label),
+      // A copy field replaces the old "switch + field" pair: clearing it hides
+      // the decoration, so there is nothing extra to toggle.
+      const textRow = (key, label, hint, fallback) => h('div', { className: 'fairy-set-textrow', key },
+        h('div', { className: 'fairy-set-texthead' },
+          h('span', { className: 'fairy-set-textlabel' }, label),
+          h('button', {
+            type: 'button',
+            className: 'fairy-set-textreset',
+            onClick: () => update({ [key]: fallback }),
+          }, '恢复默认')),
         h('input', {
           className: 'fairy-set-input',
           value: state[key] ?? fallback,
-          placeholder: fallback,
+          placeholder: '留空即隐藏',
           spellCheck: false,
           onChange: (event) => update({ [key]: event.target.value }),
         }),
@@ -426,19 +979,32 @@
           h('span', { className: 'fairy-set-sect-title' }, title),
           hint ? h('span', { className: 'fairy-set-sect-hint' }, hint) : null),
         ...children);
-      // Use the same live-row count as the expanded section; the old known[]
-      // length disagreed with 「已注册插件 · N」 after a locale switch or an
-      // uninstall, making the summary and the list show different numbers.
+      // Background texture used to be two switches (grid + grain). One four-way
+      // control covers the same states without asking the user to reason about
+      // two independent booleans that only differ visually.
+      const gridOn = state.grid !== false;
+      const grainOn = state.grain !== false;
+      const backdrop = !gridOn && !grainOn ? 'none' : gridOn && grainOn ? 'both' : (gridOn ? 'grid' : 'grain');
+      const setBackdrop = (value) => update({
+        grid: value === 'grid' || value === 'both',
+        grain: value === 'grain' || value === 'both',
+      });
+      const backdropBtn = (value, label) => h('button', {
+        type: 'button',
+        className: 'fairy-set-seg-btn',
+        'data-on': backdrop === value ? 'true' : 'false',
+        onClick: () => setBackdrop(value),
+      }, label);
       const pluginCount = [...new Set(panelLabels().filter((label) => !isFixedLabel(label)))].length;
       return h('div', { className: 'fairy-settings' },
         h('div', { className: 'fairy-set-head' },
-          h('span', { className: 'fairy-set-title' }, 'Fairy v3 皮肤'),
+          h('span', { className: 'fairy-set-title' }, 'Fairy 设置'),
           h('span', { className: 'fairy-set-ver' }, 'v' + FAIRY_VERSION + ' · client')),
-        section('master', '总开关', '关闭后所有设备都回到原生界面', [
+        section('master', '总开关', '关闭后所有设备回到原生界面', [
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
-              h('b', null, '皮肤总开关'),
-              h('span', null, '保存在本机 DSH，所有设备同步生效；关闭后只在设置里保留一个「启用皮肤」入口，随时可以开回来。')),
+              h('b', null, '启用 Fairy'),
+              h('span', null, '关闭后皮肤装饰、首页看板、待办与会话管理入口一起停用；GenUI 与 Fairy 地图工具仍可用。')),
             h('button', {
               type: 'button',
               className: 'fairy-set-toggle',
@@ -455,15 +1021,23 @@
               h('b', null, '特效档位'),
               h('span', null, '低特效只保留静态界面，打开更快、更省电；高特效开启眼睑、频谱、极光与过渡动画。')),
             h('div', { className: 'fairy-set-seg' },
-              segment('auto', '自动'), segment('full', '高特效'), segment('low', '低特效'))),
-          row('eye', '眼徽动画', '眨眼、闭眼、半睑、瞟视与呼吸；低特效关闭。'),
-          row('wave', '频谱/波形动画', '输入坞上下文的音量条动画；低特效关闭。'),
-          row('grain', '背景颗粒', '全屏细颗粒纹理；低特效关闭。'),
+              segment('motion', 'auto', '自动'), segment('motion', 'full', '高特效'), segment('motion', 'low', '低特效'))),
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '背景质感'),
+              h('span', null, '全屏淡网格与细颗粒纹理，可单独或同时开启。')),
+            h('div', { className: 'fairy-set-seg' },
+              backdropBtn('none', '无'), backdropBtn('grid', '网格'),
+              backdropBtn('grain', '颗粒'), backdropBtn('both', '网格+颗粒'))),
         ]),
-        section('look', '外观', null, [
-          row('brandSub', '品牌副标题', 'FAIRY 下方的 Ⅲ型总序式文案。'),
-          row('heroCopy', 'Hero 文案', '中央大标题与副标题。'),
-          row('grid', '背景网格', '全屏淡网格。'),
+        h('details', { className: 'fairy-set-details' },
+          h('summary', null, h('span', null, '自定义特效'),
+            h('span', { className: 'fairy-set-sect-hint' }, '眼徽 / 频谱')),
+          h('div', { className: 'fairy-set-details-body' },
+            row('eye', '眼徽动画', '眨眼、闭眼、半睑、瞟视与呼吸；低特效关闭。'),
+            row('wave', '频谱/波形动画', '输入坞上下文的音量条动画；低特效关闭。'),
+            h('div', { className: 'fairy-set-texthint' }, '特效档位选「低」时这两项自动关闭，无需单独设置。'))),
+        section('layout', '布局', null, [
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '对话宽度'),
@@ -471,9 +1045,24 @@
                 ? '当前为自定义宽度（拖动对话区左右边缘调整；双击边缘恢复标准）。'
                 : '标准 880 / 宽 1080 / 满宽自适应；也可以拖动对话区左右边缘微调。')),
             h('div', { className: 'fairy-set-seg' },
-              widthSegment('standard', '标准'), widthSegment('wide', '宽'), widthSegment('full', '满宽'))),
-          row('footerEntry', '会话与工作区入口', '左下角打开管理器的按钮。'),
-          row('actionBar', '输入坞动作条', '与发送键同高的插件按钮。'),
+              segment('chatWidth', 'standard', '标准'), segment('chatWidth', 'wide', '宽'), segment('chatWidth', 'full', '满宽'))),
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '输入框宽度'),
+              h('span', null, state.composerWidth === 'full'
+                ? '输入框左右占满对话区域，不留缝隙。'
+                : '默认与对话区同宽，左右边缘对齐。')),
+            h('div', { className: 'fairy-set-seg' },
+              segment('composerWidth', 'match', '同宽'), segment('composerWidth', 'full', '占满'))),
+        ]),
+        section('home', '首页', '看板与待办', [
+          h(FairyHomeSettings),
+        ]),
+        section('optimize', '提示词优化', '输入框发送键左侧', [
+          h(OptimizeModelRow, { state, update }),
+        ]),
+        section('map', '地图', 'Fairy 原生工具 · 自由地图卡', [
+          h(FairyMapConfig),
         ]),
         h('details', { className: 'fairy-set-details' },
           h('summary', null, h('span', null, '插件'),
@@ -482,18 +1071,23 @@
             h(FairyPluginVisibility, { state, update }))),
         h('details', { className: 'fairy-set-details' },
           h('summary', null, h('span', null, '高级 · 文案'),
-            h('span', { className: 'fairy-set-sect-hint' }, 'hero / 占位 / 入口文字')),
+            h('span', { className: 'fairy-set-sect-hint' }, '留空即隐藏')),
           h('div', { className: 'fairy-set-details-body' },
-            textRow('brandSubText', '品牌副标题', '显示在 FAIRY 下方', BRAND_SUB),
+            textRow('brandSubText', '品牌副标题', '显示在 FAIRY 下方；清空后只留 FAIRY。', BRAND_SUB),
             textRow('heroTitleA', 'Hero 主标题 A', '高亮前段', HERO_COPY.titleA),
             textRow('heroTitleB', 'Hero 主标题 B', '高亮强调段', HERO_COPY.titleB),
             textRow('heroTitleC', 'Hero 主标题 C', '高亮后段', HERO_COPY.titleC),
-            textRow('heroSub', 'Hero 副标题', '大标题下方的小字', HERO_COPY.sub),
+            textRow('heroSub', 'Hero 副标题', '大标题下方的小字；清空后隐藏。', HERO_COPY.sub),
             textRow('placeholder', '输入框提示', '输入坞的占位文案', HERO_COPY.placeholder),
-            textRow('footerLabel', '会话入口文案', '左下角按钮文字', '会话与工作区'),
-            h('div', { className: 'fairy-set-texthint' }, '这些是低频自定义项，默认收在高级里，避免挤占常用设置。'))),
+            textRow('footerLabel', '会话入口文案', '左下角按钮文字；清空后入口隐藏。', '会话与工作区'),
+            h('div', { className: 'fairy-set-texthint' }, '原来的「品牌副标题 / Hero 文案」开关已合并到这里：清空哪一项，哪一项就不显示。'))),
         h('div', { className: 'fairy-set-foot' },
-          h('button', { type: 'button', className: 'fairy-set-reset', onClick: () => setState(writeFairySettings({ ...DEFAULT_SETTINGS })) }, '恢复默认'),
+          h('button', {
+            type: 'button',
+            className: 'fairy-set-reset',
+            title: '只重置皮肤、布局与文案；首页待办、地图 Key 与飞书连接不受影响',
+            onClick: () => setState(writeFairySettings({ ...DEFAULT_SETTINGS })),
+          }, '恢复默认'),
           h('span', null, sync === 'synced'
             ? '设置保存在本机 DSH，换浏览器或设备同样生效。'
             : sync === 'saving'
@@ -503,6 +1097,8 @@
 
     const EYE_SVG = `<!-- SPDX-License-Identifier: Apache-2.0 Adapted from Fairy-DSH, Copyright 2026 Chengzhibense. Source commit d639887a386b0de6fef2e61c97dc268631854591: mascot-geometry.js / mascot-eye-svg.js (see ../NOTICE). MODIFIED for pi-fairy-animation: standalone SVG, padded canvas, named offline animation anchors, white outer halo in both themes, separate contrast edge; browser effects, states, scanlines and glitch clones removed. Generated PNGs and vector previews inherit this attribution; see ../NOTICE. --> <svg class="fairy-eye-svg" xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-1 -1 162 162"> <defs> <linearGradient id="outer-gradient" x1=".2" y1="0" x2=".8" y2="1"> <stop stop-color="#3145d6"/> <stop offset=".54" stop-color="#2233b2"/> <stop offset="1" stop-color="#2b3cbc"/> </linearGradient> <!-- One static radial field replaces separate halo strokes, avoiding alpha seams. --> <radialGradient id="sclera-halo-gradient" gradientUnits="userSpaceOnUse" cx="80" cy="80" r="56" color-interpolation="linearRGB"> <stop offset=".82" stop-color="#ffffff" stop-opacity="0"/> <stop offset=".864" stop-color="#ffffff" stop-opacity=".22"/> <stop offset=".875" stop-color="#ffffff" stop-opacity=".28"/> <stop offset=".89" stop-color="#ffffff" stop-opacity=".19"/> <stop offset=".91" stop-color="#ffffff" stop-opacity=".11"/> <stop offset=".94" stop-color="#ffffff" stop-opacity=".07"/> <stop offset=".96" stop-color="#ffffff" stop-opacity=".035"/> <stop offset="1" stop-color="#ffffff" stop-opacity="0"/> </radialGradient> <radialGradient id="outer-halo-gradient" gradientUnits="userSpaceOnUse" cx="80" cy="80" r="79" color-interpolation="linearRGB"> <stop offset=".80" stop-color="#ffffff" stop-opacity="0"/> <stop offset=".84" stop-color="#ffffff" stop-opacity=".10"/> <stop offset=".868" stop-color="#ffffff" stop-opacity=".28"/> <stop offset=".90" stop-color="#ffffff" stop-opacity=".18"/> <stop offset=".95" stop-color="#ffffff" stop-opacity=".06"/> <stop offset=".99" stop-color="#ffffff" stop-opacity=".02"/> <stop offset="1" stop-color="#ffffff" stop-opacity="0"/> </radialGradient> <radialGradient id="highlight-halo-gradient" gradientUnits="userSpaceOnUse" cx="98" cy="100.5" r="18" color-interpolation="linearRGB"> <stop offset=".53" stop-color="#f5f8fd" stop-opacity="0"/> <stop offset=".56" stop-color="#f5f8fd" stop-opacity=".16"/> <stop offset=".611" stop-color="#f5f8fd" stop-opacity=".43"/> <stop offset=".72" stop-color="#f5f8fd" stop-opacity=".19"/> <stop offset=".77" stop-color="#f5f8fd" stop-opacity=".12"/> <stop offset=".83" stop-color="#f5f8fd" stop-opacity=".055"/> <stop offset=".89" stop-color="#f5f8fd" stop-opacity=".02"/> <stop offset=".96" stop-color="#f5f8fd" stop-opacity=".004"/> <stop offset="1" stop-color="#f5f8fd" stop-opacity="0"/> </radialGradient> <clipPath id="fairy-lid-cover-clip"><circle cx="80" cy="80" r="56"/></clipPath> </defs> <!-- 79-unit halo within an 81-unit half-canvas: padding with near-original apparent disc size. --> <g id="fairy"> <circle id="outer-halo" cx="80" cy="80" r="79" fill="url(#outer-halo-gradient)"/> <!-- Only this supporting edge changes with theme; white rim and halo stay white. --> <circle id="contrast-edge" cx="80" cy="80" r="68" fill="none" stroke="#dceaff" stroke-width="1.8"/> <circle id="outer-disc" cx="80" cy="80" r="68" fill="url(#outer-gradient)" stroke="#f2fbff" stroke-width="1.2"/> <g id="corners" transform="rotate(0 80 80)" fill="#1f2573"> <circle cx="80" cy="80" r="51.75"/> <rect x="37" y="37" width="86" height="86" rx="2" transform="rotate(3 80 80)"/> </g> <g id="eye-anatomy"><g id="sclera" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="48" fill="#eef0f5"/> <circle id="sclera-halo" cx="80" cy="80" r="56" fill="url(#sclera-halo-gradient)"/> <circle cx="80" cy="80" r="48" fill="none" stroke="#ffffff" stroke-width=".8" stroke-opacity=".16"/> </g> <g id="iris-outer" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="33" fill="#9daee0"/> </g> <g id="iris-blue" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="24.15" fill="#eef0f5"/> <circle cx="80" cy="80" r="23.5" fill="#2f74c9"/> </g> <g id="pupil" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="16.6" fill="none" stroke="#f5f8fd" stroke-width=".1"/> <circle cx="80" cy="80" r="16" fill="#2e2f78"/> </g> <!-- Same phase as blue iris, but painted last (above pupil), as in upstream. --> <g id="highlight" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle id="highlight-halo" cx="98" cy="100.5" r="18" fill="url(#highlight-halo-gradient)"/> <circle id="catchlight-lower-right" cx="98" cy="100.5" r="11" fill="#f5f8fd"/> </g> </g> <g id="fairy-lid-cover" clip-path="url(#fairy-lid-cover-clip)"><path class="fairy-lid-shape" d="M20 60 Q80 90 140 60 V-40 H20 Z" fill="#1f2573"/></g> </g> </svg> `;
 
+    const LOGO_SVG = `<svg class="fairy-logo-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="fairy-logo-blue" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#00103c"/><stop offset="70%" stop-color="#0a2f9e"/><stop offset="79%" stop-color="#0a2f98"/><stop offset="86%" stop-color="#133fa8"/><stop offset="94%" stop-color="#1e55c0"/><stop offset="100%" stop-color="#2f6ac8"/></radialGradient><clipPath id="fairy-logo-core"><circle cx="50" cy="50" r="17.5"/></clipPath></defs><circle cx="50" cy="50" r="50" fill="#f5f5f3"/><circle cx="50" cy="50" r="47" fill="url(#fairy-logo-blue)"/><path d="M50 9 Q60 32 76 25 Q72 40 91 50 Q72 60 76 75 Q60 68 50 91 Q40 68 24 75 Q28 60 9 50 Q28 40 24 25 Q40 32 50 9 Z" fill="#000205"/><circle cx="50" cy="50" r="37" fill="#000205"/><circle cx="50" cy="50" r="27" fill="#f0f0ee"/><circle cx="50" cy="50" r="17.5" fill="#040b16"/><path d="M58.0 53.0 C62.0 53.0 66.0 56.0 66.0 59.5 C66.0 63.0 63.0 66.0 58.0 66.8 C54.0 67.5 50.5 67.0 49.5 66.5 C48.5 63.0 49.0 59.5 50.5 57.5 C52.5 55.0 55.0 53.0 58.0 53.0 Z" fill="#f5f5f2" clip-path="url(#fairy-logo-core)"/></svg>`;
+
     function Eye(props) {
       return h('div', {
         className: 'fairy-eye ' + (props && props.className ? props.className : ''),
@@ -510,12 +1106,1107 @@
       });
     }
     function FairyBrandEye() {
-      return h('span', { className: 'fairy-brand-eye', 'aria-hidden': 'true' }, h('i'));
+      return h('span', {
+        className: 'fairy-brand-eye',
+        'aria-hidden': 'true',
+        dangerouslySetInnerHTML: { __html: LOGO_SVG },
+      });
     }
     function FairyBrandName() {
       return h('span', { className: 'fairy-brand-txt' },
         h('b', null, 'FAIRY'),
         h('span', null, BRAND_SUB),
+      );
+    }
+    // ── home dashboard ────────────────────────────────────────────────────
+    // The new-chat page carries what the profile's own session list cannot:
+    // Timeline progress for recent sessions plus personal and per-project
+    // todos. The host half (lib/home.js) owns both the aggregation and the
+    // JSON file, so this component never touches a session log.
+    const HOME_ENDPOINT = '/fairy-skin/home';
+    const HOME_REFRESH_MS = 30000;
+    /** Nodes shown per project on the home board; the rest live on the 待办 page. */
+    const TODO_ROWS = 4;
+    const HOME_STATUS_LABEL = { active: '进行中', blocked: '受阻', paused: '暂停', pending: '待开始', done: '已完成' };
+    let homeCache = null;
+    /** The board auto-enters a lone Conversation once per page load. */
+    let homeAutoJumped = false;
+    let fairyToastSink = null;
+    const notifyFairy = (text) => { if (fairyToastSink) fairyToastSink(text); };
+
+    function fairyAgo(ts) {
+      const delta = Date.now() - Number(ts || 0);
+      if (!Number.isFinite(delta) || delta < 0) return '';
+      const minutes = Math.floor(delta / 60000);
+      if (minutes < 1) return '刚刚';
+      if (minutes < 60) return minutes + ' 分钟前';
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return hours + ' 小时前';
+      return Math.floor(hours / 24) + ' 天前';
+    }
+
+    function fairyHomeFetch(body) {
+      try {
+        return window.fetch(HOME_ENDPOINT, body
+          ? { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) }
+          : { credentials: 'same-origin', cache: 'no-store' })
+          .then((response) => (response.ok ? response.json() : null))
+          .catch(() => null);
+      } catch (error) {
+        return Promise.resolve(null);
+      }
+    }
+
+    function fairyHomeAct(body) {
+      return fairyHomeFetch(body).then((next) => (next && next.ok ? next : null));
+    }
+
+    /** The Conversation currently retained by the host's main view, if any. */
+    function fairyMainViewSessionId() {
+      try {
+        const sessions = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('sessions') : null;
+        const list = sessions && sessions.list && typeof sessions.list.getSnapshot === 'function'
+          ? sessions.list.getSnapshot()
+          : null;
+        const main = Object.values((list && list.byId) || {})
+          .find((row) => row && row.blank !== true && (row.retainedBy?.mainView || 0) > 0);
+        return main?.id;
+      } catch (error) {
+        return undefined;
+      }
+    }
+
+    // A Session opened from the Workspace/sidebar never passes through the
+    // home row click handler. The board is the only place that knows which log
+    // version a Conversation had when it was rendered, so read acknowledgement
+    // is derived from the board itself: while the main-view Conversation still
+    // appears on it as unread, that row's version is the one to acknowledge.
+    // A row that is absent is already read — nothing to retry.
+    const homeSeenRequests = new Map();
+    let homeSeenBoard = null;
+    function fairyMarkVisibleSessionSeen(data = null) {
+      if (data && data.ok === true && data.pending !== true) homeSeenBoard = data;
+      const current = fairyMainViewSessionId();
+      if (!current) return;
+      const rows = (homeSeenBoard && homeSeenBoard.sessions) || [];
+      const row = rows.find((item) => item && item.id === current);
+      const version = row && row.log;
+      if (!version || !Number.isFinite(version.ms)) return;
+      if ((homeSeenRequests.get(current) ?? -1) >= version.ms) return;
+      homeSeenRequests.set(current, version.ms);
+      fairyHomeAct({ op: 'seen', sessionId: current, version }).then((result) => {
+        if (!result) homeSeenRequests.delete(current);
+      });
+    }
+
+    /** Push the board's todos into the Feishu Bitable (host resolves the bot). */
+    function fairyFeishuSync() {
+      try {
+        return window.fetch('/fairy-skin/feishu-sync', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+      } catch (error) {
+        return Promise.resolve(null);
+      }
+    }
+
+    function fairyCalendarRequest(method) {
+      try {
+        return window.fetch('/fairy-skin/feishu-calendar', {
+          method,
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+      } catch (error) {
+        return Promise.resolve(null);
+      }
+    }
+
+    function fairyCalendarPull() {
+      try {
+        return window.fetch('/fairy-skin/feishu-calendar/pull', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+      } catch (error) {
+        return Promise.resolve(null);
+      }
+    }
+
+    function fairyOpenSession(id) {
+      try {
+        const workspace = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('uiWorkspace') : null;
+        if (workspace && typeof workspace.openSession === 'function') workspace.openSession(id);
+      } catch (error) { /* navigation is best-effort */ }
+    }
+
+    function fairyOpenWorkspaceNew(workspaceId) {
+      try {
+        const workspace = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('uiWorkspace') : null;
+        if (!workspaceId) { notifyFairy('该项目未关联工作区，无法新建对话'); return; }
+        if (!workspace) { notifyFairy('工作区服务暂不可用，请重试'); return; }
+        if (typeof workspace.startSession === 'function') {
+          workspace.startSession(workspaceId);
+        } else if (typeof workspace.openWorkspace === 'function') {
+          // Compatibility with older hosts: the second argument is a callback,
+          // never a boolean. Keep the native promise rejection observable.
+          Promise.resolve(workspace.openWorkspace(workspaceId)).catch(() => notifyFairy('无法新建对话，请重试'));
+        }
+      } catch (error) {
+        notifyFairy('无法新建对话，请重试');
+      }
+    }
+
+    const FAIRY_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    /** Short, human due label: today / tomorrow / weekday / MM-DD. */
+    function fairyDueLabel(due, today) {
+      if (!due) return '';
+      if (due === today) return '今天';
+      const base = Date.parse(today + 'T00:00:00');
+      const target = Date.parse(due + 'T00:00:00');
+      if (Number.isFinite(base) && Number.isFinite(target)) {
+        const diff = Math.round((target - base) / 86400000);
+        if (diff === 1) return '明天';
+        if (diff === -1) return '昨天';
+        if (diff > 1 && diff <= 6) return FAIRY_WEEKDAYS[new Date(target).getDay()];
+      }
+      return due.slice(5);
+    }
+
+    function fairyDateOffset(today, days) {
+      const date = new Date((today || fairyTodayKey()) + 'T12:00:00');
+      if (!Number.isFinite(date.getTime())) return today || '';
+      date.setDate(date.getDate() + days);
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+    }
+
+    function fairyTodayKey() {
+      const date = new Date();
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+    }
+
+    function fairyPathBasename(value) {
+      const parts = String(value || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+      return parts[parts.length - 1] || '';
+    }
+
+    /** Workspaces are authoritative; stored projects fill gaps for legacy data. */
+    function fairyTodoProjects(data) {
+      const rows = [];
+      const seen = new Set();
+      const add = (name, extra = {}) => {
+        const project = String(name || '').trim();
+        if (!project || seen.has(project)) return;
+        seen.add(project);
+        rows.push({ project, title: extra.title || project, path: extra.path || '', id: extra.id || '' });
+      };
+      for (const item of (data && data.workspaces) || []) add(item.project || fairyPathBasename(item.path), item);
+      for (const item of (data && data.projectsInfo) || []) add(item.project, item);
+      for (const item of (data && data.projects) || []) add(item);
+      for (const item of Object.keys((data && data.todos && data.todos.projects) || {})) add(item);
+      return rows;
+    }
+
+    function fairyProjectTodos(data, name) {
+      const projects = data && data.todos && data.todos.projects;
+      return projects && Object.hasOwn(projects, name) && Array.isArray(projects[name]) ? projects[name] : [];
+    }
+
+    /** Home project board shows work in progress only; 0% and 100% are hidden. */
+    function fairyOngoingProjects(data) {
+      return ((data && data.projectsInfo) || []).filter((item) => {
+        const percent = Number(item && item.percent);
+        return Number.isFinite(percent) && percent > 0 && percent < 100;
+      });
+    }
+
+    function fairyValidDate(value) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+      const date = new Date(value + 'T12:00:00');
+      return Number.isFinite(date.getTime())
+        && date.getFullYear() === Number(value.slice(0, 4))
+        && date.getMonth() + 1 === Number(value.slice(5, 7))
+        && date.getDate() === Number(value.slice(8, 10));
+    }
+
+    /**
+     * One composer for every add entry point: home panels, the todo page and
+     * each project group. It owns validation and submission, not list rendering.
+     */
+    function FairyTodoDialog(props) {
+      const projects = Array.isArray(props.projects) ? props.projects : [];
+      const initialProject = projects.some((item) => item.project === props.initialProject)
+        ? props.initialProject : (props.initialScope === 'project' ? (projects[0] || {}).project || '' : '');
+      const [scope, setScope] = React.useState(props.initialScope === 'project' ? 'project' : 'personal');
+      const [project, setProject] = React.useState(initialProject);
+      const [mode, setMode] = React.useState(props.initialMode === 'batch' ? 'batch' : 'single');
+      const [text, setText] = React.useState('');
+      const [due, setDue] = React.useState(props.defaultDue || '');
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState('');
+      const dialogRef = React.useRef(null);
+      const inputRef = React.useRef(null);
+      const busyRef = React.useRef(false);
+      const titleId = React.useId();
+      const today = props.today || fairyTodayKey();
+      const selected = projects.find((item) => item.project === project) || null;
+      const lineCount = text.split('\n').filter((line) => line.trim()).length;
+      busyRef.current = busy;
+
+      const close = React.useCallback(() => {
+        if (!busyRef.current && typeof props.onClose === 'function') props.onClose();
+      }, [props.onClose]);
+
+      React.useEffect(() => {
+        const opener = document.activeElement;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            close();
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const nodes = [...(dialogRef.current?.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]') || [])]
+            .filter((node) => node.getClientRects().length > 0);
+          if (!nodes.length) {
+            event.preventDefault();
+            dialogRef.current?.focus();
+            return;
+          }
+          const first = nodes[0];
+          const last = nodes[nodes.length - 1];
+          const active = document.activeElement;
+          if (!dialogRef.current?.contains(active)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          } else if (event.shiftKey && active === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+          window.cancelAnimationFrame(frame);
+          document.removeEventListener('keydown', onKeyDown);
+          document.body.style.overflow = previousOverflow;
+          if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
+        };
+      }, [close]);
+
+      React.useEffect(() => {
+        if (scope === 'project' && !projects.some((item) => item.project === project)) setProject((projects[0] || {}).project || '');
+      }, [projects, project, scope]);
+
+      const changeScope = (next) => {
+        setScope(next);
+        setError('');
+        if (next === 'project' && !projects.some((item) => item.project === project)) setProject((projects[0] || {}).project || '');
+      };
+
+      const onEditorKeyDown = (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          dialogRef.current?.requestSubmit();
+        }
+      };
+
+      const submit = async (event) => {
+        event.preventDefault();
+        if (busyRef.current) return;
+        if (scope === 'project' && !project) { setError('请先选择工作区'); return; }
+        let body;
+        if (mode === 'single') {
+          const value = text.trim();
+          if (!value) { setError('请填写待办内容'); return; }
+          if (value.length > 200) { setError('待办内容最多 200 字'); return; }
+          if (due && !fairyValidDate(due)) { setError('请选择有效截止日期'); return; }
+          body = { op: 'add', scope, ...(scope === 'project' ? { project } : {}), text: value, due };
+        } else {
+          const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+          if (!lines.length) { setError('请至少输入一条待办'); return; }
+          if (lines.length > 200) { setError('单次最多导入 200 条'); return; }
+          const items = lines.map((line) => {
+            const match = line.match(/^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2})\s+(.*)$/);
+            if (!match) return { text: line, due };
+            let stamp = match[1];
+            if (stamp.includes('/')) {
+              const [month, day] = stamp.split('/').map(Number);
+              stamp = today.slice(0, 4) + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+            }
+            return { text: match[2], due: stamp };
+          });
+          if (items.some((item) => !item.text || item.text.length > 200)) { setError('每条待办为 1–200 字'); return; }
+          if (items.some((item) => item.due && !fairyValidDate(item.due))) { setError('批量日期格式应为 YYYY-MM-DD 或 M/D'); return; }
+          body = { op: 'batch', scope, ...(scope === 'project' ? { project } : {}), items };
+        }
+        setBusy(true);
+        setError('');
+        const next = await fairyHomeAct(body);
+        setBusy(false);
+        if (!next) {
+          const message = mode === 'batch' ? '批量导入失败，草稿已保留' : '待办保存失败，草稿已保留';
+          setError(message);
+          notifyFairy(message);
+          return;
+        }
+        notifyFairy(mode === 'batch' ? '已导入 ' + body.items.length + ' 条待办' : '待办已添加');
+        if (typeof props.onSaved === 'function') props.onSaved(next, body);
+      };
+
+      const overlay = h('div', {
+        className: 'fairy-todo-overlay',
+        onMouseDown: (event) => { if (event.target === event.currentTarget) close(); },
+      },
+        h('form', {
+          ref: dialogRef,
+          className: 'fairy-todo-dialog',
+          role: 'dialog',
+          'aria-modal': 'true',
+          tabIndex: -1,
+          'aria-labelledby': titleId,
+          onSubmit: submit,
+        },
+          h('header', { className: 'fairy-todo-dialog-head' },
+            h('div', null,
+              h('h2', { id: titleId }, mode === 'batch' ? '批量添加待办' : '新建待办'),
+              h('p', null, '内容保存到 Fairy 首页与待办页。')),
+            h('button', { type: 'button', className: 'fairy-todo-close', 'aria-label': '关闭', disabled: busy, onClick: close }, '×')),
+          h('div', { className: 'fairy-todo-tabs', role: 'tablist', 'aria-label': '添加方式' },
+            h('button', { type: 'button', role: 'tab', disabled: busy, 'aria-selected': mode === 'single', className: mode === 'single' ? 'on' : '', onClick: () => { setMode('single'); setError(''); } }, '单个待办'),
+            h('button', { type: 'button', role: 'tab', disabled: busy, 'aria-selected': mode === 'batch', className: mode === 'batch' ? 'on' : '', onClick: () => { setMode('batch'); setError(''); } }, '批量导入')),
+          h('fieldset', { className: 'fairy-todo-fields', disabled: busy },
+            h('div', { className: 'fairy-todo-field' },
+              h('span', { className: 'fairy-todo-label' }, '归属'),
+              h('div', { className: 'fairy-todo-scope' },
+                h('button', { type: 'button', 'aria-pressed': scope === 'personal', className: scope === 'personal' ? 'on' : '', onClick: () => changeScope('personal') }, '个人待办'),
+                h('button', { type: 'button', 'aria-pressed': scope === 'project', className: scope === 'project' ? 'on' : '', onClick: () => changeScope('project') }, '项目待办'))),
+            scope === 'project' ? h('label', { className: 'fairy-todo-field' },
+              h('span', { className: 'fairy-todo-label' }, '工作区'),
+              h('select', { 'aria-label': '待办归属工作区', value: project, onChange: (event) => { setProject(event.target.value); setError(''); } },
+                projects.length ? projects.map((item) => h('option', {
+                  key: item.project, value: item.project,
+                }, item.title && item.title !== item.project ? item.title + ' · ' + item.project : item.project)) : h('option', { value: '' }, '暂无工作区')),
+              h('span', { className: 'fairy-todo-path', title: selected?.path || '' }, selected?.path || (projects.length ? '请选择工作区' : '请先在 DSH 中添加工作区')))
+              : null,
+            mode === 'single' ? h('label', { className: 'fairy-todo-field' },
+              h('span', { className: 'fairy-todo-label' }, '待办内容'),
+              h('input', {
+                ref: inputRef, value: text, maxLength: 200, autoComplete: 'off', enterKeyHint: 'done',
+                'aria-label': '待办内容', placeholder: '要完成什么？',
+                onChange: (event) => { setText(event.target.value); setError(''); },
+                onKeyDown: onEditorKeyDown,
+              }),
+              h('span', { className: 'fairy-todo-count' }, text.length + '/200'))
+              : h('label', { className: 'fairy-todo-field' },
+                h('span', { className: 'fairy-todo-label' }, '待办清单'),
+                h('textarea', {
+                  ref: inputRef, value: text, rows: 7, 'aria-label': '批量待办，每行一个节点',
+                  placeholder: '每行一个节点，可带日期：\n2026-12-02 完成依赖梳理\n12/5 输出周报',
+                  onChange: (event) => { setText(event.target.value); setError(''); },
+                  onKeyDown: onEditorKeyDown,
+                }),
+                h('span', { className: 'fairy-todo-count' }, lineCount + ' 条 · 最多 200 条')),
+            h('div', { className: 'fairy-todo-field' },
+              h('span', { className: 'fairy-todo-label' }, mode === 'batch' ? '默认截止日期' : '截止日期'),
+              h('div', { className: 'fairy-todo-date-row' },
+                h('input', { type: 'date', 'aria-label': '截止日期', value: due, onChange: (event) => { setDue(event.target.value); setError(''); } }),
+                h('button', { type: 'button', onClick: () => setDue(today) }, '今天'),
+                h('button', { type: 'button', onClick: () => setDue(fairyDateOffset(today, 1)) }, '明天'),
+                h('button', { type: 'button', onClick: () => setDue('') }, '无日期')),
+              h('span', { className: 'fairy-todo-hint' }, mode === 'batch' ? '行首日期优先；未标注的使用此日期。' : '可选；首页个人待办默认展示今天及逾期事项。'))),
+          error ? h('div', { className: 'fairy-todo-error', role: 'alert' }, error) : null,
+          h('footer', { className: 'fairy-todo-dialog-foot' },
+            h('span', null, 'Ctrl / ⌘ + Enter 保存'),
+            h('div', null,
+              h('button', { type: 'button', className: 'fairy-todo-cancel', disabled: busy, onClick: close }, '取消'),
+              h('button', {
+                type: 'submit', className: 'fairy-todo-submit', disabled: busy || !text.trim() || (scope === 'project' && !project),
+                'aria-busy': busy,
+              }, busy ? '保存中…' : mode === 'batch' ? '导入待办' : '添加待办')))));
+      return ReactDOM.createPortal(overlay, document.body);
+    }
+
+    function FairyHome() {
+      const [data, setData] = React.useState(homeCache);
+      const [todoDialog, setTodoDialog] = React.useState(null);
+      const closeTodo = React.useCallback(() => setTodoDialog(null), []);
+      const [reading, setReading] = React.useState(!homeCache);
+      const [paneProject, setPaneProject] = React.useState('');
+      const setProject = (name) => setPaneProject(name);
+
+      const accept = (next) => {
+        if (!next || next.ok !== true) return;
+        // A placeholder answer (scan still running) must not replace real rows.
+        if (next.pending === true) return;
+        homeCache = next;
+        fairyMarkVisibleSessionSeen(next);
+        setData(next);
+        setReading(false);
+      };
+      const refresh = React.useCallback(() => {
+        setReading(true);
+        fairyHomeFetch().then((next) => {
+          if (next && next.ok === true && next.pending !== true) accept(next);
+          else setReading(true);
+        });
+      }, []);
+      React.useEffect(() => {
+        refresh();
+        const timer = window.setInterval(refresh, HOME_REFRESH_MS);
+        const onFocus = () => refresh();
+        // The settings card writes prefs through its own request; re-read as
+        // soon as it lands so a toggled panel appears/disappears immediately
+        // instead of after the next 30s poll.
+        const onLocalWrite = () => refresh();
+        window.addEventListener('focus', onFocus);
+        window.addEventListener('fairy-home-refresh', onLocalWrite);
+        return () => {
+          window.clearInterval(timer);
+          window.removeEventListener('focus', onFocus);
+          window.removeEventListener('fairy-home-refresh', onLocalWrite);
+        };
+      }, [refresh]);
+
+      // Exactly one Conversation to read makes the board a detour: go straight
+      // there. Once per page load — coming back must not bounce the owner into
+      // the same Conversation again.
+      React.useEffect(() => {
+        if (!data || data.pending === true) return;
+        if ((data.prefs || {}).showSessions === false) return;
+        const rows = data.sessions || [];
+        if (rows.length !== 1 || homeAutoJumped) return;
+        if (fairyMainViewSessionId() === rows[0].id) return;
+        homeAutoJumped = true;
+        fairyOpenSession(rows[0].id);
+      }, [data]);
+
+      const prefs = (data && data.prefs) || {};
+      const today = (data && data.today) || '';
+      const personalAll = (data && data.todos && data.todos.personal) || [];
+      // Calendar view: every open item (overdue, today or scheduled ahead) is
+      // relevant; finished items only echo today, so the board shows live work.
+      const personal = personalAll.filter((item) => {
+        if (item.due) return item.done ? item.due === today : true;
+        return !item.done;
+      });
+      const personalDone = personal.filter((item) => item.done).length;
+      const personalPercent = personal.length ? Math.round(personalDone / personal.length * 100) : 0;
+
+      const stored = prefs.defaultProject || '';
+      const project = stored || ((data && data.projects && data.projects[0]) || '');
+
+      const ongoingProjects = fairyOngoingProjects(data);
+      // The session column is a real panel toggle now: before this it was still
+      // rendered unconditionally, so 「显示会话任务」 looked like a dead switch.
+      const showSessions = prefs.showSessions !== false;
+      // A fully done personal list has nothing left to act on — hide it, like
+      // the other completed rows, so the home board keeps only live work.
+      const showPersonal = prefs.showPersonal !== false && personal.length > 0 && personalPercent < 100;
+      const showProject = prefs.showProject !== false && ongoingProjects.length > 0;
+      const todoPanelsEnabled = prefs.showPersonal !== false || prefs.showProject !== false;
+      const showEmptyActions = todoPanelsEnabled && !showPersonal && !showProject;
+      const hasContent = showSessions || showPersonal || showProject || showEmptyActions;
+
+      React.useEffect(() => {
+        const root = document.documentElement;
+        if (hasContent) root.setAttribute('data-fairy-home', 'on');
+        else root.removeAttribute('data-fairy-home');
+        return () => root.removeAttribute('data-fairy-home');
+      }, [hasContent]);
+
+      // Nothing to draw yet (first paint, a slow host scan, or a failed fetch):
+      // keep retrying quickly instead of waiting the full refresh interval, so
+      // an empty home never stays empty for half a minute.
+      React.useEffect(() => {
+        if (hasContent) return undefined;
+        const timer = window.setTimeout(refresh, 2500);
+        return () => window.clearTimeout(timer);
+      }, [hasContent, reading, refresh]);
+
+      if (!data || !hasContent) {
+        return h('div', { className: 'fairy-home fairy-home-wait' },
+          reading ? h('div', { className: 'fairy-home-hint' }, '看板数据读取中…') : null);
+      }
+
+      const act = (body) => fairyHomeAct(body).then(accept);
+      const openTodo = (scope, projectName = '', initialMode = 'single') => setTodoDialog({ scope, project: projectName, mode: initialMode });
+      const saveTodo = (next) => { accept(next); setTodoDialog(null); };
+      const toggleTodo = (scope, projectName, item) => act({ op: 'toggle', scope, project: projectName, id: item.id, done: !item.done });
+      const ordered = (list) => {
+        const items = list.slice();
+        if (prefs.sort === 'manual') return items;
+        items.sort((a, b) => Number(a.done) - Number(b.done) || (a.due || '9999').localeCompare(b.due || '9999') || a.createdAt - b.createdAt);
+        return items;
+      };
+      const todoRow = (scope, projectName = '') => (item, isNext) => h('label', {
+        key: item.id,
+        className: 'fairy-home-todo' + (item.done ? ' is-done' : '') + (isNext ? ' is-next' : ''),
+        title: isNext ? '下一步：' + item.text : undefined,
+        onDoubleClick: () => act({ op: 'remove', scope, project: projectName, id: item.id }),
+      },
+        h('input', { type: 'checkbox', checked: item.done, onChange: () => toggleTodo(scope, projectName, item) }),
+        h('span', { className: 'fairy-home-todo-text' }, item.text),
+        item.due ? h('span', { className: 'fairy-home-due' + (!item.done && item.due < today ? ' is-over' : ''), title: item.due }, fairyDueLabel(item.due, today)) : null,
+      );
+
+      const ring = (percent, label) => h('span', {
+        className: 'fairy-home-mini',
+        style: { background: 'conic-gradient(var(--fairy-brand) 0 ' + percent + '%, var(--fairy-line-2) ' + percent + '% 100%)' },
+      }, h('i', null, label));
+
+      const openSession = (row) => {
+        fairyOpenSession(row.id);
+      };
+      /** The log version this row was rendered from; the read cursor matches it. */
+      const versionOf = (row) => (row && row.log) || { ms: (row && row.updatedAt) || 0 };
+
+      const infoByProject = new Map(((data && data.projectsInfo) || []).map((item) => [item.project, item]));
+      const projectsInfo = fairyTodoProjects(data).map((item) => infoByProject.get(item.project) || {
+        project: item.project, percent: 0, sessions: 0, todosDone: 0, todosTotal: 0, parts: null,
+      });
+      const sessionsOf = (name) => (data.sessions || []).filter((row) => row.project === name);
+      const todosOf = (name) => fairyProjectTodos(data, name);
+
+      const rowEl = (row) => h('div', { key: row.id, className: 'fairy-home-sgroup' },
+        h('div', {
+          className: 'fairy-home-sgroup-head',
+          role: 'button',
+          tabIndex: 0,
+          title: '打开会话',
+          onClick: () => openSession(row),
+          onKeyDown: (event) => { if (event.key === 'Enter') openSession(row); },
+        },
+          h('span', { className: 'fairy-home-dot', 'data-status': row.status }),
+          h('span', { className: 'fairy-home-sgroup-title' }, row.title),
+          row.parts
+            ? h('span', { className: 'fairy-home-bar fairy-home-sgroup-bar' },
+              h('i', { className: 'done', style: { width: Math.max(0, row.parts.done) + '%' } }),
+              h('i', { className: 'active', style: { width: Math.max(0, row.parts.active) + '%' } }),
+              h('i', { className: 'pending', style: { width: Math.max(0, row.parts.pending) + '%' } }))
+            : null,
+          row.running === true
+            ? h('span', { className: 'fairy-home-running', title: 'Agent 正在这个对话里工作' }, '在跑')
+            : null,
+          row.unread === true
+            ? h('button', {
+              className: 'fairy-home-finish',
+              title: '标记已读（有新输出前不再出现）',
+              'aria-label': '标记已读',
+              onClick: (event) => { event.stopPropagation(); act({ op: 'seen', sessionId: row.id, version: versionOf(row) }); },
+            }, '✓')
+            : null,
+          // A conversation with no Timeline tree has no measured progress; a
+          // flat "0%" would read as "not started" instead of "not measured".
+          h('span', { className: 'fairy-home-sgroup-pct' + (Number.isFinite(row.progress) ? '' : ' is-zero'), title: Number.isFinite(row.progress) ? '' : '这次对话没有任务树' }, Number.isFinite(row.progress) ? Math.round(row.progress) + '%' : '—'),
+        ),
+        (row.tasks || []).slice(0, 3).map((task) => h('div', { key: task.id, className: 'fairy-home-leaf', 'data-status': task.status },
+          h('span', { className: 'fairy-home-leaf-dot' }),
+          h('span', { className: 'fairy-home-leaf-text' }, task.title),
+        )),
+      );
+
+      const markRead = (rows) => {
+        if (rows.length === 0) return;
+        Promise.all(rows.map((row) => fairyHomeAct({ op: 'seen', sessionId: row.id, version: versionOf(row) })))
+          .then(() => { homeCache = null; return fairyHomeFetch(); })
+          .then(accept);
+      };
+      const markAllSeen = (name) => markRead(sessionsOf(name));
+      const markAllSeenAll = () => markRead(data.sessions || []);
+
+      // ── left: session tasks, one group per workspace ───────────────────
+      const sessionGroups = projectsInfo
+        .map((info) => ({ info, list: sessionsOf(info.project) }))
+        .filter((group) => group.list.length > 0)
+        .map((group) => ({
+          ...group,
+          // Work in flight first, then the freshest output: the board is a
+          // queue of things to read, not a progress table.
+          list: group.list.slice().sort((a, b) => Number(b.running === true) - Number(a.running === true)
+            || ((b.log && b.log.ms) || 0) - ((a.log && a.log.ms) || 0)),
+        }));
+      const sessionTotal = sessionGroups.reduce((sum, group) => sum + group.list.length, 0);
+      const sessionRunning = sessionGroups.reduce((sum, group) => sum + group.list.filter((row) => row.running === true).length, 0);
+      const projectOptions = fairyTodoProjects(data);
+      const workspaceIdOf = (name) => (projectOptions.find((item) => item.project === name) || {}).id || '';
+
+      const sessionPanel = h('section', { className: 'fairy-home-panel fairy-home-sessions-panel' },
+        h('div', { className: 'fairy-home-head' },
+          h('b', null, '会话任务'),
+          h('span', null, sessionTotal + ' 条未读 · ' + sessionGroups.length + ' 个工作区'
+            + (sessionRunning ? ' · ' + sessionRunning + ' 个在跑' : '')),
+          h('span', { className: 'r' },
+            h('button', { className: 'fairy-home-addtodo', title: '新建个人待办', onClick: () => openTodo('personal') }, '＋ 待办'),
+            h('button', { className: 'fairy-home-readall', title: '把这一栏全部标记为已读', onClick: markAllSeenAll }, '已读全部'),
+          ),
+        ),
+        sessionGroups.length
+          ? h('div', { className: 'fairy-home-sessions', role: 'region', 'aria-label': '会话任务列表' },
+            sessionGroups.map((group) => h('div', { key: group.info.project, className: 'fairy-home-wsgroup' },
+              h('div', { className: 'fairy-home-wshead' },
+                h('b', null, group.info.project),
+                h('span', null, group.info.percent + '%'),
+                h('button', {
+                  className: 'fairy-home-newchat',
+                  disabled: !workspaceIdOf(group.info.project),
+                  title: workspaceIdOf(group.info.project) ? '在工作区新建对话' : '该项目未关联工作区，无法新建对话',
+                  'aria-label': workspaceIdOf(group.info.project) ? '在工作区新建对话' : '该项目未关联工作区，无法新建对话',
+                  onClick: () => fairyOpenWorkspaceNew(workspaceIdOf(group.info.project)),
+                }, '＋ 新对话'),
+              ),
+              group.list.map(rowEl),
+            )))
+          : h('div', { className: 'fairy-home-empty' }, '最近没有会话'),
+      );
+
+      // ── right: personal todos as a calendar, then the project plan ──────
+      // Group today's open list into day buckets so the panel reads like a
+      // calendar: overdue, today, tomorrow, later dates, then undated.
+      const tomorrow = fairyDateOffset(today, 1);
+      const calBuckets = [
+        { key: 'over', label: '逾期', hint: '之前未完成' },
+        { key: 'today', label: '今天', hint: today.slice(5).replace('-', '/') },
+        { key: 'tomorrow', label: '明天', hint: tomorrow.slice(5).replace('-', '/') },
+        { key: 'later', label: '之后', hint: '未来日期' },
+        { key: 'undated', label: '无日期', hint: '未安排' },
+      ].map((bucket) => ({ ...bucket, items: [] }));
+      for (const item of ordered(personal)) {
+        const bucket = !item.due ? calBuckets[4]
+          : (!item.done && item.due < today) ? calBuckets[0]
+            : item.due === today ? calBuckets[1]
+              : item.due === tomorrow ? calBuckets[2]
+                : calBuckets[3];
+        bucket.items.push(item);
+      }
+      // Later dates keep chronological order inside their bucket; `ordered`
+      // already sorts by due. Undated items follow creation order.
+      // Feishu pulls a wide event window; cap each day bucket so the board
+      // never turns into a hundred-row scroll. The rest stay on the 待办 page.
+      const personalCalendar = h('div', { className: 'fairy-home-cal' },
+        calBuckets.filter((bucket) => bucket.items.length).map((bucket) => {
+          const shown = bucket.items.slice(0, TODO_ROWS);
+          const rest = bucket.items.length - shown.length;
+          return h('div', { key: bucket.key, className: 'fairy-home-cal-day', 'data-day': bucket.key },
+            h('div', { className: 'fairy-home-cal-head' },
+              h('b', null, bucket.label),
+              h('span', null, bucket.hint),
+              h('em', null, bucket.items.length + ' 项'),
+            ),
+            h('div', { className: 'fairy-home-todos' }, shown.map((item) => todoRow('personal')(item))),
+            rest > 0 ? h('div', { className: 'fairy-home-more' }, '还有 ' + rest + ' 项，见「待办」页') : null,
+          );
+        }),
+      );
+      const personalPanel = showPersonal
+        ? h('section', { className: 'fairy-home-panel fairy-home-cal-panel' },
+          h('div', { className: 'fairy-home-head' },
+            ring(personalPercent, personalPercent + '%'),
+            h('b', null, '个人待办'),
+            h('span', null, personalDone + '/' + personal.length),
+          ),
+          personalCalendar,
+          h('button', { type: 'button', className: 'fairy-home-addentry', onClick: () => openTodo('personal', '', 'single') },
+            h('span', { 'aria-hidden': 'true' }, '＋'), '添加个人待办'),
+        )
+        : null;
+
+      const activeProjectName = paneProject || project;
+      const pane = ongoingProjects.find((info) => info.project === activeProjectName) || ongoingProjects[0] || null;
+      const paneTodos = pane ? todosOf(pane.project) : [];
+      const paneNext = ordered(paneTodos.filter((item) => !item.done))[0] || null;
+      const projectPanel = showProject && pane
+        ? h('section', { className: 'fairy-home-panel fairy-home-project' },
+          h('div', { className: 'fairy-home-head' },
+            ring(pane.percent, pane.percent + '%'),
+            h('b', null, '项目待办'),
+            h('span', null, pane.project + ' · ' + pane.todosDone + '/' + pane.todosTotal),
+            h('span', { className: 'r' },
+              h('button', {
+                className: 'fairy-home-newchat',
+                disabled: !workspaceIdOf(pane.project),
+                title: workspaceIdOf(pane.project) ? '在工作区新建对话' : '该项目未关联工作区，无法新建对话',
+                'aria-label': workspaceIdOf(pane.project) ? '在工作区新建对话' : '该项目未关联工作区，无法新建对话',
+                onClick: () => fairyOpenWorkspaceNew(workspaceIdOf(pane.project)),
+              }, '＋ 新对话'),
+            ),
+          ),
+          h('div', { className: 'fairy-home-projects' },
+            ongoingProjects.map((info) => h('button', {
+              key: info.project,
+              type: 'button',
+              className: info.project === pane.project ? 'on' : '',
+              onClick: () => setProject(info.project),
+            }, info.project)),
+          ),
+          pane.parts
+            ? h('div', { className: 'fairy-home-pbar' },
+              h('span', { className: 'fairy-home-bar' },
+                h('i', { className: 'done', style: { width: Math.max(0, pane.parts.done) + '%' } }),
+                h('i', { className: 'active', style: { width: Math.max(0, pane.parts.active) + '%' } }),
+                h('i', { className: 'pending', style: { width: Math.max(0, pane.parts.pending) + '%' } })),
+              h('span', { className: 'fairy-home-legend' },
+                Math.round(pane.parts.done) + '% 完成 · ' + Math.round(pane.parts.active) + '% 进行 · ' + Math.round(pane.parts.pending) + '% 等待'),
+            )
+            : null,
+          h('div', { className: 'fairy-home-todos' }, paneTodos.length
+            ? ordered(paneTodos).slice(0, TODO_ROWS).map((item) => todoRow('project', pane.project)(item, paneNext && item.id === paneNext.id))
+            : h('div', { className: 'fairy-home-empty' }, '这个项目还没有节点')),
+          paneTodos.length > TODO_ROWS
+            ? h('div', { className: 'fairy-home-more' }, '还有 ' + (paneTodos.length - TODO_ROWS) + ' 个节点，见「待办」页')
+            : null,
+          h('button', { type: 'button', className: 'fairy-home-addentry', onClick: () => openTodo('project', pane.project) },
+            h('span', { 'aria-hidden': 'true' }, '＋'), '给 ' + pane.project + ' 添加待办'),
+        )
+        : null;
+      const emptyActionPanel = showEmptyActions
+        ? h('section', { className: 'fairy-home-panel' },
+          h('div', { className: 'fairy-home-head' }, h('b', null, '待办'), h('span', null, '添加个人或项目事项')),
+          h('button', { type: 'button', className: 'fairy-home-addentry', onClick: () => openTodo('personal') },
+            h('span', { 'aria-hidden': 'true' }, '＋'), '新建待办'))
+        : null;
+
+      // Only mount the columns that have something in them: an empty grid
+      // column used to leave a visible half-page gap when a panel was off.
+      const rightPanels = [personalPanel, projectPanel, emptyActionPanel].filter(Boolean);
+      const showRight = rightPanels.length > 0;
+      const singleColumn = !showSessions || !showRight;
+      return h(React.Fragment, null,
+        h('div', { className: 'fairy-home' },
+          h('div', { className: 'fairy-home-grid' + (singleColumn ? ' single' : '') },
+            showSessions ? h('div', { className: 'fairy-home-col fairy-home-col-left' }, sessionPanel) : null,
+            showRight ? h('div', { className: 'fairy-home-col fairy-home-col-right' }, ...rightPanels) : null,
+          ),
+        ),
+        todoDialog ? h(FairyTodoDialog, {
+          initialScope: todoDialog.scope,
+          initialProject: todoDialog.project,
+          initialMode: todoDialog.mode,
+          defaultDue: todoDialog.scope === 'personal' ? today : '',
+          projects: projectOptions,
+          today,
+          onSaved: saveTodo,
+          onClose: closeTodo,
+        }) : null,
+      );
+    }
+
+    function FairyTodoNavIcon(props) {
+      const size = Number(props && props.size) || 16;
+      return h('span', { className: 'fairy-sm-navIcon', 'aria-hidden': 'true' },
+        h('svg', {
+          viewBox: '0 0 16 16', width: size, height: size, fill: 'none',
+          stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        },
+          h('path', { d: 'M3 4.5h1.6M3 8h1.6M3 11.5h1.6' }),
+          h('path', { d: 'M6.6 4.5h6.4M6.6 8h6.4M6.6 11.5h4.2' })));
+    }
+
+    function FairyTodoPage() {
+      const [data, setData] = React.useState(null);
+      const [todoDialog, setTodoDialog] = React.useState(null);
+      const closeTodo = React.useCallback(() => setTodoDialog(null), []);
+      const [filter, setFilter] = React.useState('all');
+      const [calendarState, setCalendarState] = React.useState('');
+      const [bitableState, setBitableState] = React.useState('');
+      const [calendarBusy, setCalendarBusy] = React.useState(false);
+      const [bitableBusy, setBitableBusy] = React.useState(false);
+      const [calendar, setCalendar] = React.useState(null);
+
+      const accept = (next) => {
+        if (!next || !next.ok) return;
+        homeCache = next;
+        fairyMarkVisibleSessionSeen(next);
+        setData(next);
+      };
+      const refresh = React.useCallback(() => { fairyHomeFetch().then(accept); }, []);
+      React.useEffect(() => {
+        refresh();
+        fairyCalendarRequest('GET').then((next) => { if (next && next.ok) setCalendar(next); });
+      }, [refresh]);
+      React.useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const result = params.get('feishu');
+        if (result === 'calendar-authorized') notifyFairy('飞书日历已授权并同步');
+        if (result === 'calendar-error') notifyFairy(params.get('reason') || '飞书日历授权失败');
+        if (result) {
+          params.delete('feishu');
+          params.delete('reason');
+          const query = params.toString();
+          window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+        }
+      }, []);
+
+      const projects = fairyTodoProjects(data);
+      const workspaceOf = (name) => projects.find((item) => item.project === name) || null;
+      const today = (data && data.today) || '';
+
+      const run = (body, failure) => fairyHomeAct(body).then((next) => {
+        if (next) { accept(next); return true; }
+        notifyFairy(failure);
+        return false;
+      });
+      const saveTodo = (next) => { accept(next); setTodoDialog(null); };
+      const openTodo = (scope, project = '', mode = 'single') => setTodoDialog({ scope, project, mode });
+      const authorizeCalendar = () => {
+        setCalendarState('打开授权…');
+        fetch('/fairy-skin/feishu-oauth/start', { credentials: 'same-origin', cache: 'no-store' })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((next) => {
+            if (!next || !next.ok || !next.url) { setCalendarState('授权失败'); notifyFairy((next && next.error) || '无法发起飞书授权'); return; }
+            window.location.assign(next.url);
+          })
+          .catch(() => { setCalendarState('授权失败'); notifyFairy('无法发起飞书授权'); });
+      };
+      const syncCalendar = () => {
+        setCalendarBusy(true);
+        setCalendarState('日历同步中…');
+        fairyCalendarRequest('POST').then((result) => {
+          if (!result) { setCalendarState('日历同步失败'); notifyFairy('飞书日历同步失败，请重试'); return; }
+          if (!result.ok) {
+            const reauth = result.reauthRequired === true;
+            setCalendarState(reauth ? '需要重新授权' : '日历同步失败');
+            if (reauth) setCalendar((current) => ({ ...(current || {}), authorized: false, reauthRequired: true }));
+            notifyFairy(result.error || '飞书日历同步失败');
+            return;
+          }
+          setCalendar((current) => ({ ...(current || {}), authorized: true, lastSyncAt: result.at, lastResult: result }));
+          setCalendarState('日历已同步 ' + result.total);
+          notifyFairy('飞书日历：新增 ' + result.created + ' · 更新 ' + result.updated + ' · 删除 ' + result.removed
+            + (result.pulled ? ' · 拉取 ' + result.pulled : ''));
+          refresh();
+        }).finally(() => setCalendarBusy(false));
+      };
+      const importCalendar = () => {
+        setCalendarBusy(true);
+        setCalendarState('导入日历中…');
+        fairyCalendarPull().then((result) => {
+          if (!result) { setCalendarState('日历导入失败'); notifyFairy('飞书日历导入失败，请重试'); return; }
+          if (!result.ok) {
+            const reauth = result.reauthRequired === true;
+            setCalendarState(reauth ? '需要重新授权' : '日历导入失败');
+            if (reauth) setCalendar((current) => ({ ...(current || {}), authorized: false, reauthRequired: true }));
+            notifyFairy(result.error || '飞书日历导入失败');
+            return;
+          }
+          setCalendar((current) => ({ ...(current || {}), authorized: true, lastPullAt: result.at, lastPullResult: result }));
+          setCalendarState('日历导入 ' + result.created + ' 条');
+          notifyFairy('日历导入：新增 ' + result.created + ' · 更新 ' + result.updated + ' · 未变 ' + result.skipped);
+          refresh();
+        }).finally(() => setCalendarBusy(false));
+      };
+      const syncFeishu = () => {
+        setBitableBusy(true);
+        setBitableState('同步中…');
+        fairyFeishuSync().then((result) => {
+          if (!result) { setBitableState('同步失败'); notifyFairy('飞书同步失败，请重试'); return; }
+          if (!result.ok) { setBitableState('同步失败'); notifyFairy(result.error || '飞书同步未配置'); return; }
+          setBitableState('已同步 ' + result.total);
+          const detail = '推送 新增 ' + result.created + ' · 更新 ' + result.updated + ' · 删除 ' + result.removed
+            + '，拉取 ' + (result.pulled || 0);
+          notifyFairy('已同步 ' + result.total + ' 条（' + detail + '）');
+          refresh();
+        }).finally(() => setBitableBusy(false));
+      };
+      const toggle = (item, project) => run({
+        op: 'toggle', scope: project ? 'project' : 'personal', project, id: item.id, done: !item.done,
+      }, '待办状态更新失败，请重试');
+      const remove = (item, project) => run({
+        op: 'remove', scope: project ? 'project' : 'personal', project, id: item.id,
+      }, '待办删除失败，请重试');
+
+      if (!data) return h('div', { className: 'fairy-todos-page' }, h('div', { className: 'fairy-todos-empty' }, '加载中…'));
+
+      const personalAll = (data.todos && data.todos.personal) || [];
+      const groups = [...new Set([...projects.map((item) => item.project), ...Object.keys(data.todos.projects || {})])]
+        .filter((name) => fairyProjectTodos(data, name).length > 0);
+      const total = personalAll.length + groups.reduce((sum, name) => sum + fairyProjectTodos(data, name).length, 0);
+      const doneCount = personalAll.filter((item) => item.done).length
+        + groups.reduce((sum, name) => sum + fairyProjectTodos(data, name).filter((item) => item.done).length, 0);
+
+      const keep = (item) => {
+        if (filter === 'today') return item.due === today;
+        if (filter === 'open') return !item.done;
+        if (filter === 'done') return item.done;
+        return true;
+      };
+      const hasMatches = [personalAll, ...groups.map((name) => fairyProjectTodos(data, name))]
+        .some((list) => list.some(keep));
+
+      const itemRow = (item, project) => h('label', { key: item.id, className: 'fairy-todos-item' + (item.done ? ' is-done' : '') },
+        h('input', { type: 'checkbox', checked: item.done, onChange: () => toggle(item, project) }),
+        h('span', { className: 'fairy-todos-text' }, item.text),
+        item.due ? h('span', {
+          className: 'fairy-todos-due' + (!item.done && item.due < today ? ' is-over' : ''),
+          title: item.due,
+        }, fairyDueLabel(item.due, today)) : null,
+        h('button', {
+          className: 'fairy-todos-del',
+          'aria-label': '删除待办',
+          onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(item, project); },
+        }, '×'),
+      );
+
+      const section = (name, list, workspace) => {
+        const shown = list.filter(keep).slice().sort((a, b) => {
+          if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+          if (a.due !== b.due) {
+            if (!a.due) return 1;
+            if (!b.due) return -1;
+            return a.due < b.due ? -1 : 1;
+          }
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
+        if (filter !== 'all' && shown.length === 0) return null;
+        return h('section', { key: name || 'personal', className: 'fairy-todos-group' },
+          h('div', { className: 'fairy-todos-ghead' },
+            h('b', null, name || '个人待办'),
+            h('span', null, list.filter((item) => item.done).length + '/' + list.length),
+            h('button', {
+              type: 'button', className: 'fairy-todos-groupadd', 'aria-label': '给' + (name || '个人待办') + '添加待办',
+              onClick: () => openTodo(name ? 'project' : 'personal', name),
+            }, '＋ 添加'),
+            workspace ? h('button', {
+              type: 'button', className: 'fairy-todos-open',
+              onClick: () => fairyOpenWorkspaceNew(workspace.id),
+            }, '＋ 新对话') : null,
+          ),
+          shown.length ? shown.map((item) => itemRow(item, name)) : h('div', { className: 'fairy-todos-empty' }, filter === 'all' && !list.length ? '还没有待办' : '没有符合条件的待办'),
+        );
+      };
+
+      return h(React.Fragment, null,
+        h('div', { className: 'fairy-todos-page' },
+        h('header', { className: 'fairy-todos-head' },
+          h('h1', null, '待办'),
+          h('span', null, total + ' 条 · 已完成 ' + doneCount),
+          h('span', { className: 'r' },
+            h('em', {
+              className: 'fairy-todos-syncstate' + (/失败|未授权|重新授权/.test(calendarState) ? ' is-error' : ''),
+              role: /失败|未授权|重新授权/.test(calendarState) ? 'alert' : 'status',
+            }, calendarState || (calendar && calendar.authorized ? '日历已授权' : '日历未授权')),
+            h('em', {
+              className: 'fairy-todos-syncstate' + (/失败/.test(bitableState) ? ' is-error' : ''),
+              role: /失败/.test(bitableState) ? 'alert' : 'status',
+            }, bitableState || '多维表格已连接'),
+            h('button', {
+              className: 'fairy-todos-sync',
+              type: 'button',
+              disabled: calendarBusy,
+              'aria-busy': calendarBusy,
+              title: '只把个人待办同步为私密全天日程；项目节点留在多维表格',
+              onClick: calendar && calendar.authorized ? syncCalendar : authorizeCalendar,
+            }, calendarBusy ? '处理中…' : calendar && calendar.authorized ? '同步个人日历' : calendar && calendar.reauthRequired ? '重新授权' : '授权并同步'),
+            h('button', {
+              className: 'fairy-todos-sync',
+              type: 'button',
+              disabled: calendarBusy || !calendar || !calendar.authorized,
+              'aria-busy': calendarBusy,
+              title: '从飞书日历拉取全部有效日程（含课程）为个人待办',
+              onClick: importCalendar,
+            }, calendarBusy ? '处理中…' : '从日历导入'),
+            h('a', {
+              className: 'fairy-todos-sync',
+              href: '/fairy-skin/todos.ics',
+              title: '下载 .ics，可导入飞书 / Apple / Google 日历',
+              download: 'fairy-personal-todos.ics',
+            }, '日历文件'),
+            h('button', {
+              className: 'fairy-todos-sync',
+              type: 'button',
+              disabled: bitableBusy,
+              'aria-busy': bitableBusy,
+              title: 'Fairy 项目待办多维表格：双向同步；个人待办只走飞书日历',
+              onClick: syncFeishu,
+            }, bitableBusy ? '处理中…' : '同步项目表格'),
+          ),
+        ),
+        h('p', { className: 'fairy-todos-integrations' },
+          '飞书日历：可把全部日程（含课程）导入个人待办；同步时仅回写已有映射的日程。多维表格：仅项目待办，手动双向同步。'),
+        h('div', { className: 'fairy-todos-actions' },
+          h('button', { type: 'button', className: 'fairy-todos-new', onClick: () => openTodo('personal') },
+            h('span', { 'aria-hidden': 'true' }, '＋'), '新建待办'),
+          h('span', null, '支持单个添加与批量导入')),
+        h('div', { className: 'fairy-todos-filters' },
+          [['all', '全部'], ['today', '今日'], ['open', '未完成'], ['done', '已完成']].map(([key, label]) => h('button', {
+            key,
+            type: 'button',
+            className: filter === key ? 'on' : '',
+            'aria-pressed': filter === key,
+            onClick: () => setFilter(key),
+          }, label))),
+        filter !== 'all' && !hasMatches
+          ? h('div', { className: 'fairy-todos-group' }, h('div', { className: 'fairy-todos-empty' }, '没有符合条件的待办'))
+          : null,
+        total === 0 ? h('div', { className: 'fairy-todos-group' }, h('div', { className: 'fairy-todos-empty' }, '还没有待办')) : null,
+        personalAll.length > 0 ? section('', personalAll, null) : null,
+        groups.map((name) => section(name, fairyProjectTodos(data, name), workspaceOf(name))),
+        ),
+        todoDialog ? h(FairyTodoDialog, {
+          initialScope: todoDialog.scope,
+          initialProject: todoDialog.project,
+          initialMode: todoDialog.mode,
+          projects,
+          today,
+          onSaved: saveTodo,
+          onClose: closeTodo,
+        }) : null,
+      );
+    }
+
+    function FairyHomeSettings() {
+      const [data, setData] = React.useState(null);
+      const refresh = React.useCallback(() => { fairyHomeFetch().then((next) => { if (next && next.ok) setData(next); }); }, []);
+      React.useEffect(() => { refresh(); }, [refresh]);
+      const prefs = (data && data.prefs) || {};
+      const patch = (value) => fairyHomeAct({ op: 'prefs', patch: value }).then((next) => {
+        if (!next) return;
+        setData(next);
+        // The board is a separate component with its own fetch; tell it to
+        // re-read now so the toggled panel changes without a 30s wait.
+        try { window.dispatchEvent(new Event('fairy-home-refresh')); } catch (error) { /* ignore */ }
+      });
+      if (!data) return h('div', { className: 'fairy-set-row' }, h('div', { className: 'fairy-set-copy' }, h('b', null, '首页'), h('span', null, '读取中…')));
+      // Three independent "show this panel" switches collapsed into ONE row of
+      // chips: same state, one decision surface, no extra rows to scroll past.
+      const moduleChip = (key, label) => h('button', {
+        type: 'button',
+        className: 'fairy-set-seg-btn',
+        'data-on': prefs[key] === false ? 'false' : 'true',
+        onClick: () => patch({ [key]: prefs[key] === false }),
+      }, label);
+      const toggle = (key, label, hint) => h('div', { className: 'fairy-set-row' },
+        h('div', { className: 'fairy-set-copy' }, h('b', null, label), h('span', null, hint)),
+        h('button', {
+          type: 'button',
+          className: 'fairy-set-toggle',
+          'data-on': prefs[key] === false ? undefined : 'true',
+          onClick: () => patch({ [key]: prefs[key] === false }),
+        }, prefs[key] === false ? '关' : '开'));
+      return h(React.Fragment, null,
+        h('div', { className: 'fairy-set-row' },
+          h('div', { className: 'fairy-set-copy' },
+            h('b', null, '首页模块'),
+            h('span', null, '新对话页显示哪些面板；关掉的面板不渲染，也不留空位。')),
+          h('div', { className: 'fairy-set-seg' },
+            moduleChip('showSessions', '会话任务'),
+            moduleChip('showPersonal', '个人待办'),
+            moduleChip('showProject', '项目待办'))),
+        h('div', { className: 'fairy-set-row' },
+          h('div', { className: 'fairy-set-copy' }, h('b', null, '默认项目'), h('span', null, '首页右侧优先展示的工作区。')),
+          h('select', {
+            className: 'fairy-set-input fairy-set-select',
+            value: prefs.defaultProject || '',
+            onChange: (event) => patch({ defaultProject: event.target.value }),
+          },
+            h('option', { value: '' }, '自动'),
+            ...(data.projects || []).map((name) => h('option', { key: name, value: name }, name)))),
       );
     }
     function FairyHero() {
@@ -524,6 +2215,7 @@
         h('h1', { className: 'fairy-hero-title' },
           HERO_COPY.titleA, h('em', null, HERO_COPY.titleB), HERO_COPY.titleC),
         h('p', { className: 'fairy-hero-sub' }, HERO_COPY.sub),
+        h(FairyHome, null),
       );
     }
 
@@ -592,7 +2284,219 @@
 
     /* __FAIRY_SESSION_MANAGER__ */
 
+    // ── map card: model-authored jump links live with the map controls ──────
+    // The writer emits concrete links ("高德 · P10 停车库"), not a generic
+    // "navigate" button: the useful jump is to the car park that was just
+    // recommended. Those links are collected from the same fence and moved into
+    // the card's control row (放大 / 缩小 / 重置), so the action stays attached to
+    // the map. Coordinates are dropped from both the location list and the
+    // route-point list: they are addresses for the tool, not for the reader.
+    const FAIRY_MAP_COORD = /^-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,2}\.\d{3,}$/;
+    const FAIRY_MAP_LINK_HOST = /^https:\/\/(uri\.amap\.com|apis\.map\.qq\.com|map\.qq\.com)\//;
+    function fairyMapControlsRow(section) {
+      for (const div of section.querySelectorAll('div')) {
+        const children = [...div.children];
+        if (children.length >= 2 && children.every((child) => child.tagName === 'BUTTON')) return div;
+      }
+      return null;
+    }
+    function fairyDropCoordinates(section) {
+      for (const button of section.querySelectorAll('ul button')) {
+        const spans = [...button.querySelectorAll('span')];
+        if (spans.length < 2) continue;
+        const last = spans[spans.length - 1];
+        if (FAIRY_MAP_COORD.test((last.textContent ?? '').trim())) last.remove();
+      }
+      // The <details> block listing every route vertex is a debug dump: pure
+      // coordinate noise for a reader who asked where to go. Two or more raw
+      // coordinate pairs means it is that dump, not prose.
+      for (const details of section.querySelectorAll('details')) {
+        const pairs = (details.textContent ?? '').match(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,2}\.\d{3,}/g);
+        if ((pairs?.length ?? 0) >= 2) details.remove();
+      }
+    }
+    function installMapNavLinks() {
+      const decorate = () => {
+        for (const canvas of document.querySelectorAll('.maplibregl-map')) {
+          const section = canvas.closest('section');
+          if (section === null) continue;
+          fairyDropCoordinates(section);
+          if (section.dataset.fairyMapNav === '1') continue;
+          const row = fairyMapControlsRow(section);
+          const host = section.parentElement;
+          if (row === null || host === null) continue;
+          if (row.dataset.fairyTiles !== '1') {
+            row.dataset.fairyTiles = '1';
+            const select = document.createElement('select');
+            select.className = 'fairy-tile-select';
+            select.title = '切换底图';
+            select.setAttribute('aria-label', '切换底图');
+            for (const [key, set] of Object.entries(FAIRY_TILE_SETS)) {
+              const option = document.createElement('option');
+              option.value = key;
+              option.textContent = set.wgs84 ? `${set.label}（会偏移）` : set.label;
+              select.append(option);
+            }
+            select.value = fairyTileKey();
+            select.addEventListener('change', () => fairyApplyTileSet(select.value));
+            row.append(select);
+          }
+          // 瓦片下拉右边给一个「高德打开」：把这张卡的起终点交给高德重新算路。
+          // 高德 URI 不需要 key，所以这里直接拼 href，不经过服务端。
+          if (row.dataset.fairyOpen !== '1' && places.length >= 2) {
+            row.dataset.fairyOpen = '1';
+            const from = places[0];
+            const to = places[places.length - 1];
+            const open = document.createElement('a');
+            open.className = 'fairy-map-navlink';
+            open.textContent = '高德打开';
+            open.title = '用高德地图打开这张卡的首尾两点（高德会按自己的路况重算，不保证同一条路线）';
+            open.target = '_blank';
+            open.rel = 'noopener';
+            open.href = 'https://uri.amap.com/navigation'
+              + `?from=${from.lng},${from.lat},${encodeURIComponent(from.label)}`
+              + `&to=${to.lng},${to.lat},${encodeURIComponent(to.label)}`
+              + '&mode=car&policy=1&src=fairy-skin&coordinate=gaode&callnative=1';
+            row.append(open);
+          }
+          const anchors = [...host.querySelectorAll('a[href]')]
+            .filter((anchor) => FAIRY_MAP_LINK_HOST.test(anchor.getAttribute('href') ?? ''));
+          if (anchors.length === 0) continue;
+          section.dataset.fairyMapNav = '1';
+          for (const anchor of anchors) {
+            anchor.classList.add('fairy-map-navlink');
+            anchor.setAttribute('target', '_blank');
+            anchor.setAttribute('rel', 'noopener');
+            row.appendChild(anchor);
+          }
+        }
+      };
+      document.addEventListener('genui:fence-mounted', decorate);
+      const timer = window.setInterval(decorate, 2000);
+      decorate();
+      return () => {
+        document.removeEventListener('genui:fence-mounted', decorate);
+        window.clearInterval(timer);
+      };
+    }
+
+    // ── GenUI basemap tiles ────────────────────────────────────────────────
+    // Host-owned style: never let model JSON pick a tile source. Amap raster
+    // tiles are GCJ-02, so they line up with Amap MCP / fairy_map_* coordinates
+    // without a WGS84→GCJ-02 hop (OSM, Carto, MapTiler are all WGS84/WebMercator
+    // and would shift several hundred metres in Shanghai).
+    //   vector    webrd01-04  style=8  高德矢量标准（默认）
+    //   satellite webst01-04  style=6  高德卫星影像
+    // Switch per browser with ?fairy-tile=satellite (also kept in localStorage).
+    const AMAP_TILE_HOSTS = ['01', '02', '03', '04'];
+    const amapTiles = (host, style) => AMAP_TILE_HOSTS.map(
+      (n) => `https://${host}${n}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=${style}&x={x}&y={y}&z={z}`,
+    );
+    // 底图选项。高德栅格是 GCJ-02，和点位/折线严丝合缝；OSM 与 CARTO 是 WGS-84，
+    // 在同一张图上会整体偏 300–500 米，只作为"看路网形状"的备用底图，标注里写明。
+    const FAIRY_TILE_SETS = {
+      // 只保留两张：矢量（日常）与卫星（看地形/建筑）。OSM、CARTO 是 WGS-84，
+      // 与 GCJ-02 点位会整体偏移，混在切换器里只会制造错图，已移除。
+      vector: { label: '高德矢量', attribution: '高德地图', tiles: amapTiles('webrd', 8), maxzoom: 18 },
+      satellite: { label: '高德卫星', attribution: '高德卫星影像', tiles: amapTiles('webst', 6), maxzoom: 18 },
+    };
+    const FAIRY_TILE_STORAGE = 'fairy.tileSet';
+    function fairyTileKey() {
+      const pick = (value) => (typeof value === 'string' && Object.hasOwn(FAIRY_TILE_SETS, value) ? value : null);
+      try {
+        const fromQuery = pick(new URLSearchParams(window.location.search).get('fairy-tile'));
+        if (fromQuery !== null) {
+          try { window.localStorage.setItem(FAIRY_TILE_STORAGE, fromQuery); } catch (error) { /* private mode */ }
+          return fromQuery;
+        }
+        return pick(window.localStorage.getItem(FAIRY_TILE_STORAGE)) ?? 'vector';
+      } catch (error) {
+        return 'vector';
+      }
+    }
+    function fairyMapStyle() {
+      const key = fairyTileKey();
+      const set = FAIRY_TILE_SETS[key];
+      if (!set.tiles.length) {
+        return { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef2f6' } }] };
+      }
+      const sources = { base: { type: 'raster', tiles: set.tiles, tileSize: 256, maxzoom: set.maxzoom ?? 18, attribution: set.attribution } };
+      const layers = [{ id: 'base', type: 'raster', source: 'base' }];
+      if (set.overlay) {
+        sources.labels = { type: 'raster', tiles: set.overlay, tileSize: 256, maxzoom: set.maxzoom ?? 18 };
+        layers.push({ id: 'labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.9 } });
+      }
+      return { version: 8, sources, layers };
+    }
+    /** 运行时切底图：genui 的 map 卡片订阅了这份配置，改完会自动重建地图。 */
+    let fairyGenuiModule = null;
+    function fairyApplyTileSet(key) {
+      if (!Object.hasOwn(FAIRY_TILE_SETS, key)) return;
+      try { window.localStorage.setItem(FAIRY_TILE_STORAGE, key); } catch (error) { /* private mode */ }
+      try { fairyGenuiModule?.setGenuiMapConfig?.({ style: fairyMapStyle() }); } catch (error) { console.warn('[fairy-skin] tile switch failed', error); }
+    }
+
     function apply(ctx) {
+      fairyCtx = ctx;
+      // Startup restoration policy. ui-workspace registers its service after
+      // this plugin applies, so retry briefly instead of polling forever.
+      let restoreTimer = 0;
+      let restoreAttempts = 0;
+      const armRestorePolicy = () => {
+        let installed = false;
+        try { installed = installRestorePolicy(ctx); } catch (error) { installed = false; }
+        if (installed || restoreAttempts >= 80) { if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; } return; }
+        restoreAttempts += 1;
+      };
+      armRestorePolicy();
+      if (!restoreTimer) {
+        restoreTimer = setInterval(armRestorePolicy, 250);
+        if (typeof restoreTimer === 'object' && restoreTimer && typeof restoreTimer.unref === 'function') restoreTimer.unref();
+      }
+      if (typeof ctx.effect === 'function') {
+        ctx.effect(() => () => { if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; } });
+      }
+      // GenUI's browser half was vendored into this bundle (its own
+      // __ModuleLoader__.load registration). Materialise it with our ctx so its
+      // tool views and fence renderer mount. The input-dock chip, /panel
+      // command and achievement toasts were physically removed from the
+      // vendored bundle, so nothing needs to be filtered here.
+      let genuiModule = null;
+      let disposeGenui = null;
+      try {
+        genuiModule = require('@changfenhuang/dsh-genui');
+        fairyGenuiModule = genuiModule;
+        if (genuiModule && typeof genuiModule.apply === 'function') disposeGenui = genuiModule.apply(ctx);
+        // Host-owned basemap style (never from model JSON): Amap raster tiles
+        // are GCJ-02, matching Amap MCP coordinates, so markers/routes line up.
+        // Offline fallback remains when tiles fail or WebGL is unavailable.
+        if (genuiModule && typeof genuiModule.setGenuiMapConfig === 'function') {
+          genuiModule.setGenuiMapConfig({ style: fairyMapStyle() });
+        }
+      } catch (error) {
+        console.warn('[fairy-skin] genui client bridge failed', error);
+      }
+      try {
+        const stopMapNav = installMapNavLinks();
+        if (ctx && typeof ctx.effect === 'function') ctx.effect(() => stopMapNav, 'fairy-skin: map nav links');
+        else window.addEventListener('pagehide', stopMapNav, { once: true });
+      } catch (error) {
+        console.warn('[fairy-skin] map nav links failed', error);
+      }
+      // GenUI is independent of the visual skin switch, but its DOM renderer,
+      // prefetch listener and slot registrations still belong to this apply.
+      // Upstream returns an explicit disposer; never drop it on HMR/unload.
+      if (typeof disposeGenui === 'function') {
+        const dispose = disposeGenui;
+        if (ctx && typeof ctx.effect === 'function') {
+          ctx.effect(() => () => {
+            try { dispose(); } catch (error) { console.warn('[fairy-skin] genui dispose failed', error); }
+            try { genuiModule?.setGenuiMapConfig?.(undefined); } catch (error) { /* module may be gone */ }
+          }, 'fairy-skin: genui client');
+        } else {
+          window.addEventListener('pagehide', dispose, { once: true });
+        }
+      }
       // Master switch, persisted on the host (cross-device). The <head> marker
       // script publishes it synchronously; `fairySettings.enabled` is the
       // localStorage mirror used for first paint. Both mean the same thing.
@@ -628,6 +2532,17 @@
       }
       const cleanups = [];
       const track = (fn) => { if (typeof fn === 'function') cleanups.push(fn); };
+      // Workspace/sidebar navigation changes the host's main-view retention.
+      // Keep Fairy's own read account in step with that public Session signal.
+      try {
+        const sessions = ctx.get('sessions');
+        if (sessions?.list?.subscribe) {
+          track(sessions.list.subscribe(() => fairyMarkVisibleSessionSeen()));
+          fairyMarkVisibleSessionSeen();
+        }
+      } catch (error) {
+        console.warn('[fairy-skin] home read-state sync unavailable', error);
+      }
       ROOT.setAttribute('data-fairy-skin', 'on');
       // Boot timings stay available for diagnosis; decorative motion is held
       // back (data-fairy-perf="boot") until the page has painted and the
@@ -645,20 +2560,69 @@
       // Every write in this plugin is change-guarded: a setAttribute with the
       // same value still produces a mutation record, and repeating those on a
       // 500ms timer was the main source of needless main-thread work.
-      const setAttrIf = (node, name, value) => {
-        if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
-      };
       const toggleAttrIf = (node, name, on) => {
         if (node && node.hasAttribute(name) !== Boolean(on)) node.toggleAttribute(name, Boolean(on));
       };
+      // Assigned once the composer helpers exist: a visual-viewport change
+      // (IME, toolbar) must re-run the input height fit immediately, not on
+      // the next tap.
+      let viewportSyncHook = null;
 
       // Visual viewport height: tablets/mobile browsers report a smaller
       // visible area than 100dvh when a toolbar or IME is present.
+      let viewportSettlePasses = 0;
       const syncViewport = () => {
+        const wasKeyboard = ROOT.hasAttribute('data-fairy-keyboard');
         const vv = window.visualViewport;
         const candidates = [vv && vv.height, window.innerHeight, document.documentElement && document.documentElement.clientHeight].filter((n) => typeof n === 'number' && n > 0);
         const height = candidates.length ? Math.min.apply(null, candidates) : window.innerHeight;
-        ROOT.style.setProperty('--fairy-vvh', Math.round(height) + 'px');
+        const value = Math.round(height) + 'px';
+        if (ROOT.style.getPropertyValue('--fairy-vvh') !== value) ROOT.style.setProperty('--fairy-vvh', value);
+        // IME: the keyboard shrinks the *visual* viewport while 100dvh keeps
+        // the layout height, so the native composer seat stays behind the
+        // keyboard. Lift the seat by exactly the covered height. Keying the
+        // lift on a root attribute (not on a per-workspace node) makes a
+        // freshly mounted workspace inherit it on its first frame.
+        let coarse = false;
+        try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (error) { /* ignore */ }
+        const layoutHeight = window.innerHeight;
+        const visibleHeight = vv && vv.height ? vv.height : layoutHeight;
+        const offsetTop = vv && vv.offsetTop ? vv.offsetTop : 0;
+        const scale = vv && vv.scale ? vv.scale : 1;
+        // The keyboard covers `layoutHeight - visibleHeight`. offsetTop only
+        // says where the shrunken visual viewport sits inside the layout
+        // viewport: the host pans it to keep the focused input visible. Using
+        // it in the detection made a panned IME look like "no keyboard", which
+        // left the composer above the keyboard with the host's reserved
+        // context row showing as a gap. Pinch-zoom (scale ≠ 1) is not an IME.
+        const keyboardHeight = Math.max(0, Math.round(layoutHeight - visibleHeight));
+        const coveredBottom = Math.max(0, Math.round(layoutHeight - visibleHeight - offsetTop));
+        const keyboard = coarse && keyboardHeight > 120 && Math.abs(scale - 1) < 0.02;
+        // Fall back only to the part actually below the visual viewport when
+        // no card can be measured; otherwise a host pan would over-lift.
+        let inset = coveredBottom;
+        if (keyboard && typeof findComposerCard === 'function') {
+          const card = findComposerCard();
+          if (card) {
+            const previousInset = parseFloat(ROOT.style.getPropertyValue('--fairy-keyboard-inset')) || 0;
+            const rect = card.getBoundingClientRect();
+            const visibleBottom = visibleHeight + offsetTop;
+            // Signed: the host may have panned the card ABOVE the keyboard
+            // top (its reserved context row then shows as a gap). A negative
+            // lift moves the seat down until the card meets the IME; a
+            // positive one lifts a card still hidden behind it. Adding the
+            // previous transform back makes this converge across animation
+            // frames instead of accumulating.
+            inset = Math.round(rect.bottom + previousInset - visibleBottom);
+          }
+        }
+        const insetText = (keyboard ? inset : 0) + 'px';
+        if (ROOT.style.getPropertyValue('--fairy-keyboard-inset') !== insetText) {
+          ROOT.style.setProperty('--fairy-keyboard-inset', insetText);
+        }
+        toggleAttrIf(ROOT, 'data-fairy-keyboard', keyboard);
+        if (keyboard && !wasKeyboard) viewportSettlePasses = 3;
+        if (viewportSyncHook) viewportSyncHook();
       };
       syncViewport();
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
@@ -678,23 +2642,117 @@
         const kickTimer = window.setTimeout(kick, 350);
         track(() => window.clearTimeout(kickTimer));
       }
-      window.addEventListener('resize', syncViewport, { passive: true });
+      let viewportMeasureFrame = 0;
+      const scheduleViewportSync = () => {
+        if (viewportMeasureFrame) return;
+        viewportMeasureFrame = window.requestAnimationFrame(() => {
+          viewportMeasureFrame = 0;
+          syncViewport();
+          // The host can publish its final composer position a few frames
+          // after visualViewport. Re-measure a bounded number of times, then
+          // stop; the heartbeat remains the slow fallback.
+          if (ROOT.hasAttribute('data-fairy-keyboard') && viewportSettlePasses-- > 0) scheduleViewportSync();
+        });
+      };
+      // The host may scroll the focused composer into view after publishing
+      // the new visual viewport. Internal scroll does not bubble, so capture it
+      // and re-measure while the IME is open; otherwise the previous lift can
+      // survive and reopen the gap.
+      const onViewportScroll = () => {
+        if (ROOT.hasAttribute('data-fairy-keyboard')) scheduleViewportSync();
+      };
+      window.addEventListener('resize', scheduleViewportSync, { passive: true });
+      document.addEventListener('scroll', onViewportScroll, { capture: true, passive: true });
       if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', syncViewport);
-        window.visualViewport.addEventListener('scroll', syncViewport);
+        window.visualViewport.addEventListener('resize', scheduleViewportSync);
+        window.visualViewport.addEventListener('scroll', scheduleViewportSync);
       }
-      track(() => window.removeEventListener('resize', syncViewport));
+      track(() => {
+        if (viewportMeasureFrame) window.cancelAnimationFrame(viewportMeasureFrame);
+        window.removeEventListener('resize', scheduleViewportSync);
+        document.removeEventListener('scroll', onViewportScroll, { capture: true });
+      });
       track(() => {
         if (!window.visualViewport) return;
-        window.visualViewport.removeEventListener('resize', syncViewport);
-        window.visualViewport.removeEventListener('scroll', syncViewport);
+        window.visualViewport.removeEventListener('resize', scheduleViewportSync);
+        window.visualViewport.removeEventListener('scroll', scheduleViewportSync);
       });
 
-      // Tablets must not open the IME just because the hero composer mounts
-      // focused. Keep the keyboard closed until the user actually taps the
-      // input (or presses a key).
+      // Touch must not open the IME just because a composer mounts focused,
+      // or because a toolbar button refocuses it. Only a direct typing gesture
+      // grants focus permission; the send action takes that permission away
+      // again so the host's post-submit focus cannot raise the keyboard.
       let userInteracted = false;
-      const markInteraction = () => { userInteracted = true; };
+      let lastInputPointerAt = 0;
+      let lastInputPointerTarget = null;
+      let inputGestureSeq = 0;
+      let pendingEnterTimer = 0;
+      let pendingEnterSeq = 0;
+      let commandFocusActive = false;
+      let commandFocusTimer = 0;
+      let commandPickPending = false;
+      const cancelPendingEnter = () => {
+        pendingEnterSeq = 0;
+        if (pendingEnterTimer) window.clearTimeout(pendingEnterTimer);
+        pendingEnterTimer = 0;
+      };
+      const noteInputGesture = (input) => {
+        inputGestureSeq += 1;
+        lastInputPointerAt = Date.now();
+        lastInputPointerTarget = input;
+        cancelPendingEnter();
+      };
+      const hasFreshInputGesture = (card) => {
+        const active = document.activeElement?.closest?.('[data-composer-input]');
+        const expected = card?.querySelector?.('[data-composer-input]');
+        return Boolean(userInteracted && active && expected && active === expected
+          && lastInputPointerTarget === expected && Date.now() - lastInputPointerAt < 1500);
+      };
+      const markInteraction = (event) => {
+        const target = event.target;
+        if (event.type === 'keydown') {
+          if (target && target.closest && target.closest('[data-composer-input]')) {
+            if (event.key === 'Escape' && commandFocusActive) endCommandFocus();
+            else {
+              userInteracted = true;
+              if (event.key === 'Enter' && commandFocusActive) commandPickPending = true;
+            }
+          }
+          return;
+        }
+        if (!target || !target.closest) return;
+        if (target.closest('[data-composer-input]')) {
+          noteInputGesture(target.closest('[data-composer-input]'));
+          stopCommandFocusWatch();
+          userInteracted = true;
+          return;
+        }
+        const card = target.closest('[data-composer-card]');
+        // Blank card/input padding means "focus the editor". Buttons, menus,
+        // the height grip and send controls are not typing intent.
+        if (card && !target.closest('button, a, input, select, textarea, [role="button"], [data-composer-overlay], .fairy-input-grip')) {
+          noteInputGesture(card.querySelector('[data-composer-input]'));
+          stopCommandFocusWatch();
+          userInteracted = true;
+          return;
+        }
+        // Command options deliberately keep the editor focused (combobox
+        // pattern). A pick is explicit input intent: keep the scoped allowance
+        // through the pick, then transfer it to normal editor permission.
+        if (commandFocusActive && target.closest('[role="listbox"]')) {
+          if (target.closest('[role="option"]')) commandPickPending = true;
+          return;
+        }
+        // Permission is bound to the current typing gesture, not "ever tapped
+        // the editor". A toolbar tap / outside tap must revoke it so a later
+        // programmatic focus cannot raise the IME again.
+        inputGestureSeq += 1;
+        lastInputPointerAt = 0;
+        lastInputPointerTarget = null;
+        cancelPendingEnter();
+        userInteracted = false;
+        endCommandFocus();
+      };
       document.addEventListener('pointerdown', markInteraction, true);
       document.addEventListener('keydown', markInteraction, true);
       track(() => document.removeEventListener('pointerdown', markInteraction, true));
@@ -703,18 +2761,134 @@
         try { return window.matchMedia('(pointer: coarse)').matches; } catch (error) { return false; }
       };
       const closeIdleComposerFocus = () => {
-        if (!coarsePointer() || userInteracted) return;
+        if (!coarsePointer() || userInteracted || commandFocusActive) return;
         const active = document.activeElement;
-        if (active && active.closest && active.closest('[data-fairy-composer]')) {
+        // The host deliberately focuses the non-editable composer card on
+        // mobile after a run; that does not raise the IME and should stay.
+        if (active && active.closest && active.closest('[data-composer-input]')) {
           try { active.blur(); } catch (error) { /* ignore */ }
         }
       };
+      const stopCommandFocusWatch = () => {
+        commandFocusActive = false;
+        commandPickPending = false;
+        if (commandFocusTimer) window.clearTimeout(commandFocusTimer);
+        commandFocusTimer = 0;
+      };
+      const endCommandFocus = () => {
+        if (!commandFocusActive) return;
+        stopCommandFocusWatch();
+        userInteracted = false;
+        closeIdleComposerFocus();
+      };
+      const commandMenuOpen = () => {
+        let nodes = [];
+        try { nodes = [...document.querySelectorAll('[role="listbox"]')]; } catch (error) { return false; }
+        return nodes.some((node) => {
+          if (!node.isConnected) return false;
+          const rects = node.getClientRects?.();
+          if (rects && rects.length === 0) return false;
+          const style = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+          return !style || (style.display !== 'none' && style.visibility !== 'hidden');
+        });
+      };
+      const beginCommandFocus = (anchor) => {
+        endCommandFocus();
+        commandFocusActive = true;
+        commandPickPending = false;
+        userInteracted = false;
+        // The native command launcher focuses the editor before opening its
+        // combobox. Allow only that scoped focus; some host builds do not
+        // mirror aria-expanded onto the launcher, so the visible listbox is
+        // the authoritative close signal.
+        const check = () => {
+          commandFocusTimer = 0;
+          if (!commandFocusActive) return;
+          const anchorOpen = anchor && anchor.isConnected && anchor.getAttribute('aria-expanded') === 'true';
+          if (anchorOpen || commandMenuOpen()) {
+            commandFocusTimer = window.setTimeout(check, 250);
+            return;
+          }
+          if (commandPickPending) {
+            stopCommandFocusWatch();
+            userInteracted = true;
+            return;
+          }
+          endCommandFocus();
+        };
+        commandFocusTimer = window.setTimeout(check, 250);
+      };
+      track(() => { cancelPendingEnter(); stopCommandFocusWatch(); });
+      // Entering a conversation (or switching one) must not pop the IME: the
+      // host focuses the composer on mount, which on touch raises the
+      // keyboard. `userInteracted` is reset on every session switch, so the
+      // same guard that protects the hero also covers existing conversations;
+      // a real tap on the editor marks the interaction first and keeps it open.
+      const composerFocusGuard = (event) => {
+        const target = event.target;
+        if (!target || !target.closest || !target.closest('[data-composer-input]')) return;
+        if (userInteracted || commandFocusActive) return;
+        window.setTimeout(() => { if (!userInteracted && !commandFocusActive) closeIdleComposerFocus(); }, 0);
+      };
+      const releaseComposerFocus = (event) => {
+        const target = event.target;
+        if (target && target.closest && target.closest('[data-composer-input]')) userInteracted = false;
+      };
+      document.addEventListener('focusin', composerFocusGuard, true);
+      document.addEventListener('focusout', releaseComposerFocus, true);
+      track(() => document.removeEventListener('focusin', composerFocusGuard, true));
+      track(() => document.removeEventListener('focusout', releaseComposerFocus, true));
+      const suppressFocusAfterSend = () => {
+        cancelPendingEnter();
+        endCommandFocus();
+        if (!coarsePointer()) return;
+        userInteracted = false;
+        closeIdleComposerFocus();
+      };
+      const afterSendClick = (event) => {
+        const target = event.target;
+        if (target && target.closest && target.closest('.uV2eYG_primary, .fairy-send')) suppressFocusAfterSend();
+      };
+      const afterSendKey = (event) => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+        const target = event.target;
+        const input = target && target.closest ? target.closest('[data-composer-input]') : null;
+        if (!input) return;
+        const text = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+        if (!text.trim()) return;
+        // Enter may mean "newline" (host setting / command menu), not submit.
+        // A real send awaits nextPaint + Host acceptance before clearing the
+        // draft, so watch for either the native sending state or the committed
+        // clear. A new pointer gesture cancels this probe and keeps the IME.
+        cancelPendingEnter();
+        const seq = ++pendingEnterSeq;
+        const started = Date.now();
+        const check = () => {
+          pendingEnterTimer = 0;
+          if (seq !== pendingEnterSeq || !input.isConnected) return;
+          const next = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+          const card = input.closest('[data-composer-card]');
+          const sending = card && card.querySelector('.uV2eYG_primary[data-sending], .uV2eYG_primary[aria-busy="true"]');
+          if (!next.trim() || sending) {
+            suppressFocusAfterSend();
+            cancelPendingEnter();
+            return;
+          }
+          if (Date.now() - started < 15000) pendingEnterTimer = window.setTimeout(check, 50);
+          else cancelPendingEnter();
+        };
+        pendingEnterTimer = window.setTimeout(check, 50);
+      };
+      document.addEventListener('click', afterSendClick, true);
+      document.addEventListener('keydown', afterSendKey, true);
+      track(() => document.removeEventListener('click', afterSendClick, true));
+      track(() => document.removeEventListener('keydown', afterSendKey, true));
 
       // Decorated rows must not steal focus into the composer (on touch this
       // pops the IME before the native menu opens).
       const preventWingFocus = (event) => {
         const target = event.target && event.target.closest
-          ? event.target.closest('.fairy-wing-l, .fairy-wing-r, .fairy-chip, .fairy-wrow-model, .fairy-wrow-think, .fairy-footer-action, .fairy-wave, .fairy-slider')
+          ? event.target.closest('.fairy-wing-l, .fairy-wing-r, .fairy-chip, .fairy-wrow-model, .fairy-wrow-think, .fairy-footer-action, .fairy-balance-action, .fairy-wave, .fairy-slider')
           : null;
         if (!target) return;
         if (event.target.closest && event.target.closest('[data-composer-input]')) return;
@@ -775,18 +2949,36 @@
       const readyFallback = window.setTimeout(markReady, 1400);
       track(() => window.clearTimeout(readyFallback));
       // The host early.css hides [data-composer-card] until data-fairy-ready
-      // is set, and the only setter needs both wings connected. On a restore
-      // (or a HMR rebuild) where wings never attach, the whole composer —
-      // including the native STOP button — stayed hidden and unpausable.
-      // Bound that gate: once the card actually exists, reveal it even if the
-      // decorative wings did not finish. This only affects visibility; the
-      // wings still fill in normally when they can.
+      // is set. That gate used to be a single 1.2 s one-shot: on a slow cold
+      // load, a session restore, or a phone that mounts the chat panel later
+      // than 1.2 s, no card existed at the moment of the check, the attribute
+      // was never set, and the whole composer — text field and native STOP
+      // button — stayed invisible for the rest of the session ("输入框丢失").
+      // Reveal must be idempotent and event-driven, phrased as "set once the
+      // card exists", never "set if the card exists right now".
       const revealGate = () => {
-        if (ROOT.hasAttribute('data-fairy-ready')) return;
-        if (document.querySelector('[data-composer-card]')) ROOT.setAttribute('data-fairy-ready', 'watchdog');
+        if (ROOT.hasAttribute('data-fairy-ready')) return true;
+        if (!document.querySelector('[data-composer-card]')) return false;
+        ROOT.setAttribute('data-fairy-ready', 'watchdog');
+        return true;
       };
-      const gateFallback = window.setTimeout(revealGate, 1200);
-      track(() => window.clearTimeout(gateFallback));
+      // Cheap bounded polls cover gradual mounts; the observer covers anything
+      // later (panel opened after settings, restored session, route change).
+      // Character data is not observed, so streaming tokens cost nothing.
+      const gatePolls = [250, 700, 1500, 3000, 6000].map((delay) => window.setTimeout(revealGate, delay));
+      track(() => gatePolls.forEach((timer) => window.clearTimeout(timer)));
+      let gateObserver = null;
+      let gateObserverStop = 0;
+      const dropGateObserver = () => {
+        if (gateObserver) { gateObserver.disconnect(); gateObserver = null; }
+        window.clearTimeout(gateObserverStop);
+      };
+      if (typeof MutationObserver === 'function') {
+        gateObserver = new MutationObserver(() => { if (revealGate()) dropGateObserver(); });
+        gateObserver.observe(document.body, { childList: true, subtree: true });
+        gateObserverStop = window.setTimeout(dropGateObserver, 30000);
+        track(dropGateObserver);
+      }
       if (typeof window.requestIdleCallback === 'function') {
         const idle = window.requestIdleCallback(markReady, { timeout: 1200 });
         track(() => { try { window.cancelIdleCallback(idle); } catch (error) { /* ignore */ } });
@@ -806,8 +2998,40 @@
         register('sidebar.brand.mark', FairyBrandEye);
         register('sidebar.brand.name', FairyBrandName);
         register('conversation.hero.brand.mark', FairyHero);
-        register('sidebar.footer.action', FairyFooterAction, { id: 'fairy-footer', order: 29 });
+        register('sidebar.footer.action', FairyFooterBalanceAction, { id: 'fairy-footer', order: 29 });
+        register('sidebar.panellist', FairySessionManagerNavIcon, { id: 'session-manager', order: 24, label: () => '会话与工作区' });
+        register('main', FairySessionManagerPage, { key: 'session-manager' });
+        register('sidebar.panellist', FairyTodoNavIcon, { id: 'fairy-todos', order: 26, label: () => '待办' });
+        register('main', FairyTodoPage, { key: 'fairy-todos' });
         register('settings.section', FairySettingsCard, { id: 'fairy', order: 24, label: () => 'Fairy' });
+      }
+
+      // OAuth returns to /ds/, not necessarily to the todo page. Consume the
+      // result globally, then open 待办 when its sidebar button finishes
+      // mounting so the user sees the sync outcome instead of a silent home.
+      const feishuResult = new URLSearchParams(window.location.search).get('feishu');
+      if (feishuResult) {
+        const params = new URLSearchParams(window.location.search);
+        const reason = params.get('reason') || '';
+        params.delete('feishu');
+        params.delete('reason');
+        const query = params.toString();
+        window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+        notifyFairy(feishuResult === 'calendar-authorized' ? '飞书日历已授权并同步' : reason || '飞书日历授权失败');
+        let tries = 0;
+        const openTodos = () => {
+          const button = [...document.querySelectorAll('.hHd-Xa_panelEntry button')]
+            .find((node) => node.getAttribute('aria-label') === '待办');
+          if (!button) return false;
+          button.click();
+          return true;
+        };
+        if (!openTodos()) {
+          const timer = window.setInterval(() => {
+            if (openTodos() || ++tries >= 24) window.clearInterval(timer);
+          }, 250);
+          track(() => window.clearInterval(timer));
+        }
       }
 
       // The session/workspace manager client is vendored but loaded lazily
@@ -826,8 +3050,36 @@
             try {
               const factory = window.__fairySessionManagerFactory;
               if (typeof factory !== 'function') throw new Error('session manager factory missing');
-              const manager = factory(require);
-              if (manager && typeof manager.apply === 'function') manager.apply(ctx);
+              // DSH 0.2.3 folded @deepseek-ai/dsh-client-ui-primitives into the
+              // shell bundle instead of registering it as a client module, so
+              // the vendored manager's unguarded require() throws here and the
+              // bottom-left button silently dies. Supply a minimal shim: the
+              // manager only needs Tooltip (optional) and icon components.
+              const managerRequire = (id) => {
+                if (id !== '@deepseek-ai/dsh-client-ui-primitives') return require(id);
+                try { return require(id); } catch (error) {
+                  const icon = (props) => React.createElement('span', {
+                    'aria-hidden': 'true',
+                    style: { display: 'inline-block', width: (props && props.size) || 14, height: (props && props.size) || 14 },
+                  });
+                  return new Proxy({}, { get: (target, key) => (key === 'Tooltip' ? undefined : icon) });
+                }
+              };
+              const manager = factory(managerRequire);
+              window.__fairySessionManager = manager;
+              if (manager && typeof manager.apply === 'function') {
+                // The manager declares inject: [slots, sessions, workspaces,
+                // locale, uiWorkspace]. Applying it on our own ctx throws
+                // "cannot get property locale without inject" — Cordis only
+                // exposes injected services to an active fiber. Give it a
+                // child fiber with exactly the services it declares.
+                const child = ctx.plugin({
+                  name: 'fairy-session-manager-client',
+                  inject: Array.isArray(manager.inject) ? manager.inject : [],
+                  apply(scope) { manager.apply(scope); },
+                });
+                if (child && typeof child.dispose === 'function') track(() => child.dispose());
+              }
               window.__fairySessionManagerLoaded = true;
               resolve(true);
             } catch (error) {
@@ -837,7 +3089,7 @@
           };
           script.onerror = () => resolve(false);
           document.head.appendChild(script);
-        });
+        }).finally(() => { smLoading = null; });
         return smLoading;
       };
       window.__fairyEnsureSessionManager = ensureSessionManager;
@@ -893,7 +3145,11 @@
         setAttrIf(ROOT, 'data-fairy-theme', dark ? 'dark' : 'light');
         const pref = fairySettings.motion;
         const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-        const low = pref === 'low' ? true : pref === 'full' ? false : (motionMq.matches || saveData() || weak);
+        // Automated/headless pages do not need decorative paint. Keeping them
+        // on full effects makes leaked Playwright tabs burn CPU and GPU even
+        // while the user works in another tab.
+        const automated = navigator.webdriver === true;
+        const low = pref === 'low' ? true : pref === 'full' ? false : (motionMq.matches || saveData() || weak || automated);
         const nextFx = low ? 'low' : 'full';
         const prevFx = ROOT.getAttribute('data-fairy-fx');
         setAttrIf(ROOT, 'data-fairy-fx', nextFx);
@@ -948,21 +3204,22 @@
       // ours or the shell's — can outrank. The numbers come from the tokens on
       // <html>, read on every call so the sheet stays their only definition; the
       // fallbacks only apply before the skin's stylesheet has landed.
-      const phoneToken = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-      const phonePx = (name, fallback) => {
-        const value = parseFloat(phoneToken(name, ''));
-        return Number.isFinite(value) ? value : fallback;
-      };
       const phoneRecipe = () => {
-        const height = phonePx('--fairy-chip-h', 28);
-        const padTop = phonePx('--fairy-row-pad-top', 6);
+        const style = getComputedStyle(document.documentElement);
+        const token = (name, fallback) => style.getPropertyValue(name).trim() || fallback;
+        const px = (name, fallback) => {
+          const value = parseFloat(token(name, ''));
+          return Number.isFinite(value) ? value : fallback;
+        };
+        const height = px('--fairy-chip-h', 28);
+        const padTop = px('--fairy-row-pad-top', 6);
         return {
           height,
           padTop,
           total: height + padTop,
-          font: phoneToken('--fairy-chip-font', '11px'),
-          radius: phonePx('--fairy-chip-radius', 7),
-          padX: phonePx('--fairy-chip-pad-x', 8),
+          font: token('--fairy-chip-font', '11px'),
+          radius: px('--fairy-chip-radius', 7),
+          padX: px('--fairy-chip-pad-x', 8),
         };
       };
       const lockPhoneControl = (node, recipe, square) => {
@@ -1021,10 +3278,18 @@
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fn(); }
         });
       };
-      const clickNative = (selector) => {
-        const node = document.querySelector(selector);
-        if (node) node.click();
-        return Boolean(node);
+      const openAttachmentPicker = (card) => {
+        const input = card?.querySelector('input[type="file"]');
+        if (input) { input.click(); return true; }
+        const add = card?.querySelector('.uV2eYG_add') || document.querySelector('.uV2eYG_add');
+        if (!add) return false;
+        add.click();
+        window.setTimeout(() => {
+          const item = [...document.querySelectorAll('[role="menuitem"], button')]
+            .find((node) => /^(File|添加文件|文件|Add file)(?:\s|$)/i.test((node.innerText || '').trim()));
+          if (item) item.click();
+        }, 150);
+        return true;
       };
       const LABELS = {
         'Standard mode': '标准模式',
@@ -1041,45 +3306,132 @@
       };
       const displayLabel = (label) => LABELS[label] || label;
       // Native menu anchoring — one path for all three host menus.
-      // The host positions its workspace / preset / permission portals with
-      // CSS anchor positioning: the portal carries a `position-anchor` pointing
-      // at a hidden trigger's dynamically generated `anchor-name`. We mirror
-      // that name onto the visible chip (in DOM after the trigger, so it wins
-      // the shared-name resolution) and let the host's own layout place the
-      // menu over the chip — no coordinates, no timers, no hide guard.
-      // The observer reads only from the portal nodes that were JUST added, so
-      // it never picks an exiting stale portal and needs no text-pattern guess;
-      // its callback is a microtask, so the first frame is already anchored.
+      // The host positions its workspace / permission portals with CSS anchor
+      // positioning: the portal carries a `position-anchor` pointing at a hidden
+      // trigger's dynamically generated `anchor-name`. We mirror that name onto
+      // the visible chip (later in DOM, so it wins shared-name resolution) and
+      // let the host layout place the menu. A one-shot pending anchor ensures
+      // only the portal opened by this click can claim the chip.
       const anchorSupported = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
         && CSS.supports('anchor-name', '--fairy-probe');
       let nativeAnchorChip = null;
+      let activeNativePortal = null;
+      let pendingNativeMenu = null;
+      let pendingNativeTimer = 0;
       let anchorWarned = false;
-      const isMenuPortal = (node) => node && node.nodeType === 1
-        && (node.matches ? node.matches('[class*="_surface_"], [role="menu"]') : false)
-        && (getComputedStyle(node).positionAnchor || '').indexOf('--dsh-menu-trigger-') === 0;
-      const applyNativeAnchor = (portal) => {
-        if (!nativeAnchorChip || !nativeAnchorChip.isConnected || !isMenuPortal(portal)) return;
-        const name = getComputedStyle(portal).positionAnchor;
-        if (name && nativeAnchorChip.style.getPropertyValue('anchor-name') !== name) {
-          nativeAnchorChip.style.setProperty('anchor-name', name, 'important');
+      const readAnchorName = (node) => {
+        if (!node) return '';
+        const inline = node.style && node.style.getPropertyValue ? node.style.getPropertyValue('anchor-name') : '';
+        const computed = typeof getComputedStyle === 'function' ? (getComputedStyle(node).anchorName || '') : '';
+        const name = inline || computed;
+        return name === 'none' ? '' : name;
+      };
+      const readPortalAnchor = (portal) => {
+        if (!portal) return '';
+        const inline = portal.style && portal.style.getPropertyValue ? portal.style.getPropertyValue('position-anchor') : '';
+        const computed = typeof getComputedStyle === 'function' ? (getComputedStyle(portal).positionAnchor || '') : '';
+        const name = inline || computed;
+        return name === 'none' || name === 'normal' ? '' : name;
+      };
+      const readTriggerAnchor = (trigger) => {
+        for (let node = trigger, depth = 0; node && depth < 8; node = node.parentElement, depth += 1) {
+          const name = readAnchorName(node);
+          if (name) return name;
+          if (node.matches && node.matches('[data-composer-card], body')) break;
+        }
+        return '';
+      };
+      const clearActiveNativeAnchor = () => {
+        if (nativeAnchorChip && nativeAnchorChip.isConnected) nativeAnchorChip.style.removeProperty('anchor-name');
+        nativeAnchorChip = null;
+        activeNativePortal = null;
+      };
+      const acceptNativePortal = (portal, pending) => {
+        pendingNativeMenu = null;
+        if (pendingNativeTimer) window.clearTimeout(pendingNativeTimer);
+        pendingNativeTimer = 0;
+        nativeAnchorChip = pending.chip;
+        activeNativePortal = portal;
+        return pending;
+      };
+      // Only the first portal opened by a Fairy chip may consume the pending
+      // anchor. When the host exposes anchor names, also require the portal's
+      // position-anchor to equal the clicked trigger's anchor-name; this keeps
+      // unrelated body portals (TaskMenu, plugin menus) on their own anchors.
+      const claimNativePortal = (portal, onAccept) => {
+        const pending = pendingNativeMenu;
+        if (!pending || Date.now() > pending.expiresAt) { pendingNativeMenu = null; return null; }
+        const portalName = readPortalAnchor(portal);
+        const triggerName = readTriggerAnchor(pending.trigger);
+        const accept = () => {
+          acceptNativePortal(portal, pending);
+          onAccept(portal, pending);
+          return pending;
+        };
+        if (portalName && triggerName) return portalName === triggerName ? accept() : null;
+        // The host may set the trigger name in a passive effect after the
+        // portal mounts. The pending anchor is already one-shot and tied to
+        // this click, so place immediately rather than showing one wrong frame.
+        return accept();
+      };
+      const clearRemovedNativePortal = (records) => {
+        if (!activeNativePortal) return;
+        for (const record of records) {
+          for (const node of record.removedNodes) {
+            if (node === activeNativePortal || (node.contains && node.contains(activeNativePortal))) {
+              clearActiveNativeAnchor();
+              return;
+            }
+          }
+        }
+      };
+      const cancelPendingNativeMenu = () => {
+        pendingNativeMenu = null;
+        if (pendingNativeTimer) window.clearTimeout(pendingNativeTimer);
+        pendingNativeTimer = 0;
+      };
+      document.addEventListener('pointerdown', cancelPendingNativeMenu, true);
+      document.addEventListener('keydown', cancelPendingNativeMenu, true);
+      track(() => {
+        document.removeEventListener('pointerdown', cancelPendingNativeMenu, true);
+        document.removeEventListener('keydown', cancelPendingNativeMenu, true);
+        cancelPendingNativeMenu();
+      });
+      // The portal is identified by the job it does, not by its class name:
+      // the host marks it with an inline `position-anchor` aimed at the trigger
+      // it belongs to. CSS-module names are rehashed every host build, and a
+      // searchable menu (the workspace picker) renders without `role="menu"`,
+      // so the old `_surface_` / role probe missed exactly that portal and left
+      // it anchored to the host's own hidden trigger.
+      const portalWithAnchor = (node) => (node && node.nodeType === 1 && node.style
+        && readPortalAnchor(node).indexOf('--dsh-menu-trigger-') === 0 ? node : null);
+      const isMenuPortal = (node) => portalWithAnchor(node) !== null;
+      const applyNativeAnchor = (portal, pending) => {
+        if (!pending || !pending.chip || !pending.chip.isConnected || !isMenuPortal(portal)) return;
+        const name = readPortalAnchor(portal);
+        if (name && pending.chip.style.getPropertyValue('anchor-name') !== name) {
+          pending.chip.style.setProperty('anchor-name', name, 'important');
         }
       };
       const portalInNodes = (nodes) => {
         for (const node of nodes) {
           if (node.nodeType !== 1) continue;
-          if (isMenuPortal(node)) return node;
+          const self = portalWithAnchor(node);
+          if (self) return self;
           if (node.querySelector) {
-            const hit = node.querySelector('[class*="_surface_"], [role="menu"]');
-            if (isMenuPortal(hit)) return hit;
+            const found = portalWithAnchor(node.querySelector('[style*="position-anchor"]'));
+            if (found) return found;
           }
         }
         return null;
       };
       const nativeAnchorObserver = anchorSupported && typeof MutationObserver === 'function'
         ? new MutationObserver((records) => {
+            clearRemovedNativePortal(records);
+            if (!pendingNativeMenu) return;
             for (const record of records) {
               const portal = portalInNodes(record.addedNodes);
-              if (portal) { applyNativeAnchor(portal); return; }
+              if (portal && claimNativePortal(portal, applyNativeAnchor)) return;
             }
           })
         : null;
@@ -1094,21 +3446,37 @@
         // (never a broken coordinate guess).
         console.warn('[fairy-skin] CSS anchor positioning unavailable; using JS menu placement');
       }
-      const openNativeMenu = (anchor, clickFn) => {
-        if (nativeAnchorChip && nativeAnchorChip.isConnected) nativeAnchorChip.style.removeProperty('anchor-name');
-        nativeAnchorChip = anchor || null;
-        clickFn(); // host mounts a fresh portal into body; the observer above anchors it
+      const openNativeMenu = (anchor, trigger, clickFn) => {
+        clearActiveNativeAnchor();
+        cancelPendingNativeMenu();
+        pendingNativeMenu = anchor && trigger
+          ? { chip: anchor, trigger, expiresAt: Date.now() + 1200 }
+          : null;
+        if (pendingNativeMenu) {
+          pendingNativeTimer = window.setTimeout(cancelPendingNativeMenu, 1200);
+        }
+        clickFn(); // host mounts a fresh portal into body; only it may consume the pending anchor
       };
       // openWorkspaceMenu reports whether the host exposed a trigger at all;
       // the desktop row falls back to a static label when it did not.
       const openWorkspaceMenu = (anchor) => {
         const trigger = workspaceTrigger();
         if (!trigger) return false;
-        openNativeMenu(anchor, () => trigger.click());
+        openNativeMenu(anchor, trigger, () => trigger.click());
         return true;
       };
-      const openModeMenu = (anchor) => openNativeMenu(anchor, () => clickNative('.cubgiG_seat'));
-      const openPermissionMenu = (anchor) => openNativeMenu(anchor, () => clickNative('[data-slot="conversation.input.permission"] button'));
+      const openModeMenu = (anchor) => {
+        const trigger = document.querySelector('.cubgiG_seat');
+        if (!trigger) return false;
+        openNativeMenu(anchor, trigger, () => trigger.click());
+        return true;
+      };
+      const openPermissionMenu = (anchor) => {
+        const trigger = document.querySelector('[data-slot="conversation.input.permission"] button');
+        if (!trigger) return false;
+        openNativeMenu(anchor, trigger, () => trigger.click());
+        return true;
+      };
 
       // One placement routine for every fairy-owned popover: clamp the width,
       // prefer opening above the anchor, flip below when there is no room,
@@ -1140,48 +3508,86 @@
       };
 
       // WebView fallback for hosts without CSS anchor positioning: the host
-      // mounts its workspace / preset / permission portal at the hidden native
-      // trigger (bottom-left on phone) instead of over the Fairy chip the user
-      // tapped. Reposition the freshly mounted portal with the same routine our
-      // own popovers use. The anchor-supported path above is untouched, and only
-      // a newly added native menu portal is matched (never our own popovers,
-      // which carry no `_portal_` class).
+      // mounts its workspace / permission portal at the hidden native trigger
+      // instead of over the Fairy chip the user tapped. Reposition the freshly
+      // mounted portal with the same routine our own popovers use. Only the
+      // no-anchor branch installs this coordinate tracker; both branches share
+      // the one-shot pending-anchor ownership check above.
       if (!anchorSupported && typeof MutationObserver === 'function') {
-        const fallbackPortalIn = (nodes) => {
-          for (const node of nodes) {
-            if (node.nodeType !== 1) continue;
-            if (node.matches && node.matches('[role="menu"][class*="_portal_"]')) return node;
-            if (node.querySelector) {
-              const hit = node.querySelector('[role="menu"][class*="_portal_"]');
-              if (hit) return hit;
-            }
-          }
-          return null;
-        };
+        // Same portal probe as the anchor branch: the host still writes
+        // `position-anchor` even where the CSS cannot use it.
+        const fallbackPortalIn = portalInNodes;
         const placeNativePortal = (portal, chip) => {
           if (!portal || !portal.isConnected || !chip || !chip.isConnected) return;
           placeFloating(portal, chip);
         };
         let lastPortal = null;
+        let lastChip = null;
+        let portalFrame = 0;
+        let portalResizeObserver = null;
+        const clearPortalTracking = () => {
+          if (portalFrame) window.cancelAnimationFrame(portalFrame);
+          portalFrame = 0;
+          if (portalResizeObserver) portalResizeObserver.disconnect();
+          portalResizeObserver = null;
+          window.removeEventListener('resize', schedulePortalPlacement);
+          if (window.visualViewport) {
+            window.visualViewport.removeEventListener('resize', schedulePortalPlacement);
+            window.visualViewport.removeEventListener('scroll', schedulePortalPlacement);
+          }
+        };
+        const schedulePortalPlacement = () => {
+          if (portalFrame) return;
+          portalFrame = window.requestAnimationFrame(() => {
+            portalFrame = 0;
+            if (lastPortal && lastPortal.isConnected && lastChip && lastChip.isConnected) {
+              placeNativePortal(lastPortal, lastChip);
+            }
+          });
+        };
+        const trackNativePortal = (portal, pending) => {
+          const chip = pending && pending.chip;
+          clearPortalTracking();
+          lastPortal = portal;
+          lastChip = chip;
+          placeNativePortal(portal, chip);
+          // Workspace items can arrive after the first paint. A one-shot rAF
+          // only caught fonts; when the menu grew later it stayed anchored to
+          // its old top and appeared far from the chip. Track size changes for
+          // the whole open lifetime, plus viewport/anchor movement.
+          if (typeof ResizeObserver === 'function') {
+            portalResizeObserver = new ResizeObserver(schedulePortalPlacement);
+            portalResizeObserver.observe(portal);
+            if (chip) portalResizeObserver.observe(chip);
+          }
+          window.addEventListener('resize', schedulePortalPlacement, { passive: true });
+          if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', schedulePortalPlacement);
+            window.visualViewport.addEventListener('scroll', schedulePortalPlacement);
+          }
+          schedulePortalPlacement();
+        };
         const fallbackObserver = new MutationObserver((records) => {
+          clearRemovedNativePortal(records);
+          for (const record of records) {
+            for (const node of record.removedNodes) {
+              if (lastPortal && (node === lastPortal || (node.contains && node.contains(lastPortal)))) {
+                clearPortalTracking();
+                lastPortal = null;
+                lastChip = null;
+              }
+            }
+          }
+          if (!pendingNativeMenu) return;
           let portal = null;
           for (const record of records) {
             portal = fallbackPortalIn(record.addedNodes);
             if (portal) break;
           }
-          if (!portal) return;
-          const chip = nativeAnchorChip;
-          lastPortal = portal;
-          placeNativePortal(portal, chip);
-          // One correction pass after layout settles (late font/token changes).
-          window.requestAnimationFrame(() => {
-            if (lastPortal === portal && portal.isConnected && nativeAnchorChip === chip) {
-              placeNativePortal(portal, chip);
-            }
-          });
+          if (portal) claimNativePortal(portal, trackNativePortal);
         });
         fallbackObserver.observe(document.body, { childList: true, subtree: true });
-        track(() => fallbackObserver.disconnect());
+        track(() => { clearPortalTracking(); fallbackObserver.disconnect(); });
       }
 
       // composer wings ────────────────────────────────────────────────────
@@ -1193,17 +3599,23 @@
       let swipeBusyUntil = 0;
       let cachedModeLabel = (() => { try { return window.localStorage.getItem('dsh-fairy-mode-label') || ''; } catch (error) { return ''; } })();
       let sendToastTimer = 0;
+      let toastNode = null;
       const showFairyToast = (text) => {
-        let toast = document.querySelector('.fairy-toast[data-open]');
-        if (!toast) {
-          toast = make('div', 'fairy-toast', { role: 'status' });
-          document.body.appendChild(toast);
+        if (!toastNode?.isConnected) {
+          toastNode = make('div', 'fairy-toast', { role: 'status' });
+          document.body.appendChild(toastNode);
         }
-        toast.textContent = text;
-        toast.setAttribute('data-open', '');
+        toastNode.textContent = text;
+        toastNode.setAttribute('data-open', '');
         window.clearTimeout(sendToastTimer);
-        sendToastTimer = window.setTimeout(() => toast.removeAttribute('data-open'), 2600);
+        sendToastTimer = window.setTimeout(() => toastNode.removeAttribute('data-open'), 2600);
       };
+      fairyToastSink = showFairyToast;
+      track(() => {
+        window.clearTimeout(sendToastTimer);
+        toastNode?.remove();
+        if (fairyToastSink === showFairyToast) fairyToastSink = null;
+      });
 
       // ── scheduled send ─────────────────────────────────────────────────
       // Each scheduled item keeps the draft text it was created with, so a
@@ -1225,7 +3637,7 @@
       };
       let timerBar = null;
       let timerPop = null;
-      const composerCardNode = () => document.querySelector('[data-composer-card]');
+      const composerCardNode = findComposerCard;
       const composerInputNode = () => {
         const card = composerCardNode();
         return card ? card.querySelector('[data-composer-input]') : null;
@@ -1270,6 +3682,223 @@
           return applied || (!value && !readComposerText().trim());
         } catch (error) { return false; }
       };
+
+      // Prompt optimization: a small button in the composer's bottom-right
+      // (the input.right slot, immediately left of the native send). The host
+      // route owns the model call and the credentials; this side only moves
+      // the draft text and the session's current model out, and the rewritten
+      // prompt back in. Once rewritten the button becomes Undo; editing the
+      // draft substantially turns it back into Optimize so Undo can never
+      // clobber later work.
+      // opencodego needs a session id on every auxiliary LLM call. On an
+      // existing conversation borrow the host's own id; on the hero/new-chat
+      // screen use a stable per-browser id so the button still works.
+      const optimizeSessionId = () => {
+        const fromDom = findVisibleConversationId();
+        if (fromDom) return fromDom;
+        try {
+          let sid = window.localStorage.getItem('dsh-fairy-optimize-sid');
+          if (!sid) {
+            sid = 'fairy-' + (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now()));
+            window.localStorage.setItem('dsh-fairy-optimize-sid', sid);
+          }
+          return sid;
+        } catch (error) {
+          return 'fairy-' + Date.now();
+        }
+      };
+
+      // The model currently selected in this session's composer. The host uses
+      // it for the rewrite unless a Fairy setting overrides it. No credentials
+      // are involved — only the provider/model ids already visible in the UI.
+      const currentOptimizeModel = () => {
+        try {
+          return readCurrentModel(ctx.get('modelDirectories'), activeSessionId());
+        } catch (error) { return null; }
+      };
+
+      // The pair the Host will actually call: a fixed Fairy setting wins, else
+      // the composer selection. Reported in the toast so "which provider ran?"
+      // is answerable without opening settings.
+      const effectiveOptimizeModel = () => {
+        if (fairySettings.optimizeProvider && fairySettings.optimizeModel) {
+          return fairySettings.optimizeProvider + ' · ' + fairySettings.optimizeModel;
+        }
+        const live = currentOptimizeModel();
+        if (live) return live.provider + ' · ' + live.model;
+        return '宿主默认模型';
+      };
+
+      // Writing into the composer is not observable synchronously: Lexical
+      // applies execCommand's beforeinput on the next frame, and execCommand
+      // reports success even when the editor ignored the command. The draft
+      // after a settled frame is the only trustworthy signal, so every rewrite
+      // is verified here instead of trusting the return value.
+      // The host exposes inputActions.setDraft to this slot (uiSession.provide
+      // resolves `inputActions: shell.actions` for every session-scoped slot).
+      // It mutates Lexical with a discrete update and NEVER focuses the editor,
+      // so it works identically in a fresh hero conversation and on touch,
+      // without triggering the §17 IME guard or popping the keyboard. The DOM
+      // path (focus + execCommand) is only a fallback for hosts that omit it.
+      const hostDraftWriter = (props) => {
+        const actions = props && props.inputActions;
+        if (actions && typeof actions.setDraft === 'function') {
+          return (value) => {
+            try { actions.setDraft(value); return true; } catch (error) { return false; }
+          };
+        }
+        return writeComposerText;
+      };
+      const writeComposerTextVerified = async (value, write = writeComposerText) => {
+        // Whitespace is presentation here: Lexical renders the rewrite as
+        // paragraphs and innerText differs from the source text in line
+        // breaks, so comparing raw strings declared a landed write a failure.
+        const flat = (text) => String(text || '').replace(/[\s\u00a0]+/g, '');
+        const same = () => flat(readComposerText()) === flat(value);
+        const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+        // Poll instead of sampling one frame: Lexical commits a long paste
+        // ~100-300ms after beforeinput, so a two-frame check declared failure
+        // on writes that had in fact landed.
+        const settle = async () => {
+          for (let i = 0; i < 15; i += 1) { await wait(40); if (same()) return true; }
+          return false;
+        };
+        if (!write(value)) return false;
+        if (await settle()) return true;
+        // One retry: a first insert can land while Lexical is still restoring
+        // focus, which drops the text without an error.
+        if (!write(value)) return false;
+        return settle();
+      };
+
+      // Cheap character-multiset Dice distance: O(n+m) even on a 12k-char draft.
+      // "Edited too much" means more than ~35% of the characters changed, so a
+      // small tweak keeps Undo available while a rewrite drops it.
+      const optimizeDiverged = (a, b) => {
+        if (a === b) return false;
+        const bag = new Map();
+        for (const ch of a) bag.set(ch, (bag.get(ch) || 0) + 1);
+        let same = 0;
+        for (const ch of b) {
+          const left = bag.get(ch) || 0;
+          if (left > 0) { bag.set(ch, left - 1); same += 1; }
+        }
+        const denom = a.length + b.length;
+        return denom > 0 && 1 - (2 * same) / denom > 0.35;
+      };
+
+      function FairyOptimizeButton(props) {
+        const write = hostDraftWriter(props);
+        const [busy, setBusy] = React.useState(false);
+        const [undo, setUndo] = React.useState(null);
+        // Watch the composer while an undo snapshot is live. Our own writes
+        // fire 'input' too, but their text equals the snapshot, so they are
+        // ignored; real edits that diverge past the threshold drop the undo.
+        React.useEffect(() => {
+          if (!undo) return undefined;
+          const check = () => {
+            const now = readComposerText().trim();
+            if (now !== undo.optimized && optimizeDiverged(now, undo.optimized)) setUndo(null);
+          };
+          // Some editors (Lexical) do not surface every change as a bubbling
+          // input event; the cheap poll makes the guard independent of that.
+          const timer = window.setInterval(check, 600);
+          document.addEventListener('input', check, true);
+          return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('input', check, true);
+          };
+        }, [undo]);
+        const run = async (event) => {
+          event.preventDefault(); event.stopPropagation();
+          if (busy) return;
+          if (undo) {
+            if (!(await writeComposerTextVerified(undo.original, write))) { showFairyToast('撤回失败，原文已保留在输入框'); return; }
+            setUndo(null);
+            showFairyToast('已撤回优化');
+            return;
+          }
+          const text = readComposerText().trim();
+          if (!text) { showFairyToast('请先输入要优化的内容'); return; }
+          setBusy(true);
+          try {
+            const response = await window.fetch('/fairy-skin/optimize-prompt', {
+              method: 'POST', credentials: 'same-origin', cache: 'no-store',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ text, sessionId: optimizeSessionId(), model: currentOptimizeModel() }),
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data || !data.ok || typeof data.text !== 'string') {
+              throw new Error((data && data.error) || '优化失败');
+            }
+            const optimized = data.text.trim();
+            // "成功但没变化" can be truthful: some providers ignore the system
+            // prompt and hand the draft back verbatim. Say so instead of
+            // claiming a rewrite that never happened.
+            if (optimized.replace(/[\s\u00a0]+/g, '') === text.replace(/[\s\u00a0]+/g, '')) {
+              showFairyToast('模型原样返回了草稿（没有改写）；换一个供应商再试');
+              return;
+            }
+            if (!(await writeComposerTextVerified(optimized, write))) {
+              showFairyToast('已优化，但写回输入框失败（草稿未改动）');
+              return;
+            }
+            setUndo({ original: text, optimized });
+            showFairyToast('提示词已优化 · ' + effectiveOptimizeModel());
+          } catch (error) {
+            // Provider failures arrive as nested JSON; one readable line beats
+            // pasting the raw envelope into a 2.6s toast.
+            const reason = String((error && error.message) || '未知错误')
+              .replace(/\s+/g, ' ').trim().slice(0, 180);
+            showFairyToast('提示词优化失败：' + reason);
+          } finally {
+            setBusy(false);
+          }
+        };
+        const undoMode = !!undo && !busy;
+        return h('button', {
+          type: 'button',
+          className: 'fairy-optimize-btn',
+          'data-mode': undoMode ? 'undo' : 'optimize',
+          'data-busy': busy ? 'true' : '',
+          disabled: busy,
+          title: busy ? '正在优化提示词…' : (undoMode ? '撤回优化（恢复原文）' : '优化提示词'),
+          'aria-label': busy ? '正在优化提示词' : (undoMode ? '撤回优化' : '优化提示词'),
+          onClick: run,
+        },
+          undoMode
+            ? h('svg', {
+              viewBox: '0 0 16 16', width: 15, height: 15, fill: 'none',
+              stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round',
+              strokeLinejoin: 'round', 'aria-hidden': 'true',
+            },
+              h('path', { d: 'M6 3 2.5 6.5 6 10' }),
+              h('path', { d: 'M2.5 6.5H9a4.5 4.5 0 1 1 0 9H7' }),
+            )
+            : h('svg', {
+              viewBox: '0 0 16 16', width: 15, height: 15, fill: 'none',
+              stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round',
+              strokeLinejoin: 'round', 'aria-hidden': 'true',
+            },
+              h('path', { d: 'M2.8 13.2 10.8 5.2' }),
+              h('path', { d: 'M9.2 3.6 12.4 6.8' }),
+              h('path', { d: 'M13 1.8v2.4M11.8 3h2.4' }),
+              h('path', { d: 'M3.2 8.2v2M2.2 9.2h2' }),
+            ));
+      }
+
+      if (ctx && ctx.slots) {
+        try {
+          const dispose = ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
+            { name: 'conversation.input.right', id: 'fairy-optimize', order: 1 },
+            FairyOptimizeButton,
+          ));
+          track(dispose);
+        } catch (error) {
+          console.warn('[fairy-skin] optimize button slot failed', error);
+        }
+      }
+
       // Command menu: stock DSH opens it from the native "+" button
       // (uV2eYG_add → toggleCommandMenu), which anchors the slash menu at the
       // caret WITHOUT rewriting the draft. Fairy's 命令 chip used to call
@@ -1280,8 +3909,13 @@
       const openCommandMenu = (card) => {
         const root = card || composerCardNode();
         const add = root ? root.querySelector('button.uV2eYG_add') : null;
-        if (add && !add.disabled) { add.click(); return true; }
+        if (add && !add.disabled) {
+          if (coarsePointer()) beginCommandFocus(add);
+          add.click();
+          return true;
+        }
         if (readComposerText().trim()) return false;
+        if (coarsePointer()) beginCommandFocus(null);
         return writeComposerText('/');
       };
       const openCommandMenuOrToast = (card) => {
@@ -1296,14 +3930,39 @@
       const fmtScheduledTime = (ts) => {
         const date = new Date(ts);
         const today = new Date();
-        const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+        const tomorrow = new Date(); tomorrow.setDate(today.getDate() + 1);
         const day = date.toDateString() === today.toDateString() ? '今天' : date.toDateString() === tomorrow.toDateString() ? '明天' : (date.getMonth() + 1) + '/' + date.getDate();
         return day + ' ' + fmtClock(ts);
       };
+      const nextTimeAt = (value) => {
+        const match = /^(\d{1,2}):(\d{2})$/.exec(value || '');
+        if (!match) return null;
+        const target = new Date();
+        target.setHours(Number(match[1]), Number(match[2]), 0, 0);
+        if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1);
+        return target.getTime();
+      };
       const removeTimerPop = () => { if (timerPop) { timerPop.remove(); timerPop = null; } };
-      const closeTimerPop = () => removeTimerPop();
       let timerPopEditId = null;
       const firstScheduled = () => sessionSchedules()[0];
+      const makeTimerActions = ({ onEdit, onNow, onWithdraw, onDelete, nowLabel = '直接发送', className = 'fairy-timer-actions' }) => {
+        const element = make('div', className);
+        const button = (label, onClick, danger = false) => {
+          const node = make('button', 'fairy-timer-act', { type: 'button', ...(danger ? { 'data-danger': '' } : {}) });
+          node.textContent = label;
+          node.addEventListener('click', (event) => {
+            event.preventDefault(); event.stopPropagation();
+            onClick();
+          });
+          return node;
+        };
+        const edit = button('改时间', onEdit);
+        const now = button(nowLabel, onNow);
+        const withdraw = button('撤回', onWithdraw);
+        const del = button('删除', onDelete, true);
+        element.append(edit, now, withdraw, del);
+        return { element, edit, now, withdraw, delete: del };
+      };
       const renderTimerPop = () => {
         if (!timerPop) return;
         if (timerPop.dataset.sessionId !== visibleSessionId()) { removeTimerPop(); return; }
@@ -1319,13 +3978,7 @@
           preview.textContent = item.text.replace(/\s+/g, ' ').trim().slice(0, 60) || '（空消息）';
           preview.title = item.error || item.text;
           if (item.state === 'failed') preview.textContent = '发送失败 · ' + preview.textContent;
-          const actions = make('div', 'fairy-timer-item-actions');
-          const edit = make('button', 'fairy-timer-act', { type: 'button' }); edit.textContent = '改时间';
-          const now = make('button', 'fairy-timer-act', { type: 'button' }); now.textContent = '直接发送';
-          const withdraw = make('button', 'fairy-timer-act', { type: 'button' }); withdraw.textContent = '撤回';
-          const del = make('button', 'fairy-timer-act', { type: 'button', 'data-danger': '' }); del.textContent = '删除';
-          actions.append(edit, now, withdraw, del);
-          body.append(preview, actions);
+          body.append(preview);
           row.append(time, body);
           list.appendChild(row);
           const startEdit = () => {
@@ -1339,13 +3992,10 @@
             try { input.focus(); } catch (error) { /* ignore */ }
             save.addEventListener('click', (event) => {
               event.preventDefault(); event.stopPropagation();
-              const match = /^(\d{1,2}):(\d{2})$/.exec(input.value || '');
-              if (!match) { showFairyToast('请选择有效时间'); return; }
-              const target = new Date();
-              target.setHours(Number(match[1]), Number(match[2]), 0, 0);
-              while (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1);
+              const timestamp = nextTimeAt(input.value);
+              if (timestamp == null) { showFairyToast('请选择有效时间'); return; }
               if (item.sessionId !== visibleSessionId() || item.state === 'sending') return;
-              item.at = target.getTime();
+              item.at = timestamp;
               item.state = 'pending'; item.error = '';
               saveSchedules();
               if (item.timer) window.clearTimeout(item.timer);
@@ -1356,15 +4006,15 @@
             });
           };
           time.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); startEdit(); });
-          edit.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); startEdit(); });
-          if (item.state === 'failed') now.textContent = '重试';
-          now.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); fireScheduled(item.id, true); });
-          withdraw.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); withdrawScheduled(item.id); });
-          del.addEventListener('click', (event) => {
-            event.preventDefault(); event.stopPropagation();
-            cancelScheduled(item.id);
-            showFairyToast('已删除定时消息');
+          const { element: actions, edit, now, withdraw, delete: del } = makeTimerActions({
+            className: 'fairy-timer-item-actions',
+            nowLabel: item.state === 'failed' ? '重试' : '直接发送',
+            onEdit: startEdit,
+            onNow: () => fireScheduled(item.id, true),
+            onWithdraw: () => withdrawScheduled(item.id),
+            onDelete: () => { cancelScheduled(item.id); showFairyToast('已删除定时消息'); },
           });
+          body.appendChild(actions);
           [time, edit, now, withdraw, del].forEach((button) => { button.disabled = item.state === 'sending'; });
           if (timerPopEditId === item.id) {
             timerPopEditId = null;
@@ -1386,7 +4036,7 @@
         const all = make('button', 'fairy-timer-act', { type: 'button', 'data-danger': '' }); all.textContent = '取消本对话全部';
         all.addEventListener('click', (event) => {
           event.preventDefault(); event.stopPropagation();
-          if (ownerSessionId !== visibleSessionId()) { closeTimerPop(); return; }
+          if (ownerSessionId !== visibleSessionId()) { removeTimerPop(); return; }
           clearAllSchedules(ownerSessionId);
           showFairyToast('已取消本对话的定时发送');
         });
@@ -1421,44 +4071,23 @@
           const ico = make('span', 'fairy-timer-ico'); ico.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l2.8 1.8"/></svg>';
           const label = make('span', 'fairy-timer-label'); label.textContent = '定时';
           const meta = make('button', 'fairy-timer-meta', { type: 'button', title: '查看全部定时消息' });
-          const actions = make('div', 'fairy-timer-actions');
-          const edit = make('button', 'fairy-timer-act', { type: 'button' }); edit.textContent = '改时间';
-          const now = make('button', 'fairy-timer-act', { type: 'button' }); now.textContent = '直接发送';
-          const withdraw = make('button', 'fairy-timer-act', { type: 'button' }); withdraw.textContent = '撤回';
-          const del = make('button', 'fairy-timer-act', { type: 'button', 'data-danger': '' }); del.textContent = '删除';
-          actions.append(edit, now, withdraw, del);
+          const runFirst = (fn) => {
+            if (sessionId !== visibleSessionId()) { renderTimerBar(); return; }
+            const item = firstScheduled();
+            if (item) fn(item);
+          };
+          const { element: actions } = makeTimerActions({
+            onEdit: () => runFirst((item) => openTimerPop(timerBar, item.id)),
+            onNow: () => runFirst((item) => fireScheduled(item.id, true)),
+            onWithdraw: () => runFirst((item) => withdrawScheduled(item.id)),
+            onDelete: () => runFirst((item) => { cancelScheduled(item.id); showFairyToast('已删除定时消息'); }),
+          });
           const preview = make('span', 'fairy-timer-preview');
           timerBar.append(ico, label, meta, preview, actions);
           meta.addEventListener('click', (event) => {
             event.preventDefault(); event.stopPropagation();
             if (sessionId !== visibleSessionId()) { renderTimerBar(); return; }
-            if (timerPop) closeTimerPop(); else openTimerPop(timerBar);
-          });
-          edit.addEventListener('click', (event) => {
-            event.preventDefault(); event.stopPropagation();
-            if (sessionId !== visibleSessionId()) { renderTimerBar(); return; }
-            const item = firstScheduled();
-            if (item) openTimerPop(timerBar, item.id);
-          });
-          now.addEventListener('click', (event) => {
-            event.preventDefault(); event.stopPropagation();
-            if (sessionId !== visibleSessionId()) { renderTimerBar(); return; }
-            const item = firstScheduled();
-            if (item) fireScheduled(item.id, true);
-          });
-          withdraw.addEventListener('click', (event) => {
-            event.preventDefault(); event.stopPropagation();
-            if (sessionId !== visibleSessionId()) { renderTimerBar(); return; }
-            const item = firstScheduled();
-            if (item) withdrawScheduled(item.id);
-          });
-          del.addEventListener('click', (event) => {
-            event.preventDefault(); event.stopPropagation();
-            if (sessionId !== visibleSessionId()) { renderTimerBar(); return; }
-            const item = firstScheduled();
-            if (!item) return;
-            cancelScheduled(item.id);
-            showFairyToast('已删除定时消息');
+            if (timerPop) removeTimerPop(); else openTimerPop(timerBar);
           });
           card.before(timerBar);
         }
@@ -1566,7 +4195,10 @@
         scheduledSends.push(item);
         saveSchedules(); armScheduled(item); renderTimerBar();
         if (timerPop) renderTimerPop();
-        if (sessionId === visibleSessionId() && readComposerText() === text) writeComposerText('');
+        if (sessionId === visibleSessionId() && readComposerText() === text) {
+          writeComposerText('');
+          suppressFocusAfterSend();
+        }
         showFairyToast('本对话已安排在 ' + fmtScheduledTime(timestamp) + ' 发送（需保持页面打开）');
       };
       const restoreSchedules = () => {
@@ -1622,7 +4254,10 @@
                 const result = await session.prompt([{ type: 'text', text }], 'queue');
                 if (result && result.ok) {
                   queued = true;
-                  writeComposerText('');
+                  if (activeSessionId() === sessionId && visibleSessionId() === sessionId && readComposerText() === text) {
+                    writeComposerText('');
+                    suppressFocusAfterSend();
+                  }
                   showFairyToast('已排队发送');
                 } else {
                   // Never fall back to a plain send here: that would repeat the
@@ -1657,14 +4292,10 @@
         const timeGo = make('button', 'fairy-send-menu-item', { type: 'button' }); timeGo.textContent = '定时';
         timeGo.addEventListener('click', (event) => {
           event.preventDefault(); event.stopPropagation();
-          const value = timeInput.value || '';
-          const match = /^(\d{1,2}):(\d{2})$/.exec(value);
-          if (!match) { showFairyToast('请先选择时间'); return; }
-          const target = new Date();
-          target.setHours(Number(match[1]), Number(match[2]), 0, 0);
-          if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1);
+          const timestamp = nextTimeAt(timeInput.value);
+          if (timestamp == null) { showFairyToast('请先选择时间'); return; }
           menu.remove();
-          if (menuSessionId === activeSessionId()) scheduleComposerSendAt(target.getTime());
+          if (menuSessionId === activeSessionId()) scheduleComposerSendAt(timestamp);
         });
         timeRow.append(timeInput, timeGo);
         menu.append(queue, head, times, timeHead, timeRow);
@@ -1689,50 +4320,163 @@
       const centerHeroEye = () => {
         if (ROOT.getAttribute('data-fairy-surface') !== 'hero') {
           ROOT.style.removeProperty('--fairy-hero-lift');
+          ROOT.style.removeProperty('--fairy-eye-shift-x');
           return;
         }
         const hero = q('.fairy-hero'); const eye = q('.fairy-hero-eye');
         const composer = q('[data-fairy-composer]');
         if (!hero || !eye || !composer) return;
+        // Align the eye horizontally to the gap between the two home cards.
+        // The eye follows the hero centre (viewport), while the board is a
+        // narrower centred column — so without this it sits right of the gap.
+        if (ROOT.getAttribute('data-fairy-home') === 'on') {
+          const leftCard = q('.fairy-home-col-left .fairy-home-panel');
+          const rightCard = q('.fairy-home-col-right .fairy-home-panel');
+          if (leftCard && rightCard) {
+            const eyeNow = eye.getBoundingClientRect();
+            const shiftX = Math.round((leftCard.getBoundingClientRect().right + rightCard.getBoundingClientRect().left) / 2 - (eyeNow.left + eyeNow.width / 2));
+            ROOT.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
+          } else ROOT.style.removeProperty('--fairy-eye-shift-x');
+        } else ROOT.style.removeProperty('--fairy-eye-shift-x');
         const body = q('.wSkVaW_scrollBody') || q('.pXSMma_root');
         const top = Math.max(0, body ? body.getBoundingClientRect().top : 0);
         const composerTop = composer.getBoundingClientRect().top;
         if (composerTop <= top + 80) return;
-        const target = top + (composerTop - top) * 0.42;
-        // Measure with the lift neutralised. The transform is now applied on
-        // phones too, so subtracting a previous lift from an already-lifted
-        // rect would drift (and used to run away when the transform was gated
-        // to desktop). Writing then reading in one frame never paints.
-        ROOT.style.setProperty('--fairy-hero-lift', '0px');
+        // With the home board under the eye the pair owns most of the column,
+        // so anchor it near the top instead of centring the eye alone.
+        const ratio = ROOT.getAttribute('data-fairy-home') === 'on' ? 0.18 : 0.42;
+        const target = top + (composerTop - top) * ratio;
+        // The hero itself carries the translate, so remove the previous lift
+        // arithmetically instead of writing 0 and forcing a layout readback.
+        const previousLift = parseFloat(ROOT.style.getPropertyValue('--fairy-hero-lift')) || 0;
         const er = eye.getBoundingClientRect();
-        const baseCenter = er.top + er.height / 2;
+        const baseCenter = er.top + er.height / 2 - previousLift;
         const lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
-        ROOT.style.setProperty('--fairy-hero-lift', lift + 'px');
+        const liftText = lift + 'px';
+        if (ROOT.style.getPropertyValue('--fairy-hero-lift') !== liftText) ROOT.style.setProperty('--fairy-hero-lift', liftText);
       };
       let chatWidthObserver = null;
-      let chatWidthStyleObserver = null;
-      let lastAppliedChatWidth = 0;
+      let chatWidthDomObserver = null;
+      let chatWidthDomRoot = null;
+      let chatWidthColumn = null;
+      let chatWidthBody = null;
       let widthDragging = false;
       let applyPreferredChatWidth = null;
       const CHAT_WIDTH_PRESETS = { standard: 880, wide: 1080, full: 0 };
+      const CHAT_WIDTH_MIN = 320;
+      const HOST_WIDTH_PREF_KEY = 'dsh.conversation.contentWidth';
+      // A width grip only makes sense where the column has spare room to drag
+      // into: never on touch, in the compact phone layout, or on a narrow
+      // window. CSS hides the grips too, but the DOM gate also removes stale
+      // grips from retained columns and handles browsers whose media features
+      // change after a trackpad/keyboard is attached.
+      const chatWidthGripsAllowed = () => {
+        if (ROOT.hasAttribute('data-fairy-compact')) return false;
+        if (window.innerWidth <= 600) return false;
+        try {
+          if (window.matchMedia('(pointer: coarse)').matches) return false;
+          if (window.matchMedia('(hover: none)').matches) return false;
+        } catch (error) { /* no matchMedia: fall through to the width test */ }
+        return true;
+      };
+      const dropChatGrips = () => {
+        widthDragging = false;
+        for (const node of document.querySelectorAll('.fairy-chat-resizer')) {
+          if (node.isConnected) node.remove();
+        }
+      };
+      const clearWidthOverride = (body, col) => {
+        if (body?.hasAttribute('data-fairy-chat-width')) body.removeAttribute('data-fairy-chat-width');
+        if (body?.style.getPropertyValue('--fairy-chat-width')) body.style.removeProperty('--fairy-chat-width');
+        if (col) {
+          delete col.dataset.fairyIntendedW;
+          // Width used to be written directly on the message column. Clear
+          // those legacy inline declarations so the host token is the only
+          // width writer after an HMR/reload from an older bundle.
+          if (col.style.width) col.style.removeProperty('width');
+          if (col.style.maxWidth) col.style.removeProperty('max-width');
+        }
+      };
+      const forgetHostWidthPreference = () => {
+        // Fairy persists width in its cross-device host setting. The native
+        // handle's per-browser key must not reintroduce a second preference.
+        try { window.localStorage.removeItem(HOST_WIDTH_PREF_KEY); } catch (error) { /* ignore */ }
+      };
       const ensureChatResizer = () => {
-        const col = q('.EvIC1a_column');
-        if (!col) return;
-        const availableWidth = () => {
-          const parent = col.parentElement;
-          if (!parent) return Math.max(0, window.innerWidth - 80);
-          const style = window.getComputedStyle(parent);
-          const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-          return Math.max(0, Math.round(parent.clientWidth - pad - 80));
+        const visible = (node) => {
+          if (!node?.isConnected) return false;
+          if (!node.getClientRects().length) return false;
+          if (node.closest('[hidden], [aria-hidden="true"]')) return false;
+          if (typeof node.checkVisibility === 'function'
+            && !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+          const rect = node.getBoundingClientRect();
+          const style = window.getComputedStyle(node);
+          return rect.width > 0 && rect.height > 0
+            && rect.right > 0 && rect.left < window.innerWidth
+            && rect.bottom > 0 && rect.top < window.innerHeight
+            && style.visibility !== 'hidden' && style.display !== 'none';
         };
+        const allColumns = [...document.querySelectorAll('.EvIC1a_column')];
+        const columns = allColumns.filter(visible);
+        const sessionId = activeSessionId();
+        const card = composerCardNode();
+        const col = columns.find((node) => sessionId && node.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') === sessionId)
+          || columns.find((node) => card && node.contains(card))
+          || columns[0]
+          || null;
+        if (!col) {
+          if (chatWidthColumn) {
+            chatWidthObserver?.disconnect(); chatWidthObserver = null;
+            clearWidthOverride(chatWidthBody, chatWidthColumn);
+            chatWidthColumn.querySelectorAll('.fairy-chat-resizer').forEach((node) => node.remove());
+            chatWidthColumn.removeAttribute('data-fairy-chat-column');
+            chatWidthColumn = null; chatWidthBody = null;
+          }
+          dropChatGrips();
+          return;
+        }
+        // Retained/hidden conversations can keep extra columns mounted. Only
+        // the active visible column may own width state or grips.
+        for (const other of allColumns) {
+          if (other === col) continue;
+          other.querySelectorAll('.fairy-chat-resizer').forEach((node) => node.remove());
+          other.removeAttribute('data-fairy-chat-column');
+          delete other.dataset.fairyWidthInit;
+          delete other.dataset.fairyIntendedW;
+          const otherBody = other.closest('[data-conversation-content]');
+          if (otherBody?.hasAttribute('data-fairy-chat-width')) clearWidthOverride(otherBody, other);
+        }
+        if (chatWidthColumn !== col) {
+          chatWidthObserver?.disconnect(); chatWidthObserver = null;
+          if (chatWidthColumn) {
+            clearWidthOverride(chatWidthBody, chatWidthColumn);
+            chatWidthColumn.querySelectorAll('.fairy-chat-resizer').forEach((node) => node.remove());
+            chatWidthColumn.removeAttribute('data-fairy-chat-column');
+          }
+          chatWidthColumn = col;
+          chatWidthBody = col.closest('[data-conversation-content]');
+          delete col.dataset.fairyWidthInit;
+          delete col.dataset.fairyIntendedW;
+        }
+        setAttrIf(col, 'data-fairy-chat-column', '');
+        const columnRoot = col.closest('.pI_x6G_mainPanel') || document.body;
+        if (columnRoot !== chatWidthDomRoot && window.MutationObserver) {
+          chatWidthDomObserver?.disconnect();
+          chatWidthDomRoot = columnRoot;
+          chatWidthDomObserver = new MutationObserver((records) => {
+            const columnChanged = records.some((record) => [...record.addedNodes, ...record.removedNodes].some((node) =>
+              node.nodeType === 1 && (node.matches('.EvIC1a_column') || node.querySelector?.('.EvIC1a_column'))));
+            if (columnChanged) queueStructure();
+          });
+          chatWidthDomObserver.observe(columnRoot, { childList: true, subtree: true });
+        }
+        const body = col.closest('[data-conversation-content]');
+        if (!body) return;
+        chatWidthBody = body;
+        const availableWidth = () => Math.max(0, Math.round(body.clientWidth - 32));
         const savedWidth = () => {
           const stored = Number(fairySettings.chatWidthPx);
-          if (Number.isFinite(stored) && stored > 0) return stored;
-          try {
-            const raw = localStorage.getItem('dsh-fairy-chat-width');
-            const n = raw === null ? NaN : Number(raw);
-            return Number.isFinite(n) ? n : null;
-          } catch (error) { return null; }
+          return Number.isFinite(stored) && stored > 0 ? stored : null;
         };
         const currentIntended = () => {
           if (widthDragging) {
@@ -1743,43 +4487,41 @@
           if (preset === 'full') return availableWidth();
           if (preset === 'wide') return Math.min(CHAT_WIDTH_PRESETS.wide, availableWidth());
           if (preset === 'standard') return Math.min(CHAT_WIDTH_PRESETS.standard, availableWidth());
-          const remembered = Number(col.dataset.fairyIntendedW);
-          if (Number.isFinite(remembered) && remembered > 0) return remembered;
+          // A host hydrate from another device must win over the old DOM
+          // cache; the live drag branch above is the only time the dataset
+          // is authoritative.
           return savedWidth() || CHAT_WIDTH_PRESETS.standard;
         };
-        // One writer for the column width. The host occasionally re-renders
-        // and drops the inline width, so the style observer re-applies the
-        // remembered target instead of reading back the clamped value.
+        // The host derives transcript, user-bubble and composer widths from
+        // --dsh-chat-user-width. Fairy writes that one axis and never writes a
+        // competing inline width on the transcript column.
         const applyWidth = (width) => {
-          if (!col.isConnected) return;
-          const intended = Math.round(width);
-          col.dataset.fairyIntendedW = String(intended);
+          if (!col.isConnected || !body.isConnected) return;
+          forgetHostWidthPreference();
           if (ROOT.hasAttribute('data-fairy-compact')) {
-            col.style.removeProperty('width');
-            col.style.maxWidth = '100%';
-            lastAppliedChatWidth = 0;
+            clearWidthOverride(body, col);
             return;
           }
           const max = availableWidth();
-          const value = Math.max(Math.min(480, max), Math.min(max, intended));
-          col.style.width = value + 'px';
-          col.style.maxWidth = '100%';
-          lastAppliedChatWidth = value;
+          const intended = Math.round(width);
+          const value = Math.max(Math.min(CHAT_WIDTH_MIN, max), Math.min(max, intended));
+          col.dataset.fairyIntendedW = String(value);
+          setAttrIf(body, 'data-fairy-chat-width', '');
+          body.style.setProperty('--fairy-chat-width', value + 'px');
+          if (col.style.width) col.style.removeProperty('width');
+          if (col.style.maxWidth) col.style.removeProperty('max-width');
         };
         applyPreferredChatWidth = () => applyWidth(currentIntended());
         const markCustom = (value) => {
-          // Persist to the host so a width dragged on the desktop shows up on
-          // the phone; the local mirror is written by writeFairySettings.
           writeFairySettings({ chatWidth: 'custom', chatWidthPx: Math.round(value) });
-          try { window.localStorage.removeItem('dsh-fairy-chat-width'); } catch (error) { /* ignore */ }
         };
         const resetWidth = () => {
           writeFairySettings({ chatWidth: 'standard' });
-          try { window.localStorage.removeItem('dsh-fairy-chat-width'); } catch (error) { /* ignore */ }
           delete col.dataset.fairyIntendedW;
           applyWidth(CHAT_WIDTH_PRESETS.standard);
         };
         const addGrip = (side) => {
+          if (!chatWidthGripsAllowed()) return;
           if (col.querySelector('.fairy-chat-resizer-' + side)) return;
           const grip = make('div', 'fairy-chat-resizer fairy-chat-resizer-' + side, {
             title: '拖动调整对话宽度（双击恢复标准宽度）',
@@ -1788,7 +4530,8 @@
           let startX = 0; let startW = 0; let dragging = false; let draggedWidth = 0;
           grip.addEventListener('pointerdown', (event) => {
             event.preventDefault(); event.stopPropagation();
-            dragging = true; widthDragging = true; draggedWidth = 0; startX = event.clientX; startW = col.getBoundingClientRect().width;
+            dragging = true; widthDragging = true; draggedWidth = 0; startX = event.clientX;
+            startW = Number(col.dataset.fairyIntendedW) || col.getBoundingClientRect().width;
             try { grip.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
           });
           grip.addEventListener('pointermove', (event) => {
@@ -1803,8 +4546,6 @@
             if (!dragging) return;
             dragging = false;
             widthDragging = false;
-            // Persist once on release; writing localStorage on every
-            // pointermove made the drag jittery on slower devices.
             if (draggedWidth) { markCustom(draggedWidth); applyWidth(draggedWidth); draggedWidth = 0; }
             else applyWidth(currentIntended());
             try { grip.releasePointerCapture(event.pointerId); } catch (error) { /* ignore */ }
@@ -1816,37 +4557,15 @@
         };
         if (!col.dataset.fairyWidthInit) {
           col.dataset.fairyWidthInit = '1';
-          lastAppliedChatWidth = 0;
           applyWidth(currentIntended());
         }
+        if (!chatWidthGripsAllowed()) dropChatGrips();
         addGrip('left');
         addGrip('right');
-        if (!col.dataset.fairyWidthWatch && window.MutationObserver) {
-          col.dataset.fairyWidthWatch = '1';
-          if (chatWidthStyleObserver) chatWidthStyleObserver.disconnect();
-          chatWidthStyleObserver = new MutationObserver(() => {
-            if (!col.isConnected || ROOT.hasAttribute('data-fairy-compact')) return;
-            if (!col.style.width) { window.requestAnimationFrame(() => applyWidth(currentIntended())); return; }
-            if (!lastAppliedChatWidth) return;
-            const current = Math.round(col.getBoundingClientRect().width);
-            if (Math.abs(current - lastAppliedChatWidth) > 2) {
-              window.requestAnimationFrame(() => applyWidth(currentIntended()));
-            }
-          });
-          chatWidthStyleObserver.observe(col, { attributes: true, attributeFilter: ['style'] });
-        }
-        if (!col.dataset.fairyWidthClamp && window.ResizeObserver) {
-          col.dataset.fairyWidthClamp = '1';
-          const parent = col.parentElement;
-          if (parent) {
-            if (chatWidthObserver) chatWidthObserver.disconnect();
-            chatWidthObserver = new ResizeObserver(() => {
-              // The dock/sidebar changed the available width: re-apply the
-              // remembered target instead of reading the clamped value back.
-              applyWidth(currentIntended());
-            });
-            chatWidthObserver.observe(parent);
-          }
+        if (window.ResizeObserver) {
+          chatWidthObserver?.disconnect();
+          chatWidthObserver = new ResizeObserver(() => applyWidth(currentIntended()));
+          chatWidthObserver.observe(body);
         }
       };
 
@@ -1893,16 +4612,7 @@
         const attachName = make('span', 'fairy-tool-name'); attachName.textContent = '附件';
         attach.append(plus, attachName);
         attach.title = '添加文件';
-        activate(attach, () => {
-          const input = card.querySelector('input[type="file"]');
-          if (input) { input.click(); return; }
-          if (!clickNative('.uV2eYG_add')) return;
-          window.setTimeout(() => {
-            const item = [...document.querySelectorAll('[role="menuitem"], button')]
-              .find((node) => /^(File|添加文件|文件|Add file)(?:\s|$)/i.test((node.innerText || '').trim()));
-            if (item) item.click();
-          }, 150);
-        });
+        activate(attach, () => openAttachmentPicker(card));
         const cmd = make('div', 'fairy-chip fairy-tools-cmd');
         const slash = make('span', 'fairy-ic fairy-cmd-slash'); slash.textContent = '/'; slash.setAttribute('aria-hidden', 'true');
         const cmdName = make('span', 'fairy-tool-name'); cmdName.textContent = '命令';
@@ -2254,7 +4964,7 @@
           return rect.width ? ((event.clientX - rect.left) / rect.width) * 100 : 0;
         };
         const paintThink = (pct) => {
-          setBar(thinkBar, thinkFill, thinkEdge, knob, pctForLevel(levelIndexAt(pct)));
+          setBar(thinkBar, pctForLevel(levelIndexAt(pct)));
         };
         const reasoningIdentity = () => [reasoning.sessionId, reasoning.current?.provider, reasoning.current?.model, reasoning.key].join('|');
         const setEffortDirect = async (level, identity) => {
@@ -2327,7 +5037,7 @@
           setAttrIf(thinkBar, 'aria-valuetext', label);
           const title = disabled ? '当前模型没有可配置的思考档位' : '思考强度：' + label + ' · ' + state.levels.map((level) => level.name || level.id).join(' / ');
           if (thinkBar.title !== title) thinkBar.title = title;
-          if (!thinkDragging && Date.now() >= thinkManualUntil) setBar(thinkBar, thinkFill, thinkEdge, knob, pctForLevel(Math.max(0, index)));
+          if (!thinkDragging && Date.now() >= thinkManualUntil) setBar(thinkBar, pctForLevel(Math.max(0, index)));
           mobileThinkBtns.forEach((button) => {
             const on = button.dataset.level === state.selectedId;
             setAttrIf(button, 'data-on', String(on)); setAttrIf(button, 'aria-checked', String(on));
@@ -2409,14 +5119,21 @@
         mobileTeamBtn.append(mTeamDot, mTeamName);
         mobileTeamBtn.addEventListener('click', toggleTeam);
         mobileRow.append(mobileModelBtn, mobileTeamBtn, mobileThinkBtn, mobileCmd, mobileUpload);
-        const blurComposer = () => { const active = document.activeElement; if (active && active !== document.body && typeof active.blur === 'function') active.blur(); };
+        const blurComposer = () => {
+          userInteracted = false;
+          endCommandFocus();
+          const active = document.activeElement;
+          if (active && active !== document.body && typeof active.blur === 'function') active.blur();
+        };
         mobileModelBtn.addEventListener('click', (event) => {
           event.preventDefault(); event.stopPropagation();
           closeFairyPopovers();
           blurComposer();
           if (modelPop && modelPop.hasAttribute('data-open')) closeModelPop(); else openModelPop(mobileModelBtn);
         });
-        mobileRow.addEventListener('pointerdown', (event) => { if (event.target.closest('button')) blurComposer(); }, { passive: true });
+        mobileRow.addEventListener('pointerdown', (event) => {
+          if (event.target.closest('button') && !event.target.closest('.fairy-mobile-cmd')) blurComposer();
+        }, { passive: true });
 
         const mobileThinkPop = make('div', 'fairy-mthink-pop', { role: 'menu' });
         document.body.appendChild(mobileThinkPop);
@@ -2441,19 +5158,12 @@
         mobileUpload.addEventListener('click', (event) => {
           event.preventDefault(); event.stopPropagation();
           blurComposer();
-          const fileInput = card.querySelector('input[type="file"]');
-          if (fileInput) { fileInput.click(); return; }
-          const native = card.querySelector('.uV2eYG_add');
-          if (!native) return;
-          native.click();
-          window.setTimeout(() => {
-            const item = [...document.querySelectorAll('[role="menuitem"], button')]
-              .find((node) => /^(添加文件|文件|Add file|File)(?:\s|$)/i.test((node.innerText || '').trim()));
-            if (item) item.click();
-          }, 150);
+          openAttachmentPicker(card);
         });
 
         card.append(left, right, mobileChips, mobileRow);
+        // Wings attached: release the boot gate now, not on the next poll.
+        if (left.isConnected && right.isConnected) revealGate();
         lockPhoneRows(mobileChips, mobileRow);
         const inputScroll = card.querySelector('[data-input-scroll]');
         if (inputScroll && !inputScroll.querySelector('.fairy-input-grip')) {
@@ -2462,6 +5172,7 @@
           heightChip.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M4.5 6 8 2.5 11.5 6M4.5 10 8 13.5 11.5 10"/></svg><span>调整高度</span>';
           let startY = 0; let startH = 0; let resizing = false; let moved = false;
           let lastHeight = 0; let expanded = false;
+          let fitText = null; let fitViewport = ''; let fitManual = null; let fitExpanded = null;
           // Tablets get a shorter ceiling: a 1112-tall viewport allowed a 340px
           // editor, which swallows half the conversation. Coarse-pointer wide
           // screens cap at 240 (≈30% of the viewport), desktop keeps 340/42%.
@@ -2491,20 +5202,15 @@
             const options = opts || {};
             const max = maxHeight();
             const value = Math.max(44, Math.min(max, height));
-            inputScroll.style.setProperty('--fairy-input-h', Math.round(value) + 'px');
-            if (options.persist) {
-              inputScroll.setAttribute('data-fairy-manual-h', '1');
-              inputScroll.removeAttribute('data-fairy-autoh');
-            } else {
-              inputScroll.setAttribute('data-fairy-autoh', '1');
-              inputScroll.removeAttribute('data-fairy-manual-h');
-            }
-            card.style.setProperty('--fairy-input-h', Math.round(value) + 'px');
-            card.style.setProperty('--fairy-input-extra', Math.max(0, Math.round(value) - 52) + 'px');
-            lastHeight = Math.round(value);
-            if (options.persist) {
-              try { localStorage.setItem('dsh-fairy-input-height', String(Math.round(value))); } catch (error) { /* ignore */ }
-            }
+            const rounded = Math.round(value);
+            const heightText = rounded + 'px';
+            if (inputScroll.style.getPropertyValue('--fairy-input-h') !== heightText) inputScroll.style.setProperty('--fairy-input-h', heightText);
+            toggleAttrIf(inputScroll, 'data-fairy-manual-h', !!options.persist);
+            toggleAttrIf(inputScroll, 'data-fairy-autoh', !options.persist);
+            if (card.style.getPropertyValue('--fairy-input-h') !== heightText) card.style.setProperty('--fairy-input-h', heightText);
+            const extraText = Math.max(0, rounded - 52) + 'px';
+            if (card.style.getPropertyValue('--fairy-input-extra') !== extraText) card.style.setProperty('--fairy-input-extra', extraText);
+            lastHeight = rounded;
           };
           const resetHeight = () => {
             inputScroll.style.removeProperty('--fairy-input-h');
@@ -2522,9 +5228,13 @@
           // Round 3 (#2): when the text outgrows the box, grow it automatically
           // up to the ceiling above (42vh desktop / 30vh + 240px cap on tablets). Only writes when the target moves by >4px, so typing
           // does not trigger a layout per keystroke.
-          const syncFit = () => {
+          const syncFit = (rawText) => {
             if (!inputScroll.isConnected) return;
-            if (inputScroll.hasAttribute('data-fairy-manual-h')) {
+            const manual = inputScroll.hasAttribute('data-fairy-manual-h');
+            const viewport = window.innerWidth + 'x' + window.innerHeight;
+            if (rawText === fitText && viewport === fitViewport && manual === fitManual && expanded === fitExpanded) return;
+            fitText = rawText; fitViewport = viewport; fitManual = manual; fitExpanded = expanded;
+            if (manual) {
               toggleAttrIf(card, 'data-fairy-overflow', inputScroll.scrollHeight > inputScroll.clientHeight + 6);
               return;
             }
@@ -2538,6 +5248,17 @@
             const overflowing = inputScroll.scrollHeight > inputScroll.clientHeight + 6;
             toggleAttrIf(card, 'data-fairy-overflow', overflowing);
             if (overflowing && lastHeight >= max - 2) setAttrIf(card, 'data-fairy-overflow', 'max');
+          };
+          const toggleExpanded = () => {
+            if (!expanded) {
+              setHeight(maxHeight(), {});
+              expanded = true;
+              heightChip.setAttribute('data-expanded', '1');
+            } else {
+              resetHeight();
+              expanded = false;
+              heightChip.removeAttribute('data-expanded');
+            }
           };
           grip.addEventListener('pointerdown', (event) => {
             event.preventDefault(); event.stopPropagation();
@@ -2556,6 +5277,9 @@
           const stop = (event) => {
             if (!resizing) return;
             resizing = false;
+            if (moved) {
+              try { localStorage.setItem('dsh-fairy-input-height', String(lastHeight)); } catch (error) { /* ignore */ }
+            }
             try { grip.releasePointerCapture(event.pointerId); } catch (error) { /* ignore */ }
           };
           grip.addEventListener('pointerup', stop);
@@ -2563,42 +5287,27 @@
           grip.addEventListener('click', (event) => {
             if (moved) { moved = false; return; }
             event.preventDefault(); event.stopPropagation();
-            if (!expanded) {
-              setHeight(maxHeight(), {});
-              expanded = true;
-              heightChip.setAttribute('data-expanded', '1');
-            } else {
-              resetHeight();
-              expanded = false;
-              heightChip.removeAttribute('data-expanded');
-            }
+            toggleExpanded();
           });
           grip.addEventListener('dblclick', () => { resetHeight(); expanded = false; heightChip.removeAttribute('data-expanded'); });
           card.appendChild(grip);
           heightChip.addEventListener('click', (event) => {
             event.preventDefault(); event.stopPropagation();
-            if (!expanded) {
-              setHeight(maxHeight(), {});
-              expanded = true;
-              heightChip.setAttribute('data-expanded', '1');
-            } else {
-              resetHeight();
-              expanded = false;
-              heightChip.removeAttribute('data-expanded');
-            }
+            toggleExpanded();
           });
           document.body.appendChild(heightChip);
-          placeHeightChip = () => {
+          placeHeightChip = (measuredCardRect) => {
             if (!heightChip.isConnected) return;
-            const cardRect = card.getBoundingClientRect();
+            const cardRect = measuredCardRect || card.getBoundingClientRect();
             const w = heightChip.offsetWidth || 92;
-            heightChip.style.left = Math.round(Math.min(window.innerWidth - w - 10, cardRect.right - w - 12)) + 'px';
-            heightChip.style.top = Math.round(Math.max(8, cardRect.top - 30)) + 'px';
+            const leftText = Math.round(Math.min(window.innerWidth - w - 10, cardRect.right - w - 12)) + 'px';
+            const topText = Math.round(Math.max(8, cardRect.top - 30)) + 'px';
+            if (heightChip.style.left !== leftText) heightChip.style.left = leftText;
+            if (heightChip.style.top !== topText) heightChip.style.top = topText;
           };
           syncHeightAffordance = (rawText) => {
             if (!heightChip.isConnected) return;
-            syncFit();
-            placeHeightChip();
+            syncFit(rawText || '');
             const long = (rawText || '').length >= 96;
             const overflow = card.getAttribute('data-fairy-overflow');
             const show = long || overflow;
@@ -2607,19 +5316,21 @@
           };
           placeInputGrip = () => {
             if (!grip.isConnected) return;
-            const top = inputScroll.getBoundingClientRect().top - card.getBoundingClientRect().top;
+            const cardRect = card.getBoundingClientRect();
+            const top = inputScroll.getBoundingClientRect().top - cardRect.top;
             // The grip is absolutely positioned against the composer card, so its
             // top must track the input's offset inside the card. Several coarse /
             // compact media rules write `top:0!important`; a plain inline style
             // loses to those, which parked the grip at the card top — visually on
             // the TODO strip above it. An inline !important wins over them and
             // keeps the grip pinned to the input box on tablets and phones.
-            grip.style.setProperty('top', Math.max(-4, Math.round(top) - 5) + 'px', 'important');
-            if (placeHeightChip) placeHeightChip();
+            const topText = Math.max(-4, Math.round(top) - 5) + 'px';
+            if (grip.style.getPropertyValue('top') !== topText) grip.style.setProperty('top', topText, 'important');
+            if (placeHeightChip) placeHeightChip(cardRect);
           };
         }
 
-        wings = { card, left, right };
+        wings = { card, left, right, ctxPop, modelPop, mobileThinkPop };
         inputs = { project, projectName, modeName, permName, modelName, ctxWave, thinkBar, thinkFill, thinkEdge, knob, syncReasoning, syncTeam: paintTeam, mobileModel, mobileEffort: mobileThinkText, mobileProjectName: mProjectName, mobileModeName: mModeName, mobilePermName: mPermName };
       };
 
@@ -2629,6 +5340,7 @@
         reasoningUnsubscribe?.(); reasoningUnsubscribe = null; reasoningDirectory = null;
         const oldCard = wings.card;
         wings.left.remove(); wings.right.remove(); oldCard.querySelectorAll('.fairy-mobile-chips,.fairy-mobile-row,.fairy-input-grip').forEach(n=>n.remove());
+        wings.ctxPop?.remove(); wings.modelPop?.remove(); wings.mobileThinkPop?.remove();
         document.querySelectorAll('.fairy-height-chip, .fairy-mthink-pop').forEach((node)=>node.remove());
         if (oldCard.isConnected) oldCard.removeAttribute(COMPOSER_ATTR);
         wings = null; inputs = {};
@@ -2659,26 +5371,25 @@
         const start = ROOT.getAttribute('data-fairy-theme') === 'light' ? [27, 52, 70] : [232, 247, 255];
         return mixRgb(start, [226, 85, 92], Math.pow(t, 1.15), alpha);
       };
-      const visibleSessionId = () => {
-        const card = composerCardNode();
-        const seen = card?.closest('[data-conversation-session]')
-          || [...document.querySelectorAll('[data-conversation-session]')].find((node) => node.getClientRects().length);
-        return seen?.getAttribute('data-conversation-session') || undefined;
-      };
+      const visibleSessionId = () => findVisibleConversationId() || undefined;
+      let frameSessionActive = false;
+      let frameSessionReady = false;
+      let frameSessionId;
       const activeSessionId = () => {
-        const card = composerCardNode();
-        const seen = card?.closest('[data-conversation-session]')
-          || [...document.querySelectorAll('[data-conversation-session]')].find((node) => node.getClientRects().length);
-        const id = seen && seen.getAttribute('data-conversation-session');
-        if (id) return id;
-        try {
-          const sessions = ctx.get('sessions');
-          const byId = sessions?.list?.getSnapshot?.()?.byId || {};
-          const items = Object.values(byId);
-          const main = items.find((item) => item && !item.blank && (item.retainedBy?.mainView || 0) > 0)
-            || items.find((item) => item && (item.retainedBy?.mainView || 0) > 0);
-          return main?.id;
-        } catch (error) { return undefined; }
+        if (frameSessionActive && frameSessionReady) return frameSessionId;
+        let id = visibleSessionId();
+        if (!id) {
+          try {
+            const sessions = ctx.get('sessions');
+            const byId = sessions?.list?.getSnapshot?.()?.byId || {};
+            const items = Object.values(byId);
+            const main = items.find((item) => item && !item.blank && (item.retainedBy?.mainView || 0) > 0)
+              || items.find((item) => item && (item.retainedBy?.mainView || 0) > 0);
+            id = main?.id;
+          } catch (error) { id = undefined; }
+        }
+        if (frameSessionActive) { frameSessionReady = true; frameSessionId = id; }
+        return id;
       };
       const readContextInfo = () => {
         const sessionId = activeSessionId();
@@ -2799,31 +5510,34 @@
 
       const setWave = (wave, pct) => {
         if (!wave) return;
-        const bars = [...wave.children].filter((node) => node.tagName === 'I');
+        const bars = wave.__fairyBars || (wave.__fairyBars = [...wave.children].filter((node) => node.tagName === 'I'));
         const value = pct == null ? 0 : Math.max(0, Math.min(100, pct));
         const lit = Math.round((value / 100) * bars.length);
         const lightTheme = ROOT.getAttribute('data-fairy-theme') === 'light';
         bars.forEach((bar, index) => {
           const on = index < lit;
-          bar.classList.toggle('on', on);
-          if (on) {
-            bar.style.setProperty('background', contextColor(value, 0.62 + 0.38 * (index / Math.max(1, lit - 1))), 'important');
-            bar.style.setProperty('opacity', '0.95', 'important');
-          } else {
-            const tint = 0.14 + 0.12 * (index / Math.max(1, bars.length - 1));
-            bar.style.setProperty('background', lightTheme ? `rgba(27, 52, 70, ${tint.toFixed(2)})` : `rgba(164, 186, 202, ${tint.toFixed(2)})`, 'important');
-            bar.style.setProperty('opacity', '1', 'important');
+          if (bar.classList.contains('on') !== on) bar.classList.toggle('on', on);
+          let background;
+          if (on) background = contextColor(value, 0.62 + 0.38 * (index / Math.max(1, lit - 1)));
+          else {
+            const tint = (0.14 + 0.12 * (index / Math.max(1, bars.length - 1))).toFixed(2);
+            background = lightTheme ? `rgba(27, 52, 70, ${tint})` : `rgba(164, 186, 202, ${tint})`;
           }
+          const opacity = on ? '0.95' : '1';
+          if (bar.style.getPropertyValue('background') !== background) bar.style.setProperty('background', background, 'important');
+          if (bar.style.getPropertyValue('opacity') !== opacity) bar.style.setProperty('opacity', opacity, 'important');
         });
-        wave.setAttribute('data-empty', pct == null ? 'true' : 'false');
-        wave.style.setProperty('--fairy-pct', value + '%');
+        setAttrIf(wave, 'data-empty', pct == null ? 'true' : 'false');
+        const pctText = value + '%';
+        if (wave.style.getPropertyValue('--fairy-pct') !== pctText) wave.style.setProperty('--fairy-pct', pctText);
       };
 
-      const setBar = (bar, fill, edge, knobNode, pct) => {
+      const setBar = (bar, pct) => {
         if (!bar) return;
         const value = pct == null ? 0 : Math.max(0, Math.min(100, pct));
-        bar.style.setProperty('--fairy-pct', value + '%');
-        bar.setAttribute('data-empty', pct == null ? 'true' : 'false');
+        const cssValue = value + '%';
+        if (bar.style.getPropertyValue('--fairy-pct') !== cssValue) bar.style.setProperty('--fairy-pct', cssValue);
+        setAttrIf(bar, 'data-empty', pct == null ? 'true' : 'false');
       };
 
       // ── composer decoration: structure first, values later ─────────────
@@ -2835,8 +5549,6 @@
       let composerCard = null;
       let composerRoot = null;
       let chromeRoots = [];
-      let sendDisplayMode = '';
-      let sendDisplayCard = null;
       const refreshChromeRoots = () => {
         chromeRoots = [
           q('[data-composer-seat]'),
@@ -2951,14 +5663,26 @@
         if (!card || !card.isConnected) return;
         const primaries = nativePrimaries(card);
         const fairySend = card.querySelector('.fairy-send');
-        if (!primaries.length || !fairySend) return;
+        if (!fairySend) return;
+        // CSS owns the actual display so a React remount cannot leave a new
+        // Send/STOP node with stale inline visibility. Set the mode before the
+        // primary-existence guard: while React is between Send/STOP nodes the
+        // card still needs the right layout, otherwise a tablet can flash the
+        // native arrow under the wing.
+        const compact = ROOT.hasAttribute('data-fairy-compact');
+        const tabletTouch = !compact && window.innerWidth > 720
+          && (((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
+        const mode = tabletTouch ? 'fairy' : 'native';
+        setAttrIf(card, 'data-fairy-send-mode', mode);
+        if (fairySend.style.getPropertyValue('display')) fairySend.style.removeProperty('display');
+        if (!primaries.length) return;
         // The session is "running" when a native STOP button is present.
         // DSH renders STOP as a filled <rect> / stop aria-label and never sets
         // data-running; relying on that attribute left data-fairy-running off
         // and the proxy stuck as a send arrow during replay/restore.
-        const stop = stopTarget(card);
+        const stop = primaries.find(isStopButton) || null;
         const running = Boolean(stop);
-        const action = stop || sendTarget(card);
+        const action = stop || primaries.find((btn) => !isStopButton(btn)) || primaries[primaries.length - 1] || null;
         toggleAttrIf(ROOT, 'data-fairy-running', running);
         const iconKey = running ? 'stop' : 'send';
         if (fairySend.getAttribute('data-fairy-icon') !== iconKey) {
@@ -2968,61 +5692,58 @@
         }
         if (action && fairySend.disabled !== !!action.disabled) fairySend.disabled = !!action.disabled;
         setAttrIf(fairySend, 'data-running', running ? 'true' : '');
-        // A narrow chat column (both sidebars open on a tablet) uses the phone
-        // composition, where the native primary already sits at the card edge
-        // and the right-side chips shift for it. In that state the tablet
-        // proxy must stand down — otherwise its 232px wing offset parks the
-        // send in the middle of the composer, next to 记忆开.
-        const compact = ROOT.hasAttribute('data-fairy-compact');
-        const tabletTouch = !compact && window.innerWidth > 720
-          && (((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
-        const mode = tabletTouch ? 'fairy' : 'native';
-        const displayKey = compact ? mode + ':compact' : mode;
-        if (sendDisplayCard !== card || sendDisplayMode !== displayKey) {
-          sendDisplayCard = card;
-          sendDisplayMode = displayKey;
-          // Hide/show every native primary, not just the first: while
-          // interruptible DSH renders STOP and SEND side by side.
-          for (const native of primaries) {
-            if (mode === 'fairy') native.style.setProperty('display', 'none', 'important');
-            // In a compact column the coarse-pointer stylesheet hides the
-            // native primary; the phone composition needs it back, and only an
-            // inline !important can outrank that rule.
-            else if (compact) native.style.setProperty('display', 'inline-flex', 'important');
-            else native.style.removeProperty('display');
-          }
-          if (mode === 'fairy') fairySend.style.setProperty('display', 'inline-flex', 'important');
-          else fairySend.style.removeProperty('display');
+        // Clear legacy inline display left by an older bundle during HMR.
+        // New bundles never write display on these nodes.
+        for (const native of primaries) {
+          if (native.style.getPropertyValue('display')) native.style.removeProperty('display');
         }
       };
 
       const syncComposerStructure = () => {
+        // The boot gate is global. Release it before probing computed visibility,
+        // otherwise Fairy's own `visibility:hidden` would reject every card.
+        revealGate();
         syncSurfaceFlags();
         refreshChromeRoots();
-        const card = q('[data-composer-card]');
+        const card = composerCardNode();
         if (!card) {
           renderTimerBar();
-          if (composerCard) { clearWings(); composerCard = null; composerRoot = null; resetValueCache(); }
+          ensureChatResizer();
+          if (composerCard) {
+            clearWings(); composerCard = null; composerRoot = null; resetValueCache();
+            cancelPendingEnter();
+            userInteracted = false;
+            closeIdleComposerFocus();
+          }
           return;
         }
         if (card !== composerCard) {
           // A route switch replaces the card and all wing nodes; drop the
           // value cache so the new nodes are filled even with equal values.
+          // Reset focus here as well as in runValues: the structural observer
+          // can update composerCard before the rAF settle pass.
+          if (!hasFreshInputGesture(card)) {
+            cancelPendingEnter();
+            userInteracted = false;
+            closeIdleComposerFocus();
+          }
           composerCard = card;
           resetValueCache();
         }
         composerRoot = card.parentElement || null;
         if (composerRoot) setAttrIf(composerRoot, 'data-fairy-composer-root', '');
-        ensureWings(card);
+        // Decoration is optional: a host update or partial wing failure must
+        // never leave the user with an invisible, unusable composer.
+        try {
+          ensureWings(card);
+        } catch (error) {
+          console.warn('[fairy-skin] composer decoration failed', error);
+          return;
+        }
         if (!card.hasAttribute(COMPOSER_ATTR)) card.setAttribute(COMPOSER_ATTR, '');
         ensureNativeMarkers(card);
         ensureFairySend(card);
         ensureChatResizer();
-        // First fully skinned composer: the host splash waits for this mark,
-        // so the stock composer never paints between splash and skin.
-        if (!ROOT.hasAttribute('data-fairy-ready') && wings && wings.left.isConnected && wings.right.isConnected) {
-          ROOT.setAttribute('data-fairy-ready', 'on');
-        }
         renderTimerBar();
         updateRunningFlag(card);
       };
@@ -3035,8 +5756,23 @@
       };
       const resetValueCache = () => {
         for (const key of Object.keys(lastValues)) lastValues[key] = null;
-        sendDisplayMode = '';
-        sendDisplayCard = null;
+      };
+
+      const syncComposerInput = () => {
+        const card = composerCard;
+        if (!card || !card.isConnected) return;
+        const input = card.querySelector('[data-composer-input]');
+        if (!input) return;
+        const rawText = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+        const empty = rawText.trim() ? 'false' : 'true';
+        if (empty !== lastValues.empty) {
+          lastValues.empty = empty;
+          setAttrIf(input, 'data-fairy-empty', empty);
+          setAttrIf(card, 'data-fairy-empty', empty);
+        }
+        if (syncHeightAffordance) syncHeightAffordance(rawText);
+        if (placeInputGrip) placeInputGrip();
+        return input;
       };
 
       const syncComposerValues = () => {
@@ -3114,23 +5850,23 @@
           }
         }
 
-        const input = card.querySelector('[data-composer-input]');
+        const input = syncComposerInput();
+        // The placeholder container is HOST-owned React output: its only child is
+        // the slot's own span[data-slot="conversation.input.placeholder"]. Writing
+        // textContent into the container destroyed that span, so the next commit
+        // of the composer threw NotFoundError from React's removeChild, the
+        // composer slot's error boundary froze, and the whole composer — input and
+        // STOP button — vanished until a reload. It reproduced whenever something
+        // re-rendered the bar, e.g. resuming an interrupted goal. Copy is painted
+        // by CSS from an attribute now; the host subtree is never modified.
         const placeholder = card.querySelector('[data-composer-placeholder]');
-        if (input) {
-          const rawText = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.innerText || input.textContent || '');
-          const empty = rawText.trim() ? 'false' : 'true';
-          if (empty !== lastValues.empty) {
-            lastValues.empty = empty;
-            setAttrIf(input, 'data-fairy-empty', empty);
-            setAttrIf(card, 'data-fairy-empty', empty);
-          }
-          if (syncHeightAffordance) syncHeightAffordance(rawText);
-        }
         if (placeholder) {
           const placeholderText = fairySettings.placeholder || HERO_COPY.placeholder;
           if (placeholderText !== lastValues.placeholder) {
             lastValues.placeholder = placeholderText;
-            if (placeholder.textContent !== placeholderText) placeholder.textContent = placeholderText;
+            if (placeholder.getAttribute('data-fairy-ph') !== placeholderText) {
+              placeholder.setAttribute('data-fairy-ph', placeholderText);
+            }
           }
         }
         if (input && HERO_COPY.placeholder !== lastValues.aria) {
@@ -3150,7 +5886,8 @@
       const syncCopy = () => {
         const brand = document.querySelector('.fairy-brand-txt > span');
         if (brand) {
-          const next = fairySettings.brandSubText || BRAND_SUB;
+          // `??` (not `||`): an empty string is the user's "hide this" choice.
+          const next = fairySettings.brandSubText ?? BRAND_SUB;
           if (brand.textContent !== next) brand.textContent = next;
         }
         const title = document.querySelector('.fairy-hero-title');
@@ -3171,12 +5908,12 @@
         }
         const sub = document.querySelector('.fairy-hero-sub');
         if (sub) {
-          const next = fairySettings.heroSub || HERO_COPY.sub;
+          const next = fairySettings.heroSub ?? HERO_COPY.sub;
           if (sub.textContent !== next) sub.textContent = next;
         }
         const footer = document.querySelector('.fairy-footer-action span');
         if (footer) {
-          const next = fairySettings.footerLabel || '会话与工作区';
+          const next = fairySettings.footerLabel ?? '会话与工作区';
           if (footer.textContent !== next) footer.textContent = next;
         }
       };
@@ -3325,7 +6062,11 @@
         const compact = width > 0 && width < 720;
         const was = ROOT.hasAttribute('data-fairy-compact');
         toggleAttrIf(ROOT, 'data-fairy-compact', compact);
-        if (was && !compact && typeof reapplyChatWidth === 'function') reapplyChatWidth();
+        if (was !== compact) {
+          if (composerCard) updateRunningFlag(composerCard);
+          ensureChatResizer();
+          if (applyPreferredChatWidth) applyPreferredChatWidth();
+        }
       };
 
       // The sidebar and the composer seat are observed directly, so width
@@ -3382,14 +6123,29 @@
       };
 
       let displayedSessionId = null;
+      let displayedVisibleSessionId = null;
       const runValues = () => {
         if (document.hidden) return;
         if (Date.now() < swipeBusyUntil) { pendingValues = true; return; }
         lastValuesAt = Date.now();
         pendingValues = false;
+        frameSessionActive = true;
+        frameSessionReady = false;
         try {
           const sessionId = activeSessionId();
-          if (displayedSessionId !== sessionId) { displayedSessionId = sessionId; closeFairyPopovers(); resetValueCache(); }
+          const visibleId = visibleSessionId();
+          if (displayedSessionId !== sessionId || displayedVisibleSessionId !== visibleId) {
+            displayedSessionId = sessionId;
+            displayedVisibleSessionId = visibleId;
+            // A new conversation entry starts keyboard-closed on touch; the
+            // previous session's tap must not leak permission into this mount.
+            // Keep a genuinely fresh editor tap if the user beat this rAF.
+            if (!hasFreshInputGesture(composerCardNode())) userInteracted = false;
+            closeIdleComposerFocus();
+            closeFairyPopovers();
+            resetValueCache();
+            ensureChatResizer();
+          }
           syncTheme();
           syncSidebarWidth();
           syncCompact();
@@ -3397,13 +6153,16 @@
           attachObservers();
           syncCopy();
           closeIdleComposerFocus();
-          if (composerCard && !composerCard.isConnected) syncComposerStructure();
+          if (composerCardNode() !== composerCard) {
+            if (!hasFreshInputGesture(composerCardNode())) userInteracted = false;
+            closeIdleComposerFocus();
+            syncComposerStructure();
+          }
           syncComposerValues();
           renderTimerBar();
           updateRunningFlag(composerCard);
           syncPluginChrome();
           syncEye();
-          if (placeInputGrip) placeInputGrip();
           if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
           ensureSettingsBack();
           if (!composerKicked && composerCard && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
@@ -3415,6 +6174,9 @@
           }
         } catch (error) {
           console.warn('[fairy-skin] sync failed', error);
+        } finally {
+          frameSessionActive = false;
+          frameSessionReady = false;
         }
       };
 
@@ -3426,14 +6188,35 @@
           runValues();
         });
       };
+      let inputFrame = 0;
+      const queueComposerInput = () => {
+        if (timersDisposed || inputFrame) return;
+        inputFrame = window.requestAnimationFrame(() => {
+          inputFrame = 0;
+          syncComposerInput();
+        });
+      };
+      let viewportFrame = 0;
+      viewportSyncHook = () => {
+        if (timersDisposed || viewportFrame) return;
+        viewportFrame = window.requestAnimationFrame(() => {
+          viewportFrame = 0;
+          syncComposerInput();
+          if (placeInputGrip) placeInputGrip();
+        });
+      };
       track(() => {
+        if (inputFrame) window.cancelAnimationFrame(inputFrame);
+        if (viewportFrame) window.cancelAnimationFrame(viewportFrame);
         if (valuesFrame) window.cancelAnimationFrame(valuesFrame);
         if (structureFrame) window.cancelAnimationFrame(structureFrame);
         if (sidebarObserver) sidebarObserver.disconnect();
         if (composerObserver) composerObserver.disconnect();
         if (centerObserver) centerObserver.disconnect();
         if (chatWidthObserver) chatWidthObserver.disconnect();
-        if (chatWidthStyleObserver) chatWidthStyleObserver.disconnect();
+        if (chatWidthDomObserver) chatWidthDomObserver.disconnect();
+        clearWidthOverride(chatWidthBody, chatWidthColumn);
+        dropChatGrips();
         window.clearTimeout(composerKickTimer);
       });
 
@@ -3456,17 +6239,30 @@
         for (const record of records) {
           if (record.type === 'attributes') {
             if (record.attributeName === 'data-conversation-session') { closeFairyPopovers(); renderTimerBar(); relevant = true; }
+            // A settling conversation can become visible by phase attribute
+            // alone. Re-select the composer in the same frame instead of
+            // leaving the native card until the 1.5s heartbeat.
+            if (record.attributeName === 'data-phase' || record.attributeName === 'data-content-phase') {
+              const target = record.target;
+              if (target.matches?.('.pI_x6G_mainPanel, [data-composer-seat]')
+                || target.closest?.('.pI_x6G_mainPanel, [data-composer-seat]')) structural = true;
+            }
             if (record.target === ROOT || inChrome(record.target)) relevant = true;
             continue;
           }
           const target = record.target;
           if (!composerCard || !composerCard.isConnected) structural = true;
           else if (target === composerCard || composerCard.contains(target)) structural = true;
-          else if (target === document.body) structural = true;
-          else if (inChrome(target)) relevant = true;
+          else if (target === document.body) {
+            const changed = [...record.addedNodes, ...record.removedNodes];
+            structural = changed.some((node) => node.nodeType === 1 && (
+              node.matches?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root')
+              || node.querySelector?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root')));
+            relevant = changed.some(inChrome);
+          } else if (inChrome(target)) relevant = true;
           if (structural && relevant) break;
         }
-        pendingValues = true;
+        if (structural || relevant) pendingValues = true;
         // Boot mounts hundreds of nodes; doing the structure pass inside
         // every observer callback (and again for each record) was the main
         // avoidable main-thread cost. Coalesce it into one rAF.
@@ -3490,13 +6286,19 @@
       // moves the composer), recover without a 500ms polling loop.
       const heartbeat = () => {
         if (document.hidden) return;
-        if (!composerCard || !composerCard.isConnected || !composerCard.hasAttribute(COMPOSER_ATTR)
+        if (composerCardNode() !== composerCard
+          || !composerCard || !composerCard.isConnected || !composerCard.hasAttribute(COMPOSER_ATTR)
           || !wings || !wings.left.isConnected || !wings.right.isConnected) {
           syncComposerStructure();
           queueValues();
           return;
         }
         syncSurfaceFlags();
+        // Host layout/scroll adjustments do not always emit viewport or
+        // internal scroll events. Reconcile the card-to-IME gap slowly even
+        // when those events are missed.
+        if (ROOT.hasAttribute('data-fairy-keyboard')) syncViewport();
+        if (chatWidthColumn && (!chatWidthColumn.isConnected || !chatWidthBody?.isConnected)) ensureChatResizer();
         if (pendingValues && Date.now() - lastValuesAt > 900) queueValues();
         // The native model-menu switch can change the durable agentTeam
         // projection without touching any watched attribute. Reconcile the
@@ -3521,7 +6323,7 @@
       window.addEventListener('fairy-settings-change', onSettingsChange);
       track(() => window.removeEventListener('fairy-settings-change', onSettingsChange));
 
-      const onInput = () => queueValues();
+      const onInput = queueComposerInput;
       document.addEventListener('input', onInput, true);
       document.addEventListener('click', queueValues, true);
       track(() => document.removeEventListener('input', onInput, true));
@@ -3652,11 +6454,14 @@
       // disposal ──────────────────────────────────────────────────────────
       track(() => {
         clearWings();
-        // With the host-served sheet the skin attribute is owned by <head>;
-        // dropping it on HMR would flash an unskinned page until the next
-        // apply. Without that sheet the attribute belongs to this bundle.
-        if (!document.getElementById('fairy-early-css')) ROOT.removeAttribute('data-fairy-skin');
-        ROOT.removeAttribute('data-fairy-ready');
+        // With the host-served sheet the skin and released boot gate are owned
+        // by <head>; dropping either on HMR would hide the native composer until
+        // the next apply finishes. Without that sheet both belong to this
+        // bundle and are removed with it.
+        if (!document.getElementById('fairy-early-css')) {
+          ROOT.removeAttribute('data-fairy-skin');
+          ROOT.removeAttribute('data-fairy-ready');
+        }
         ROOT.removeAttribute('data-fairy-theme');
         ROOT.removeAttribute('data-fairy-surface');
         ROOT.removeAttribute('data-fairy-fx');
@@ -3667,5 +6472,8 @@
       }
     }
     exports.name = 'dsh-fairy-skin';
-    exports.inject = ['slots', 'sessions', 'workspaces', 'locale', 'uiWorkspace', 'modelDirectories', 'remote', 'remote.agentTeams'];
+    // Only the services required by the GenUI renderer are hard activation
+    // gates. Model catalog, remote and agent-team capabilities are optional and
+    // are looked up defensively by the features that use them.
+    exports.inject = ['slots', 'sessions'];
     exports.apply = apply;

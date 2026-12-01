@@ -78,6 +78,23 @@ Status is the current implementation state; "verify" means the code exists but t
       no view seed, no slots, no observers, no manager prefetch, no view sync. Only a minimal
       re-enable card remains in native Settings. `?fairy=on|off` is a per-tab debug override only.
     - Status: done (0.3.14); route-level + browser verified off/on/re-enable on two contexts.
+25. **Composer prompt optimizer next to send.**
+    - A sparkle button in the bottom-right composer controls, immediately left of the native
+      send key. It sends the current draft plus the session's currently selected model to the
+      host, which rewrites it with that model (Fairy settings can pin a fixed model instead)
+      and replaces the draft in place; empty drafts and failures toast instead. After a
+      successful rewrite the button becomes Undo; substantial further edits turn it back into
+      Optimize so Undo cannot clobber them.
+    - Status: done; route + client verified at 360/393/700/900/1440. Hard constraints in
+      MAINTENANCE §13.
+
+26. **首页看板按「有没有我没读过的输出」上板，不按任务树完成度。**
+    - 会话版本 = 会话日志文件的 `{mtime, size}`（`list-accel` 在 header 缓存 stat 处顺手记下，零新增读盘）；重压缩只动 mtime 不增 size，不算输出。
+    - 已读游标 = 我离开它时它的版本；`size` 增长且 `mtime` 前进 = 未读；跑着的会话即便已读也留在板上。
+    - 上板条件不再是 `status === 'done'`、也不再有 2 天/7 天淘汰；读过就消失，直到有新输出。
+    - 头部计数改成「N 条未读 · M 个工作区（· K 个在跑）」，统计所有工作区；项目百分比仍按全量会话算。
+    - 候选恰 1 条时首页不渲染看板，直接进入该会话；每个标签页只在加载时自动跳一次，设置里关掉「会话任务」则不跳。
+    - 升级迁移：`schema < 2` 首次快照把当时所有行按当前版本标记为已读（沿用旧 `seen` 会让旧噪音整批复活）；旧的 `finished` / `showDone` 概念删除。
 
 ## Verification matrix
 
@@ -111,6 +128,32 @@ Status is the current implementation state; "verify" means the code exists but t
 | 11-20 | 0.3.12 | 删除侧栏插件弹层；命令键改走原生 `+`（保草稿）；工作区视图跨设备同步；boot 观察器/预取降载 | 已落地，见 REGRESSION E |
 | 11-20 | 0.3.13 | Compact 平板列发送键归位（原生 primary 右下、代理退场） | 已落地，见 REGRESSION F |
 | 11-21 | 0.3.14 | 两配置统一为宿主持久化总开关（关=全设备原生，可一键开回） | 已落地，见 REGRESSION G |
+| 11-21 | 0.3.15 | 左下角工作区入口上方加订阅余额切换：单按钮循环 隐藏→opencodego→DeepSeek，当前选择走 Fairy settings 持久化；宿主 `/fairy-skin/balance` 只回传余额/额度数值，key 不出宿主 | 已落地；见 MAINTENANCE §12 |
+| 11-22 | — | 输入框发送键左侧加「优化提示词」按钮：浏览器交草稿 + sessionId + 当前模型，宿主改写后写回；完成后按钮变撤回，编辑过多还原；设置可固定模型 | 已落地；见 MAINTENANCE §13 |
+| 11-27 | — | 输入框宽度设置：默认与对话区同宽（`match`），可选左右占满无缝隙（`full`）；forge 分支 chip / New worktree 默认贴输入框右缘 | 已落地；见 MAINTENANCE §18 |
+| 11-27 | — | 工作区会话行 hover 右侧空白过大：修 `#55` 裸 pin 选择器泄漏，恢复会话行置顶图标；插件行 pin 仍隐藏 | 已修复；见 REGRESSION 末节 |
+| 11-28 | — | 提示词优化写回改用宿主 `inputActions.setDraft`：新对话不再「已优化但草稿没变」，触屏不再反复拉起输入法 | 已落地；见 MAINTENANCE §19 |
+| 11-28 | — | 插件自带 `fairy-map` skill：路径规划按出行方式深挖（驾车含停车时机/车位）、高德一键打开链接、地图布局规范、图文混排版式；genui 升级不覆盖 | 已落地；见 MAINTENANCE §20 |
+| 11-28 | — | `fairy-map` 升级完整高德版：真实地理编码/POI/四种交通路线、停车充电、多方式与多方案独立对比、行程时间轴/缓冲校验；驾车必给路线，默认不找实拍 | 已落地；见 MAINTENANCE §20 |
+| 11-28 | — | 移植 dsh-map-tools 数据能力为 Fairy 原生 `fairy_map_*` 工具，修复 POI/坐标/超时/几何 bug；Key 入 DSH 凭据，按需返回 GCJ-02 折线；保留自由 GenUI 地图卡牌，不移植固定 RouteCard/turnTail | 已落地；见 MAINTENANCE §21 |
+| 11-29 | — | 待办页移动端适配：修复根节点最小内容宽度溢出，添加表单两行 Grid、四等分筛选、触控尺寸、常显删除与安全区 | 已落地；见 REGRESSION R |
+| 11-30 | — | 对话顶部四按钮单行：active 会话保留 host flex 流，hero 才使用 fixed 顶栏定位 | 已落地；见 REGRESSION S |
+| 11-30 | — | 新建待办统一为可复用弹窗：单项/批量、归属、截止日期、校验与失败保草稿；首页个人/项目共用，项目列表实时读取工作区注册表；首页项目看板隐藏 0% 与 100% | 已落地；见 REGRESSION T |
+| 11-30 | — | 待办弹窗明暗配色优化；首页隐藏空个人面板、待办页隐藏空分组；飞书日历双向拉取日期/标题，多维表格仅同步项目待办 | 已落地；见 REGRESSION U |
+| 12-01 | 0.3.20 | 首页看板改未读口径：日志版本号 + 已读游标，候选唯一时直接进会话 | 已落地；见 §26 |
+| 12-01 | — | 设置页开关大扫除：四个装饰开关并入文案（留空即隐藏）、网格+颗粒合并为「背景质感」、首页三面板合并为一行 chips、默认项目改下拉、地图只显示当前数据源 Key、删除死配置 showProgress、修复 showSessions 与腾讯 Key 清除 | 已落地；见 REGRESSION 末节 |
+
+## 订阅余额（2026-11-21）
+
+- 一个按钮叠在工作区入口上方（同一个 `sidebar.footer.action` slot 的 `fairy-footer-stack` 列容器里），
+  单按钮循环 `off → opencodego → deepseek → off`；当前选项存 `balanceProvider`（host settings + localStorage 镜像，
+  与工作区设置同一套机制）。
+- 浏览器只调 `GET /fairy-skin/balance?provider=<id>`，宿主用凭据中心解析 `OPENCODEGO_API_KEY` / `DEEPSEEK_API_KEY`，
+  只回传派生数值，绝不回传 key；30s TTL + in-flight 去重；opencode.ai 需浏览器 UA 过 Cloudflare 1010。
+- DeepSeek 官方 = `api.deepseek.com/user/balance` 金额；opencodego = `opencode.ai/zen/go/v1/usage` 额度百分比
+  （该服务没有金额余额接口，显示周/月剩余额度）。
+- xing（`api.xingchiapi.com`）余额接口全是 admin 会话接口，API key 只能走 OpenAI 兼容路由，拿不到余额；
+  按「若存在余额接口就接入」的条件不接入。
 
 原 Open items（1/2/3/5/6/13/14/17 的 live 验收、4/18 的子代理审计）已在 11-16 至 11-18 各轮
 逐项核过，结论并入 [REGRESSION.md](REGRESSION.md) 的防复发硬约束，不再单列待办。

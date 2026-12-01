@@ -1,0 +1,46 @@
+Fairy map engine attribution
+============================
+
+The Fairy-owned map engine in `lib/map-engine/` is adapted from:
+
+  dsh-map-tools
+  Copyright (c) 2026 HorusJiang
+  https://github.com/HorusJiang/dsh-map-tools
+  Version 0.7.3 (npm tarball gitHead 1c3c992)
+
+Upstream license: MIT License (full text below).
+
+Modifications include but are not limited to:
+- renamed tool namespace to fairy_map_*;
+- removed the independent config file, legacy settings namespace, static-map
+  route, fixed RouteCard/toolview and turnTail presentation;
+- integrated configuration with Fairy settings and DSH credentials;
+- added strict lossless-JSON normalization for POI/geocode results;
+- added runtime WGS84-to-GCJ-02 conversion for OSM providers;
+- added request timeouts for OSM/Photon/Nominatim;
+- removed fabricated straight-line transit geometry;
+- added opt-in includeGeometry route output for free-form GenUI maps;
+- added/updated tests for the above behavior.
+
+MIT License
+-----------
+
+Copyright (c) 2026 HorusJiang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

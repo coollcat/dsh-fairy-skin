@@ -1,55 +1,25 @@
 // Route-level test for the host half: real handlers, real files, no DSH boot.
 // Run: DSH_HOME=/tmp/fairy-settings-test node tools/test-settings.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { callRoute, createHostCtx, withTempHome } from './support/host-test.mjs';
 
-const home = mkdtempSync(join(tmpdir(), 'fairy-home-'));
-process.env.DSH_HOME = home;
-
+await withTempHome('fairy-home-', async (home) => {
 const skin = await import('../lib/index.js');
 
-const routes = [];
-const listeners = new Map();
-const ctx = {
-  logger: { warn: (...args) => console.warn('[warn]', ...args) },
-  effect: (fn) => fn(),
-  webServer: {
-    register: (route) => { routes.push(route); return () => {}; },
-    getOrigin: () => 'http://127.0.0.1:3080',
-  },
-  on: (name, fn) => { listeners.set(name, fn); },
-};
+const ctx = createHostCtx({ logger: { warn: (...args) => console.warn('[warn]', ...args) } });
 skin.apply(ctx);
 assert.equal(skin.name, 'fairy-skin');
+
+const { routes, listeners } = ctx;
 
 const route = (path, kind) => routes.find((r) => r.path === path && r.kind === kind);
 const settingsRoute = route('/fairy-skin/settings', 'exact');
 assert.ok(settingsRoute, 'settings route registered');
 assert.ok(route('/fairy-skin/early.css', 'prefix'), 'early.css route registered');
 
-function makeReq(method, body, headers = {}) {
-  const req = Readable.from(body === undefined ? [] : [Buffer.from(body)]);
-  req.method = method;
-  req.headers = headers;
-  return req;
-}
-function makeRes() {
-  const res = {
-    status: 0, headers: {}, payload: '', ended: false,
-    writeHead(status, headers = {}) { this.status = status; this.headers = headers; return this; },
-    end(chunk) { this.payload = chunk === undefined ? '' : String(chunk); this.ended = true; },
-    destroy() {},
-  };
-  return res;
-}
-async function call(method, body, headers) {
-  const res = makeRes();
-  await settingsRoute.handler(makeReq(method, body, headers), res);
-  return res;
-}
+const call = (method, body, headers = {}) => callRoute(settingsRoute, { method, body, headers });
 
 // empty read
 let res = await call('GET');
@@ -57,12 +27,13 @@ assert.equal(res.status, 200);
 assert.deepEqual(JSON.parse(res.payload), { settings: {}, rev: '' });
 
 // write + read back
-res = await call('POST', JSON.stringify({ motion: 'low', eye: false, chatWidthPx: 1000, hiddenPlugins: ['插件A'] }));
+res = await call('POST', JSON.stringify({ motion: 'low', eye: false, chatWidthPx: 1000, composerWidth: 'full', hiddenPlugins: ['插件A'] }));
 assert.equal(res.status, 200);
 let view = JSON.parse(res.payload);
 assert.equal(view.settings.motion, 'low');
 assert.equal(view.settings.eye, false);
 assert.equal(view.settings.chatWidthPx, 1000);
+assert.equal(view.settings.composerWidth, 'full', 'composer width setting persists');
 assert.deepEqual(view.settings.hiddenPlugins, ['插件A']);
 const revAfterWrite = view.rev;
 
@@ -72,7 +43,7 @@ assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).motion, 'low');
 
 // dirty input is dropped, not stored
 res = await call('POST', JSON.stringify({
-  motion: 'ultra', chatWidth: 'huge', chatWidthPx: 99999, eye: 'yes',
+  motion: 'ultra', chatWidth: 'huge', chatWidthPx: 99999, composerWidth: 'sideways', eye: 'yes',
   evil: 'drop table', brandSubText: 'x'.repeat(500), hiddenPlugins: [1, 'ok', 'y'.repeat(500)],
 }));
 assert.equal(res.status, 200);
@@ -80,6 +51,7 @@ view = JSON.parse(res.payload);
 assert.equal(view.settings.motion, 'low', 'invalid enum keeps previous value');
 assert.equal(view.settings.chatWidth, undefined, 'invalid enum from empty store is not stored');
 assert.equal(view.settings.chatWidthPx, 1000, 'out-of-range int not stored');
+assert.equal(view.settings.composerWidth, 'full', 'invalid composer width keeps previous value');
 assert.equal(view.settings.eye, false, 'non-boolean not stored');
 assert.equal(view.settings.evil, undefined, 'unknown key not stored');
 assert.equal(view.settings.brandSubText, undefined, 'over-long text not stored');
@@ -135,6 +107,52 @@ res = await call('GET');
 assert.equal(res.status, 200);
 assert.deepEqual(JSON.parse(res.payload).settings, {});
 
+// ── Fairy map engine config ───────────────────────────────────────────────
+const mapRoute = route('/fairy-skin/map-config', 'exact');
+assert.ok(mapRoute, 'map-config route registered');
+const callMap = (method, body, headers = {}) => callRoute(mapRoute, { method, body, headers });
+res = await callMap('GET');
+let mapView = JSON.parse(res.payload);
+assert.deepEqual(mapView, {
+  provider: 'amap', timeoutMs: 15000, maxQps: 2,
+  key: { credentials: false, configured: false, writable: false },
+  tencent: { credentials: false, configured: false, writable: false },
+});
+res = await callMap('POST', JSON.stringify({ provider: 'nope' }));
+assert.equal(res.status, 400);
+res = await callMap('POST', JSON.stringify({ provider: 'osm', timeoutMs: 9000, maxQps: 3 }));
+assert.equal(res.status, 200);
+mapView = JSON.parse(res.payload);
+assert.equal(mapView.provider, 'osm');
+assert.equal(mapView.timeoutMs, 9000);
+assert.equal(mapView.maxQps, 3);
+res = await callMap('POST', JSON.stringify({ amapKey: 'not-a-real-key' }));
+assert.equal(res.status, 503, 'key write needs the credential service');
+res = await callMap('POST', JSON.stringify({ provider: 'flat' }), { origin: 'http://evil.example', 'sec-fetch-site': 'cross-site' });
+assert.equal(res.status, 403, 'map-config write keeps the CSRF guard');
+
+let storedKey = '';
+const credentials = {
+  async resolve() { return storedKey ? { value: storedKey, source: 'test' } : undefined; },
+  async describe() { return { configured: !!storedKey, writable: true, source: 'test' }; },
+  async set(_ref, value) { storedKey = value; },
+  async unset() { storedKey = ''; },
+};
+const mapCtx = createHostCtx({ services: { credentials } });
+skin.apply(mapCtx);
+const secureMapRoute = mapCtx.routes.find((r) => r.path === '/fairy-skin/map-config' && r.kind === 'exact');
+const callSecureMap = (method, body) => callRoute(secureMapRoute, { method, body });
+res = await callSecureMap('POST', JSON.stringify({ provider: 'amap', amapKey: 'secret-map-key' }));
+assert.equal(res.status, 200);
+mapView = JSON.parse(res.payload);
+assert.equal(mapView.key.configured, true);
+assert.ok(!res.payload.includes('secret-map-key'), 'map key never returns to the browser');
+assert.ok(!readFileSync(join(home, 'storages/fairy-skin/settings.json'), 'utf8').includes('secret-map-key'), 'map key never enters settings.json');
+res = await callSecureMap('POST', JSON.stringify({ clearAmapKey: true }));
+assert.equal(res.status, 200);
+assert.equal(JSON.parse(res.payload).key.configured, false);
+assert.equal(storedKey, '');
+
 rmSync(home, { recursive: true, force: true });
 console.log('settings route: all assertions passed');
 
@@ -143,11 +161,7 @@ console.log('settings route: all assertions passed');
 // and seeds it from an inline <head> script before the store hydrates.
 const viewRoute = route('/fairy-skin/workspace-view', 'exact');
 assert.ok(viewRoute, 'workspace-view route registered');
-async function callView(method, body, headers) {
-  const res = makeRes();
-  await viewRoute.handler(makeReq(method, body, headers), res);
-  return res;
-}
+const callView = (method, body, headers = {}) => callRoute(viewRoute, { method, body, headers });
 
 res = await callView('GET');
 assert.equal(res.status, 200);
@@ -268,4 +282,16 @@ table2 = injectTable();
 assert.ok(table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-css')), 'stylesheet restored when re-enabled');
 assert.ok(table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'view seed restored when re-enabled');
 
+// A disabled boot must not patch host services or schedule list prewarming.
+res = await call('POST', JSON.stringify({ enabled: false }));
+class DisabledPersistence { async readGenerationHeader() { return {}; } }
+class DisabledListState { async list() { return []; } summaryFor() { return {}; } }
+const disabledPersistence = new DisabledPersistence();
+const disabledController = { listState: new DisabledListState() };
+const disabledCtx = createHostCtx({ services: { sessionPersistence: disabledPersistence, sessionController: disabledController } });
+skin.apply(disabledCtx);
+assert.equal(Object.getPrototypeOf(disabledPersistence)[Symbol.for('fairy-skin.list-accel.header')], undefined);
+assert.equal(Object.getPrototypeOf(disabledController.listState)[Symbol.for('fairy-skin.list-accel.v2')], undefined);
+
 console.log(JSON.stringify({ ok: true, settings: true, workspaceView: true, masterSwitch: true }));
+});

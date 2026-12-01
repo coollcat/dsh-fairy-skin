@@ -1,0 +1,1218 @@
+- generic [ref=f7e3]:
+  - generic [ref=f7e7]:
+    - generic [ref=f7e8]:
+      - link [ref=f7e11] [cursor=pointer]:
+        - /url: https://open.larksuite.com/?lang=en-US
+        - img "lark" [ref=f7e12]
+      - menu [ref=f7e13]:
+        - menuitem [ref=f7e14] [cursor=pointer]:
+          - link "Customer Stories" [ref=f7e16]:
+            - /url: https://open.larksuite.com/solutions?lang=en-US
+        - menuitem [ref=f7e17] [cursor=pointer]:
+          - link "App Directory" [ref=f7e19]:
+            - /url: https://app.larksuite.com/?lang=en-US
+        - menuitem "Documentation" [ref=f7e20] [cursor=pointer]:
+          - link "Documentation" [ref=f7e22]:
+            - /url: /document
+        - menuitem [ref=f7e24] [cursor=pointer]:
+          - link "Changelog" [ref=f7e26]:
+            - /url: /changelog
+    - generic [ref=f7e27]:
+      - button [ref=f7e29] [cursor=pointer]
+      - menu [ref=f7e33]:
+        - menuitem [ref=f7e34] [cursor=pointer]:
+          - link "Developer Console" [ref=f7e36]:
+            - /url: https://open.larksuite.com/app?lang=en-US
+      - generic [ref=f7e38]:
+        - generic [ref=f7e39] [cursor=pointer]
+        - button "Login" [ref=f7e43] [cursor=pointer]
+  - generic [ref=f7e45]:
+    - generic [ref=f7e46]:
+      - list [ref=f7e48]:
+        - listitem [ref=f7e49]:
+          - link "Home" [ref=f7e50] [cursor=pointer]:
+            - /url: /document/home/index
+        - listitem [ref=f7e51]:
+          - link "Developer Guides" [ref=f7e52] [cursor=pointer]:
+            - /url: /document/client-docs/intro
+        - listitem [ref=f7e53]:
+          - link "Server API" [ref=f7e54] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/getting-started
+        - listitem [ref=f7e55]:
+          - link "Client API" [ref=f7e56] [cursor=pointer]:
+            - /url: /document/client-docs/h5/
+        - listitem [ref=f7e57]:
+          - link "Lark CLI" [ref=f7e58] [cursor=pointer]:
+            - /url: /document/mcp_open_tools/overview-of-lark-agent-integration-capabilities
+      - generic [ref=f7e59]:
+        - button [ref=f7e60] [cursor=pointer]
+        - link [ref=f7e65] [cursor=pointer]:
+          - /url: /tool/cardbuilder?from=open_docs_header
+    - generic [ref=f7e70]:
+      - generic [ref=f7e76]:
+        - textbox [ref=f7e85]:
+          - /placeholder: Search content
+        - generic [ref=f7e92]:
+          - generic [ref=f7e94] [cursor=pointer]:
+            - button [ref=f7e95]
+            - generic [ref=f7e99]: API Call Guide
+          - generic [ref=f7e102] [cursor=pointer]:
+            - button [ref=f7e103]
+            - generic [ref=f7e107]: Events and callbacks
+          - generic [ref=f7e110] [cursor=pointer]:
+            - button [ref=f7e111]
+            - generic [ref=f7e115]: Authenticate and Authorize
+          - generic [ref=f7e118] [cursor=pointer]:
+            - button [ref=f7e119]
+            - generic [ref=f7e123]: Login state management
+          - generic [ref=f7e126] [cursor=pointer]:
+            - button [ref=f7e127]
+            - generic [ref=f7e131]: Authentication Factor Management
+          - generic [ref=f7e134] [cursor=pointer]:
+            - button [ref=f7e135]
+            - generic [ref=f7e139]: Get Access Tokens
+          - link "Get authorization code" [ref=f7e142] [cursor=pointer]:
+            - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+          - link "Get custom app app_access_token" [ref=f7e147] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/api-access-token/auth-v3/app_access_token_internal
+          - link "Re-pushing app_ticket" [ref=f7e152] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/api-access-token/auth-v3/app_ticket_resend
+          - link "Store applications get app_access_token" [ref=f7e157] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/api-access-token/auth-v3/app_access_token
+          - link "Store applications get tenant_access_token" [ref=f7e162] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/api-access-token/auth-v3/tenant_access_token
+          - link "Authenticate an App with a Local Public Key" [ref=f7e167] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/authenticate-an-app-with-a-local-public-key-using-lark-cli
+          - link "Get custom app tenant_access_token" [ref=f7e172] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/api-access-token/auth-v3/tenant_access_token_internal
+          - link "Get user_access_token" [ref=f7e177] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/get-user-access-token
+          - link "Refresh user_access_token" [ref=f7e182] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+          - generic [ref=f7e187] [cursor=pointer]:
+            - button [ref=f7e188]
+            - generic [ref=f7e192]: Contacts
+          - generic [ref=f7e195] [cursor=pointer]:
+            - button [ref=f7e196]
+            - generic [ref=f7e200]: Organization
+          - generic [ref=f7e203] [cursor=pointer]:
+            - button [ref=f7e204]
+            - generic [ref=f7e208]: Messaging
+          - generic [ref=f7e211] [cursor=pointer]:
+            - button [ref=f7e212]
+            - generic [ref=f7e216]: Group Chat
+          - generic [ref=f7e219] [cursor=pointer]:
+            - button [ref=f7e220]
+            - generic [ref=f7e224]: Lark Card
+          - generic [ref=f7e227] [cursor=pointer]:
+            - button [ref=f7e228]
+            - generic [ref=f7e232]: Feed
+          - generic [ref=f7e235] [cursor=pointer]:
+            - button [ref=f7e236]
+            - generic [ref=f7e240]: Docs
+          - generic [ref=f7e243] [cursor=pointer]:
+            - button [ref=f7e244]
+            - generic [ref=f7e248]: Calendar
+          - generic [ref=f7e251] [cursor=pointer]:
+            - button [ref=f7e252]
+            - generic [ref=f7e256]: Video Conferencing
+          - generic [ref=f7e259] [cursor=pointer]:
+            - button [ref=f7e260]
+            - generic [ref=f7e264]: Minutes
+          - generic [ref=f7e267] [cursor=pointer]:
+            - button [ref=f7e268]
+            - generic [ref=f7e272]: Approval
+          - generic [ref=f7e275] [cursor=pointer]:
+            - button [ref=f7e276]
+            - generic [ref=f7e280]: Attendance
+          - generic [ref=f7e283] [cursor=pointer]:
+            - button [ref=f7e284]
+            - generic [ref=f7e288]: Bot
+          - generic [ref=f7e291] [cursor=pointer]:
+            - button [ref=f7e292]
+            - generic [ref=f7e296]: Tasks
+          - generic [ref=f7e299] [cursor=pointer]:
+            - button [ref=f7e300]
+            - generic [ref=f7e304]: Email
+          - generic [ref=f7e307] [cursor=pointer]:
+            - button [ref=f7e308]
+            - generic [ref=f7e312]: App Information
+          - generic [ref=f7e315] [cursor=pointer]:
+            - button [ref=f7e316]
+            - generic [ref=f7e320]: Company Information
+          - generic [ref=f7e323] [cursor=pointer]:
+            - button [ref=f7e324]
+            - generic [ref=f7e328]: Personal Settings
+          - generic [ref=f7e331] [cursor=pointer]:
+            - button [ref=f7e332]
+            - generic [ref=f7e336]: Search
+          - generic [ref=f7e339] [cursor=pointer]:
+            - button [ref=f7e340]
+            - generic [ref=f7e344]: AI
+          - generic [ref=f7e347] [cursor=pointer]:
+            - button [ref=f7e348]
+            - generic [ref=f7e352]: Admin
+          - generic [ref=f7e355] [cursor=pointer]:
+            - button [ref=f7e356]
+            - generic [ref=f7e360]: Moments
+          - generic [ref=f7e363] [cursor=pointer]:
+            - button [ref=f7e364]
+            - generic [ref=f7e368]: OKR
+          - generic [ref=f7e371] [cursor=pointer]:
+            - button [ref=f7e372]
+            - generic [ref=f7e376]: security_and_compliance
+          - generic [ref=f7e379] [cursor=pointer]:
+            - button [ref=f7e380]
+            - generic [ref=f7e384]: Workplace
+          - generic [ref=f7e387] [cursor=pointer]:
+            - button [ref=f7e388]
+            - generic [ref=f7e392]: Feishu Master Data Management
+          - generic [ref=f7e395] [cursor=pointer]:
+            - button [ref=f7e396]
+            - generic [ref=f7e400]: Deprecated Version (Not Recommended)
+          - generic [ref=f7e403] [cursor=pointer]:
+            - button [ref=f7e404]
+            - generic [ref=f7e408]: Security and Compliance
+      - generic [ref=f7e415]:
+        - generic [ref=f7e416]:
+          - link "Server API" [ref=f7e417] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/getting-started
+          - link "Authenticate and Authorize" [ref=f7e418] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/passport-v1/session/usum
+          - link "Get Access Tokens" [ref=f7e419] [cursor=pointer]:
+            - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+          - generic [ref=f7e420]: Get user_access_token
+        - generic [ref=f7e421]:
+          - heading "Get user_access_token" [level=1] [ref=f7e422]
+          - button [ref=f7e423] [cursor=pointer]
+        - generic [ref=f7e429]: Last updated on 2025-06-09
+        - generic [ref=f7e431]:
+          - generic [ref=f7e432]: The contents of this article
+          - generic [ref=f7e433]:
+            - generic [ref=f7e434] [cursor=pointer]:
+              - link "Request" [ref=f7e435]:
+                - /url: "#7dbabeae"
+              - link "Request Headers" [ref=f7e437]:
+                - /url: "#d61a12b4"
+              - link "Request Body" [ref=f7e439]:
+                - /url: "#3da4da6a"
+              - link "Request Body Example" [ref=f7e441]:
+                - /url: "#6485df80"
+            - generic [ref=f7e442] [cursor=pointer]:
+              - link "Response" [ref=f7e443]:
+                - /url: "#aa567d02"
+              - link "Response Body" [ref=f7e445]:
+                - /url: "#8769d8be"
+              - link "Response Body Examples" [ref=f7e447]:
+                - /url: "#7da12d1b"
+              - link "Error Codes" [ref=f7e449]:
+                - /url: "#45f6accb"
+            - generic [ref=f7e450] [cursor=pointer]:
+              - link "Code Example" [ref=f7e451]:
+                - /url: "#21f89aae"
+              - link "Golang" [ref=f7e453]:
+                - /url: "#7ddc2dad"
+        - generic [ref=f7e457]:
+          - text: OAuth token API for acquiring the
+          - code [ref=f7e458]: user_access_token
+          - text: and
+          - code [ref=f7e459]: refresh_token
+          - text: . The
+          - code [ref=f7e460]: user_access_token
+          - text: serves as the user's access credential, which allows API calls to be made on behalf of the user. The
+          - code [ref=f7e461]: refresh_token
+          - text: is used to obtain a new
+          - code [ref=f7e462]: user_access_token
+          - text: .
+          - list [ref=f7e463]:
+            - listitem [ref=f7e464]:
+              - text: • You need to obtain an authorization code before getting the
+              - code [ref=f7e465]: user_access_token
+              - text: . For more details, see
+              - link "Get Authorization Code" [ref=f7e466] [cursor=pointer]:
+                - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+              - text: . Please note that the authorization code is valid for 5 minutes and can only be used once.
+            - listitem [ref=f7e467]:
+              - text: • During user authorization, the user must have
+              - link "access to the application" [ref=f7e468] [cursor=pointer]:
+                - /url: /document/home/introduction-to-scope-and-authorization/availability
+              - text: . Otherwise, calling this API will return error code 20010.
+            - listitem [ref=f7e469]:
+              - text: • The obtained user_access_token has an expiration period. For instructions on how to refresh the
+              - code [ref=f7e470]: user_access_token
+              - text: ", see"
+              - link "Refresh user_access_token" [ref=f7e471] [cursor=pointer]:
+                - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+              - text: .
+            - listitem [ref=f7e472]:
+              - text: • If you need to obtain user information, see
+              - link "Get User Information" [ref=f7e473] [cursor=pointer]:
+                - /url: /document/uAjLw4CM/ukTMukTMukTM/reference/authen-v1/user_info/get
+              - text: .
+          - paragraph [ref=f7e479]:
+            - text: This API implementation adheres to
+            - link "RFC 6749 - The OAuth 2.0 Authorization Framework" [ref=f7e480] [cursor=pointer]:
+              - /url: https://datatracker.ietf.org/doc/html/rfc6749
+            - text: . You can integrate using
+            - link "standard OAuth client libraries" [ref=f7e481] [cursor=pointer]:
+              - /url: https://oauth.net/code/
+            - text: (
+            - strong [ref=f7e482]: recommended
+            - text: ).
+          - heading "Request" [level=2] [ref=f7e483]
+          - table [ref=f7e485]:
+            - rowgroup [ref=f7e486]:
+              - row [ref=f7e487]:
+                - columnheader "Basic" [ref=f7e488]
+                - columnheader [ref=f7e489]
+            - rowgroup [ref=f7e490]:
+              - row [ref=f7e491]:
+                - rowheader "HTTP URL" [ref=f7e492]
+                - cell [ref=f7e493]:
+                  - paragraph [ref=f7e494]: https://open.larksuite.com/open-apis/authen/v2/oauth/token
+              - row [ref=f7e495]:
+                - rowheader "HTTP Method" [ref=f7e496]
+                - cell [ref=f7e497]:
+                  - paragraph [ref=f7e498]: POST
+              - row [ref=f7e499]:
+                - rowheader "API Rate Limit" [ref=f7e500]
+                - cell [ref=f7e501]:
+                  - paragraph [ref=f7e502]:
+                    - link "1000 times/minute, 50 times/second" [ref=f7e503] [cursor=pointer]:
+                      - /url: /document/ukTMukTMukTM/uUzN04SN3QjL1cDN
+              - row [ref=f7e504]:
+                - rowheader "Supported Application Types" [ref=f7e505]
+                - cell "Custom apps Store apps" [ref=f7e506]:
+                  - paragraph [ref=f7e507]:
+                    - generic [ref=f7e508]:
+                      - generic [ref=f7e509]: Custom apps
+                      - generic [ref=f7e514]: Store apps
+              - row [ref=f7e519]:
+                - rowheader [ref=f7e520]
+                - cell [ref=f7e524]:
+                  - paragraph [ref=f7e525]: None
+              - row [ref=f7e526]:
+                - rowheader "Field Permission Requirements" [ref=f7e527]
+                - 'cell "refresh_token and refresh_token_expires_in fields are only returned when the following permission is granted: Access authorized data offline" [ref=f7e528]':
+                  - paragraph [ref=f7e529]:
+                    - code [ref=f7e530]: refresh_token
+                    - text: and
+                    - code [ref=f7e531]: refresh_token_expires_in
+                    - text: "fields are only returned when the following permission is granted:"
+                  - generic [ref=f7e532] [cursor=pointer]: Access authorized data offline
+          - heading "Request Headers" [level=3] [ref=f7e537]
+          - table [ref=f7e539]:
+            - rowgroup [ref=f7e540]:
+              - row [ref=f7e541]:
+                - columnheader "Name" [ref=f7e542]
+                - columnheader "Type" [ref=f7e543]
+                - columnheader "Required" [ref=f7e544]
+                - columnheader "Description" [ref=f7e545]
+            - rowgroup [ref=f7e546]:
+              - row [ref=f7e547]:
+                - cell [ref=f7e548]:
+                  - paragraph [ref=f7e549]: Content-Type
+                - cell [ref=f7e550]:
+                  - paragraph [ref=f7e551]: string
+                - cell [ref=f7e552]:
+                  - paragraph [ref=f7e553]: "Yes"
+                - cell [ref=f7e554]:
+                  - paragraph [ref=f7e555]: Type of request body.
+                  - paragraph [ref=f7e556]:
+                    - strong [ref=f7e557]: "Fixed value:"
+                    - code [ref=f7e558]: application/json; charset=utf-8
+          - heading "Request Body" [level=3] [ref=f7e559]
+          - table [ref=f7e561]:
+            - rowgroup [ref=f7e562]:
+              - row [ref=f7e563]:
+                - columnheader "Name" [ref=f7e564]
+                - columnheader "Type" [ref=f7e565]
+                - columnheader "Required" [ref=f7e566]
+                - columnheader "Description" [ref=f7e567]
+            - rowgroup [ref=f7e568]:
+              - row [ref=f7e569]:
+                - cell "grant_type" [ref=f7e570]:
+                  - paragraph [ref=f7e571]:
+                    - generic [ref=f7e572]: grant_type
+                - cell "string" [ref=f7e573]:
+                  - paragraph [ref=f7e574]:
+                    - generic [ref=f7e575]: string
+                - cell [ref=f7e576]:
+                  - paragraph [ref=f7e577]: "Yes"
+                - cell [ref=f7e578]:
+                  - paragraph [ref=f7e579]: Authorization type.
+                  - paragraph [ref=f7e580]:
+                    - strong [ref=f7e581]: "Fixed Value:"
+                    - code [ref=f7e582]: authorization_code
+              - row [ref=f7e583]:
+                - cell "client_id" [ref=f7e584]:
+                  - paragraph [ref=f7e585]:
+                    - generic [ref=f7e586]: client_id
+                - cell "string" [ref=f7e587]:
+                  - paragraph [ref=f7e588]:
+                    - generic [ref=f7e589]: string
+                - cell [ref=f7e590]:
+                  - paragraph [ref=f7e591]: "Yes"
+                - cell [ref=f7e592]:
+                  - paragraph [ref=f7e593]: "App ID of the application. How to obtain App ID and App Secret:"
+                  - list [ref=f7e594]:
+                    - listitem [ref=f7e595]:
+                      - text: "1."
+                      - paragraph [ref=f7e596]:
+                        - text: Log in to
+                        - link "Developer Consle" [ref=f7e597] [cursor=pointer]:
+                          - /url: https://open.larksuite.com/app
+                        - text: .
+                    - listitem [ref=f7e598]:
+                      - text: "2."
+                      - paragraph [ref=f7e599]:
+                        - text: Enter the application details page, and click
+                        - strong [ref=f7e600]: Credentials & Basic Info
+                        - text: on the left navigation bar.
+                    - listitem [ref=f7e601]:
+                      - text: "3."
+                      - paragraph [ref=f7e602]:
+                        - text: In the
+                        - strong [ref=f7e603]: Credentials
+                        - text: area, obtain and save the
+                        - strong [ref=f7e604]: App ID
+                        - text: and
+                        - strong [ref=f7e605]: App Secret
+                        - text: .
+                  - paragraph [ref=f7e606]:
+                    - strong [ref=f7e607]: "Example Value:"
+                    - code [ref=f7e608]: cli_a5ca35a685b0x26e
+              - row [ref=f7e609]:
+                - cell "client_secret" [ref=f7e610]:
+                  - paragraph [ref=f7e611]:
+                    - generic [ref=f7e612]: client_secret
+                - cell "string" [ref=f7e613]:
+                  - paragraph [ref=f7e614]:
+                    - generic [ref=f7e615]: string
+                - cell [ref=f7e616]:
+                  - paragraph [ref=f7e617]: "Yes"
+                - cell [ref=f7e618]:
+                  - paragraph [ref=f7e619]: "App Secret of the application. How to obtain App ID and App Secret:"
+                  - list [ref=f7e620]:
+                    - listitem [ref=f7e621]:
+                      - text: "1."
+                      - paragraph [ref=f7e622]:
+                        - text: Log in to
+                        - link "Developer Consle" [ref=f7e623] [cursor=pointer]:
+                          - /url: https://open.larksuite.com/app
+                        - text: .
+                    - listitem [ref=f7e624]:
+                      - text: "2."
+                      - paragraph [ref=f7e625]:
+                        - text: Enter the application details page, and click
+                        - strong [ref=f7e626]: Credentials & Basic Info
+                        - text: on the left navigation bar.
+                    - listitem [ref=f7e627]:
+                      - text: "3."
+                      - paragraph [ref=f7e628]:
+                        - text: In the
+                        - strong [ref=f7e629]: Credentials
+                        - text: area, obtain and save the
+                        - strong [ref=f7e630]: App ID
+                        - text: and
+                        - strong [ref=f7e631]: App Secret
+                        - text: .
+                  - paragraph [ref=f7e632]:
+                    - strong [ref=f7e633]: "Example Value:"
+                    - code [ref=f7e634]: baBqE5um9LbFGDy3X7LcfxQX1sqpXlwy
+              - row [ref=f7e635]:
+                - cell "code" [ref=f7e636]:
+                  - paragraph [ref=f7e637]:
+                    - generic [ref=f7e638]: code
+                - cell "string" [ref=f7e639]:
+                  - paragraph [ref=f7e640]:
+                    - generic [ref=f7e641]: string
+                - cell [ref=f7e642]:
+                  - paragraph [ref=f7e643]: "Yes"
+                - cell [ref=f7e644]:
+                  - paragraph [ref=f7e645]:
+                    - text: Authorization code, detailed in
+                    - link "Get Authorization Code" [ref=f7e646] [cursor=pointer]:
+                      - /url: https://document/common-capabilities/sso/api/obtain-oauth-code
+                    - text: .
+                  - paragraph [ref=f7e647]:
+                    - strong [ref=f7e648]: "Example Value:"
+                    - code [ref=f7e649]: a61hb967bd094dge949h79bbexd16dfe
+              - row [ref=f7e650]:
+                - cell "redirect_uri" [ref=f7e651]:
+                  - paragraph [ref=f7e652]:
+                    - generic [ref=f7e653]: redirect_uri
+                - cell "string" [ref=f7e654]:
+                  - paragraph [ref=f7e655]:
+                    - generic [ref=f7e656]: string
+                - cell [ref=f7e657]:
+                  - paragraph [ref=f7e658]: "No"
+                - cell [ref=f7e659]:
+                  - paragraph [ref=f7e660]: The application callback URL appended when constructing the authorization page URL. Not required for gadget authorization scenarios.
+                  - paragraph [ref=f7e666]:
+                    - text: For web application authorization scenarios, this parameter is
+                    - strong [ref=f7e667]: mandatory
+                    - text: and must
+                    - strong [ref=f7e668]: strictly
+                    - text: match the
+                    - code [ref=f7e669]: redirect_uri
+                    - text: set during the authorization code request.
+                  - paragraph [ref=f7e670]:
+                    - strong [ref=f7e671]: "Example Value:"
+                    - code [ref=f7e672]: https://example.com/api/oauth/callback
+              - row [ref=f7e673]:
+                - cell "code_verifier" [ref=f7e674]:
+                  - paragraph [ref=f7e675]:
+                    - generic [ref=f7e676]: code_verifier
+                - cell "string" [ref=f7e677]:
+                  - paragraph [ref=f7e678]:
+                    - generic [ref=f7e679]: string
+                - cell [ref=f7e680]:
+                  - paragraph [ref=f7e681]: "No"
+                - cell [ref=f7e682]:
+                  - paragraph [ref=f7e683]: A randomly generated string used for PKCE (Proof Key for Code Exchange) process generated locally before initiating the authorization. This value is required when using PKCE.
+                  - paragraph [ref=f7e684]:
+                    - text: For a detailed description of PKCE, please refer to
+                    - link "RFC 7636 - Proof Key for Code Exchange by OAuth Public Clients" [ref=f7e685] [cursor=pointer]:
+                      - /url: https://datatracker.ietf.org/doc/html/rfc7636
+                    - text: .
+                  - paragraph [ref=f7e686]:
+                    - strong [ref=f7e687]: "Length Constraints:"
+                    - text: Minimum 43 characters, maximum 128 characters
+                  - paragraph [ref=f7e688]:
+                    - strong [ref=f7e689]: "Allowed Character Set:"
+                    - text: "[A-Z] / [a-z] / [0-9] / \"-\" / \".\" / \"_\" / \"~\""
+                  - paragraph [ref=f7e690]:
+                    - strong [ref=f7e691]: "Example Value:"
+                    - code [ref=f7e692]: TxYmzM4PHLBlqm5NtnCmwxMH8mFlRWl_ipie3O0aVzo
+              - row [ref=f7e693]:
+                - cell "scope" [ref=f7e694]:
+                  - paragraph [ref=f7e695]:
+                    - generic [ref=f7e696]: scope
+                - cell "string" [ref=f7e697]:
+                  - paragraph [ref=f7e698]:
+                    - generic [ref=f7e699]: string
+                - cell [ref=f7e700]:
+                  - paragraph [ref=f7e701]: "No"
+                - cell [ref=f7e702]:
+                  - paragraph [ref=f7e703]:
+                    - text: This parameter is used to reduce the permission scope of
+                    - code [ref=f7e704]: user_access_token
+                    - text: .
+                  - paragraph [ref=f7e705]: "For example:"
+                  - list [ref=f7e706]:
+                    - listitem [ref=f7e707]:
+                      - text: "1."
+                      - paragraph [ref=f7e708]:
+                        - text: When
+                        - link "obtaining an authorization code" [ref=f7e709] [cursor=pointer]:
+                          - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                        - text: ", you can authorize three permissions using the"
+                        - code [ref=f7e710]: scope
+                        - text: "parameter:"
+                        - code [ref=f7e711]: contact:user.base:readonly contact:contact.base:readonly contact:user.employee:readonly
+                        - text: .
+                    - listitem [ref=f7e712]:
+                      - text: "2."
+                      - paragraph [ref=f7e713]:
+                        - text: In the current API, you can pass
+                        - code [ref=f7e714]: contact:user.base:readonly
+                        - text: through the
+                        - code [ref=f7e715]: scope
+                        - text: parameter to reduce the permissions of
+                        - code [ref=f7e716]: user_access_token
+                        - text: to only
+                        - code [ref=f7e717]: contact:user.base:readonly
+                        - text: .
+                  - paragraph [ref=f7e718]:
+                    - strong [ref=f7e719]: "Note:"
+                  - list [ref=f7e720]:
+                    - listitem [ref=f7e721]:
+                      - text: •
+                      - paragraph [ref=f7e722]:
+                        - text: If this parameter is not specified, the generated
+                        - code [ref=f7e723]: user_access_token
+                        - text: will include all the permissions authorized by the user.
+                    - listitem [ref=f7e724]:
+                      - text: •
+                      - paragraph [ref=f7e725]: This parameter must not contain duplicate permissions; otherwise, the API call will result in an error with error code 20067.
+                    - listitem [ref=f7e726]:
+                      - text: •
+                      - paragraph [ref=f7e727]:
+                        - text: This parameter must not contain unauthorized permissions (i.e., permissions that were not within the scope authorized by the user when
+                        - link "obtaining the authorization code" [ref=f7e728] [cursor=pointer]:
+                          - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                        - text: ); otherwise, the API call will result in an error with error code 20068.
+                    - listitem [ref=f7e729]:
+                      - text: •
+                      - paragraph [ref=f7e730]:
+                        - text: Multiple calls to this API to reduce the scope of permissions will not stack. For example, if the user has granted permissions A and B, the first call to the API reduces the scope to permission A, then
+                        - code [ref=f7e731]: user_access_token
+                        - text: will only contain permission A. If the second call to the API reduces the scope to permission B, then
+                        - code [ref=f7e732]: user_access_token
+                        - text: will only contain permission B.
+                    - listitem [ref=f7e733]:
+                      - text: •
+                      - paragraph [ref=f7e734]:
+                        - text: The effective permission list can be viewed via the
+                        - code [ref=f7e735]: scope
+                        - text: return value of this API.
+                  - paragraph [ref=f7e736]:
+                    - strong [ref=f7e737]: "Format Requirements:"
+                    - text: Space-separated list of
+                    - code [ref=f7e738]: scope
+                  - paragraph [ref=f7e739]:
+                    - strong [ref=f7e740]: "Example Value:"
+                    - code [ref=f7e741]: auth:user.id:read task:task:read
+          - heading "Request Body Example" [level=3] [ref=f7e742]
+          - generic [ref=f7e743]:
+            - generic [ref=f7e744] [cursor=pointer]
+            - code [ref=f7e749]:
+              - generic [ref=f7e750]:
+                - generic [ref=f7e751]: "1 {"
+                - generic [ref=f7e752]: "2 \"grant_type\": \"authorization_code\","
+                - generic [ref=f7e753]: "3 \"client_id\": \"cli_a5ca35a685b0x26e\","
+                - generic [ref=f7e754]: "4 \"client_secret\": \"baBqE5um9LbFGDy3X7LcfxQX1sqpXlwy\","
+                - generic [ref=f7e755]: "5 \"code\": \"a61hb967bd094dge949h79bbexd16dfe\","
+                - generic [ref=f7e756]: "6 \"redirect_uri\": \"https://example.com/api/oauth/callback\","
+                - generic [ref=f7e757]: "7 \"code_verifier\": \"TxYmzM4PHLBlqm5NtnCmwxMH8mFlRWl_ipie3O0aVzo\""
+                - generic [ref=f7e758]: "8 }"
+          - heading "Response" [level=2] [ref=f7e759]
+          - paragraph [ref=f7e760]:
+            - text: The response body type is
+            - code [ref=f7e761]: application/json; charset=utf-8
+            - text: .
+          - heading "Response Body" [level=3] [ref=f7e762]
+          - paragraph [ref=f7e768]:
+            - strong [ref=f7e769]:
+              - text: The length of
+              - code [ref=f7e770]: access_token
+              - text: and
+              - code [ref=f7e771]: refresh_token
+              - text: in the response body is considerably long
+            - text: ", typically between 1~2KB. However, the length may further increase due to a larger number of"
+            - code [ref=f7e772]: scope
+            - text: or subsequent changes. It is recommended to reserve 4KB of storage space.
+          - table [ref=f7e774]:
+            - rowgroup [ref=f7e775]:
+              - row [ref=f7e776]:
+                - columnheader "Name" [ref=f7e777]
+                - columnheader "Type" [ref=f7e778]
+                - columnheader "Description" [ref=f7e779]
+            - rowgroup [ref=f7e780]:
+              - row [ref=f7e781]:
+                - cell "code" [ref=f7e782]:
+                  - paragraph [ref=f7e783]:
+                    - generic [ref=f7e784]: code
+                - cell "string" [ref=f7e785]:
+                  - paragraph [ref=f7e786]:
+                    - generic [ref=f7e787]: string
+                - cell [ref=f7e788]:
+                  - paragraph [ref=f7e789]:
+                    - text: Error code. A value of 0 indicates a successful request, while non-zero values indicate failure. Please refer to the
+                    - link "Error Codes" [ref=f7e790] [cursor=pointer]:
+                      - /url: "#error-codes"
+                    - text: section below for proper handling.
+              - row [ref=f7e791]:
+                - cell "access_token" [ref=f7e792]:
+                  - paragraph [ref=f7e793]:
+                    - generic [ref=f7e794]: access_token
+                - cell "string" [ref=f7e795]:
+                  - paragraph [ref=f7e796]:
+                    - generic [ref=f7e797]: string
+                - cell [ref=f7e798]:
+                  - paragraph [ref=f7e799]:
+                    - text: Equivalent to
+                    - code [ref=f7e800]: user_access_token
+                    - text: ", returned only if the request is successful."
+              - row [ref=f7e801]:
+                - cell "expires_in" [ref=f7e802]:
+                  - paragraph [ref=f7e803]:
+                    - generic [ref=f7e804]: expires_in
+                - cell "int" [ref=f7e805]:
+                  - paragraph [ref=f7e806]:
+                    - generic [ref=f7e807]: int
+                - cell [ref=f7e808]:
+                  - paragraph [ref=f7e809]:
+                    - text: The validity period of
+                    - code [ref=f7e810]: user_access_token
+                    - text: in seconds, returned only if the request is successful.
+                  - paragraph [ref=f7e816]:
+                    - text: It is recommended to use this field to determine the expiration time of
+                    - code [ref=f7e817]: user_access_token
+                    - text: ", rather than hardcoding the validity period."
+              - row [ref=f7e818]:
+                - cell "refresh_token" [ref=f7e819]:
+                  - paragraph [ref=f7e820]:
+                    - generic [ref=f7e821]: refresh_token
+                - cell "string" [ref=f7e822]:
+                  - paragraph [ref=f7e823]:
+                    - generic [ref=f7e824]: string
+                - cell [ref=f7e825]:
+                  - paragraph [ref=f7e826]:
+                    - text: Used to refresh the
+                    - code [ref=f7e827]: user_access_token
+                    - text: . See
+                    - link "Refresh user_access_token" [ref=f7e828] [cursor=pointer]:
+                      - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+                    - text: for details. This field is returned only if the request is successful and the user grants the
+                    - code [ref=f7e829]: offline_access
+                    - text: permission.
+                  - paragraph [ref=f7e835]:
+                    - text: If you set the
+                    - code [ref=f7e836]: scope
+                    - text: request parameter during the refresh of
+                    - code [ref=f7e837]: user_access_token
+                    - text: and need to return
+                    - code [ref=f7e838]: refresh_token
+                    - text: ", you must include"
+                    - code [ref=f7e839]: offline_access
+                    - text: in the
+                    - code [ref=f7e840]: scope
+                    - text: parameter. Moreover, the
+                    - code [ref=f7e841]: refresh_token
+                    - text: can only be used once.
+              - row [ref=f7e842]:
+                - cell "refresh_token_expires_in" [ref=f7e843]:
+                  - paragraph [ref=f7e844]:
+                    - generic [ref=f7e845]: refresh_token_expires_in
+                - cell "int" [ref=f7e846]:
+                  - paragraph [ref=f7e847]:
+                    - generic [ref=f7e848]: int
+                - cell [ref=f7e849]:
+                  - paragraph [ref=f7e850]:
+                    - text: The validity period of the
+                    - code [ref=f7e851]: refresh_token
+                    - text: in seconds, returned only when
+                    - code [ref=f7e852]: refresh_token
+                    - text: is returned.
+                  - paragraph [ref=f7e858]:
+                    - text: It is recommended to call the
+                    - link "refresh user_access_token" [ref=f7e859] [cursor=pointer]:
+                      - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+                    - text: interface before expiration to obtain a new
+                    - code [ref=f7e860]: refresh_token
+                    - text: .
+              - row [ref=f7e861]:
+                - cell "token_type" [ref=f7e862]:
+                  - paragraph [ref=f7e863]:
+                    - generic [ref=f7e864]: token_type
+                - cell "string" [ref=f7e865]:
+                  - paragraph [ref=f7e866]:
+                    - generic [ref=f7e867]: string
+                - cell [ref=f7e868]:
+                  - paragraph [ref=f7e869]:
+                    - text: The value is fixed at
+                    - code [ref=f7e870]: Bearer
+                    - text: ", returned only if the request is successful."
+              - row [ref=f7e871]:
+                - cell "scope" [ref=f7e872]:
+                  - paragraph [ref=f7e873]:
+                    - generic [ref=f7e874]: scope
+                - cell "string" [ref=f7e875]:
+                  - paragraph [ref=f7e876]:
+                    - generic [ref=f7e877]: string
+                - cell [ref=f7e878]:
+                  - paragraph [ref=f7e879]:
+                    - text: List of permissions associated with the
+                    - code [ref=f7e880]: access_token
+                    - text: obtained in this request, separated by spaces, returned only if the request is successful.
+              - row [ref=f7e881]:
+                - cell "error" [ref=f7e882]:
+                  - paragraph [ref=f7e883]:
+                    - generic [ref=f7e884]: error
+                - cell "string" [ref=f7e885]:
+                  - paragraph [ref=f7e886]:
+                    - generic [ref=f7e887]: string
+                - cell [ref=f7e888]:
+                  - paragraph [ref=f7e889]: Error type, returned only if the request fails.
+              - row [ref=f7e890]:
+                - cell "error_description" [ref=f7e891]:
+                  - paragraph [ref=f7e892]:
+                    - generic [ref=f7e893]: error_description
+                - cell "string" [ref=f7e894]:
+                  - paragraph [ref=f7e895]:
+                    - generic [ref=f7e896]: string
+                - cell [ref=f7e897]:
+                  - paragraph [ref=f7e898]: Specific error information, returned only if the request fails.
+          - heading "Response Body Examples" [level=3] [ref=f7e899]
+          - paragraph [ref=f7e900]: "Successful response example:"
+          - generic [ref=f7e901]:
+            - generic [ref=f7e902] [cursor=pointer]
+            - code [ref=f7e907]:
+              - generic [ref=f7e908]:
+                - generic [ref=f7e909]: "1 {"
+                - generic [ref=f7e910]: "2 \"code\": \"0\","
+                - generic [ref=f7e911]: "3 \"access_token\": \"eyJhbGciOiJFUzI1NiIs**********X6wrZHYKDxJkWwhdkrYg\","
+                - generic [ref=f7e912]: "4 \"expires_in\": 7200, // This is not a fixed value. Please ensure the validity of the access_token by using the actual value returned in the response body."
+                - generic [ref=f7e913]: "5 \"refresh_token\": \"eyJhbGciOiJFUzI1NiIs**********XXOYOZz1mfgIYHwM8ZJA\","
+                - generic [ref=f7e914]: "6 \"refresh_token_expires_in\": 604800, // This is not a fixed value. Please ensure the validity of the refresh_token by using the actual value returned in the response body."
+                - generic [ref=f7e915]: "7 \"scope\": \"auth:user.id:read offline_access task:task:read user_profile\","
+                - generic [ref=f7e916]: "8 \"token_type\": \"Bearer\""
+                - generic [ref=f7e917]: "9 }"
+          - paragraph [ref=f7e918]: "Failed response example:"
+          - generic [ref=f7e919]:
+            - generic [ref=f7e920] [cursor=pointer]
+            - code [ref=f7e925]:
+              - generic [ref=f7e926]:
+                - generic [ref=f7e927]: "1 {"
+                - generic [ref=f7e928]: "2 \"code\": \"20050\","
+                - generic [ref=f7e929]: "3 \"error\": \"server_error\","
+                - generic [ref=f7e930]: "4 \"error_description\": \"An unexpected server error occurred. Please retry your request.\""
+                - generic [ref=f7e931]: "5 }"
+          - heading "Error Codes" [level=3] [ref=f7e932]
+          - table [ref=f7e934]:
+            - rowgroup [ref=f7e935]:
+              - row [ref=f7e936]:
+                - columnheader "HTTP Status Code" [ref=f7e937]
+                - columnheader "Error Code" [ref=f7e938]
+                - columnheader "Description" [ref=f7e939]
+                - columnheader "Troubleshooting Suggestions" [ref=f7e940]
+            - rowgroup [ref=f7e941]:
+              - row [ref=f7e942]:
+                - cell [ref=f7e943]:
+                  - paragraph [ref=f7e944]: "400"
+                - cell [ref=f7e945]:
+                  - paragraph [ref=f7e946]: "20001"
+                - cell [ref=f7e947]:
+                  - paragraph [ref=f7e948]: The request is missing a required parameter.
+                - cell [ref=f7e949]:
+                  - paragraph [ref=f7e950]: A required parameter is missing. Please check whether the parameters provided in the request are correct.
+              - row [ref=f7e951]:
+                - cell [ref=f7e952]:
+                  - paragraph [ref=f7e953]: "400"
+                - cell [ref=f7e954]:
+                  - paragraph [ref=f7e955]: "20002"
+                - cell [ref=f7e956]:
+                  - paragraph [ref=f7e957]: The client secret is invalid.
+                - cell [ref=f7e958]:
+                  - paragraph [ref=f7e959]:
+                    - text: Application authentication failed. Please verify if the provided
+                    - code [ref=f7e960]: client_id
+                    - text: and
+                    - code [ref=f7e961]: client_secret
+                    - text: are correct.
+              - row [ref=f7e962]:
+                - cell [ref=f7e963]:
+                  - paragraph [ref=f7e964]: "400"
+                - cell [ref=f7e965]:
+                  - paragraph [ref=f7e966]: "20003"
+                - cell [ref=f7e967]:
+                  - paragraph [ref=f7e968]: The authorization code is not found. Please note that an authorization code can only be used once.
+                - cell [ref=f7e969]:
+                  - paragraph [ref=f7e970]: Invalid authorization code. Please verify if the authorization code is valid, and remember that an authorization code can only be used once.
+              - row [ref=f7e971]:
+                - cell [ref=f7e972]:
+                  - paragraph [ref=f7e973]: "400"
+                - cell [ref=f7e974]:
+                  - paragraph [ref=f7e975]: "20004"
+                - cell [ref=f7e976]:
+                  - paragraph [ref=f7e977]: The authorization code has expired.
+                - cell [ref=f7e978]:
+                  - paragraph [ref=f7e979]: The authorization code has expired. Please use it within 5 minutes of generation.
+              - row [ref=f7e980]:
+                - cell [ref=f7e981]:
+                  - paragraph [ref=f7e982]: "400"
+                - cell [ref=f7e983]:
+                  - paragraph [ref=f7e984]: "20008"
+                - cell [ref=f7e985]:
+                  - paragraph [ref=f7e986]: The user does not exist.
+                - cell [ref=f7e987]:
+                  - paragraph [ref=f7e988]: The user does not exist. Please check the current status of the user initiating the authorization.
+              - row [ref=f7e989]:
+                - cell [ref=f7e990]:
+                  - paragraph [ref=f7e991]: "400"
+                - cell [ref=f7e992]:
+                  - paragraph [ref=f7e993]: "20009"
+                - cell [ref=f7e994]:
+                  - paragraph [ref=f7e995]: The specified app is not installed.
+                - cell [ref=f7e996]:
+                  - paragraph [ref=f7e997]: The application is not installed on the tenant. Please check the application status.
+              - row [ref=f7e998]:
+                - cell [ref=f7e999]:
+                  - paragraph [ref=f7e1000]: "400"
+                - cell [ref=f7e1001]:
+                  - paragraph [ref=f7e1002]: "20010"
+                - cell [ref=f7e1003]:
+                  - paragraph [ref=f7e1004]: The user does not have permission to use this app.
+                - cell [ref=f7e1005]:
+                  - paragraph [ref=f7e1006]: The user does not have permission to use the application. Please verify whether the user initiating the authorization still has permission to use the application.
+              - row [ref=f7e1007]:
+                - cell [ref=f7e1008]:
+                  - paragraph [ref=f7e1009]: "400"
+                - cell [ref=f7e1010]:
+                  - paragraph [ref=f7e1011]: "20024"
+                - cell [ref=f7e1012]:
+                  - paragraph [ref=f7e1013]: The provided authorization code or refresh token does not match the provided client ID.
+                - cell [ref=f7e1014]:
+                  - paragraph [ref=f7e1015]:
+                    - text: The provided authorization code does not match the
+                    - code [ref=f7e1016]: client_id
+                    - text: . Please do not mix credentials from different applications.
+              - row [ref=f7e1017]:
+                - cell [ref=f7e1018]:
+                  - paragraph [ref=f7e1019]: "400"
+                - cell [ref=f7e1020]:
+                  - paragraph [ref=f7e1021]: "20036"
+                - cell [ref=f7e1022]:
+                  - paragraph [ref=f7e1023]: The specified grant_type is not supported.
+                - cell [ref=f7e1024]:
+                  - paragraph [ref=f7e1025]:
+                    - text: Invalid
+                    - code [ref=f7e1026]: grant_type
+                    - text: . Please ensure that the
+                    - code [ref=f7e1027]: grant_type
+                    - text: field in the request body is correct.
+              - row [ref=f7e1028]:
+                - cell [ref=f7e1029]:
+                  - paragraph [ref=f7e1030]: "400"
+                - cell [ref=f7e1031]:
+                  - paragraph [ref=f7e1032]: "20048"
+                - cell [ref=f7e1033]:
+                  - paragraph [ref=f7e1034]: The specified app does not exist.
+                - cell [ref=f7e1035]:
+                  - paragraph [ref=f7e1036]: The application does not exist. Please check the application status.
+              - row [ref=f7e1037]:
+                - cell [ref=f7e1038]:
+                  - paragraph [ref=f7e1039]: "400"
+                - cell [ref=f7e1040]:
+                  - paragraph [ref=f7e1041]: "20049"
+                - cell [ref=f7e1042]:
+                  - paragraph [ref=f7e1043]: PKCE code challenge failed.
+                - cell [ref=f7e1044]:
+                  - paragraph [ref=f7e1045]:
+                    - text: PKCE verification failed. Please ensure that the
+                    - code [ref=f7e1046]: code_verifier
+                    - text: field in the request body exists and is valid.
+              - row [ref=f7e1047]:
+                - cell [ref=f7e1048]:
+                  - paragraph [ref=f7e1049]: "500"
+                - cell [ref=f7e1050]:
+                  - paragraph [ref=f7e1051]: "20050"
+                - cell [ref=f7e1052]:
+                  - paragraph [ref=f7e1053]: An unexpected server error occurred. Please retry your request.
+                - cell [ref=f7e1054]:
+                  - paragraph [ref=f7e1055]:
+                    - text: An internal server error occurred. Please try again later and, if the error persists, contact
+                    - link "technical support" [ref=f7e1056] [cursor=pointer]:
+                      - /url: https://applink.larksuite.com/TLJpeNdW
+                    - text: .
+              - row [ref=f7e1057]:
+                - cell [ref=f7e1058]:
+                  - paragraph [ref=f7e1059]: "400"
+                - cell [ref=f7e1060]:
+                  - paragraph [ref=f7e1061]: "20063"
+                - cell [ref=f7e1062]:
+                  - paragraph [ref=f7e1063]: The request is malformed. Please check your request.
+                - cell [ref=f7e1064]:
+                  - paragraph [ref=f7e1065]: The request body is missing necessary fields. Please supplement the fields based on specific error information.
+              - row [ref=f7e1066]:
+                - cell [ref=f7e1067]:
+                  - paragraph [ref=f7e1068]: "400"
+                - cell [ref=f7e1069]:
+                  - paragraph [ref=f7e1070]: "20065"
+                - cell [ref=f7e1071]:
+                  - paragraph [ref=f7e1072]: The authorization code has been used. Please note that an authorization code can only be used once.
+                - cell [ref=f7e1073]:
+                  - paragraph [ref=f7e1074]: The authorization code has been used. An authorization code can only be used once. Please check for possible reuse.
+              - row [ref=f7e1075]:
+                - cell [ref=f7e1076]:
+                  - paragraph [ref=f7e1077]: "400"
+                - cell [ref=f7e1078]:
+                  - paragraph [ref=f7e1079]: "20066"
+                - cell [ref=f7e1080]:
+                  - paragraph [ref=f7e1081]: The user status is invalid.
+                - cell [ref=f7e1082]:
+                  - paragraph [ref=f7e1083]: The user status is invalid. Please check the current status of the user initiating the authorization.
+              - row [ref=f7e1084]:
+                - cell [ref=f7e1085]:
+                  - paragraph [ref=f7e1086]: "400"
+                - cell [ref=f7e1087]:
+                  - paragraph [ref=f7e1088]: "20067"
+                - cell [ref=f7e1089]:
+                  - paragraph [ref=f7e1090]: The provided scope list contains duplicate scopes. Please ensure all scopes are unique.
+                - cell [ref=f7e1091]:
+                  - paragraph [ref=f7e1092]:
+                    - text: The
+                    - code [ref=f7e1093]: scope
+                    - text: list is invalid as it contains duplicate items. Please ensure that there are no duplicates in the provided
+                    - code [ref=f7e1094]: scope
+                    - text: list.
+              - row [ref=f7e1095]:
+                - cell [ref=f7e1096]:
+                  - paragraph [ref=f7e1097]: "400"
+                - cell [ref=f7e1098]:
+                  - paragraph [ref=f7e1099]: "20068"
+                - cell [ref=f7e1100]:
+                  - paragraph [ref=f7e1101]: The provided scope list contains scopes that are not permitted. Please ensure all scopes are allowed.
+                - cell [ref=f7e1102]:
+                  - paragraph [ref=f7e1103]:
+                    - text: Invalid
+                    - code [ref=f7e1104]: scope
+                    - text: list; it contains permissions that the user has not authorized. The permissions passed in the
+                    - code [ref=f7e1105]: scope
+                    - text: parameter of the current API must be a subset of the
+                    - code [ref=f7e1106]: scope
+                    - text: parameter value when
+                    - link "obtaining the authorization code" [ref=f7e1107] [cursor=pointer]:
+                      - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                    - text: .
+                  - paragraph [ref=f7e1108]:
+                    - text: For example, if the user authorized permissions A and B when obtaining the authorization code, the
+                    - code [ref=f7e1109]: scope
+                    - text: value passed in the current API can only be permissions A or B. If permission C is passed, the current error code will be returned.
+              - row [ref=f7e1110]:
+                - cell [ref=f7e1111]:
+                  - paragraph [ref=f7e1112]: "400"
+                - cell [ref=f7e1113]:
+                  - paragraph [ref=f7e1114]: "20069"
+                - cell [ref=f7e1115]:
+                  - paragraph [ref=f7e1116]: The specified app is not enabled.
+                - cell [ref=f7e1117]:
+                  - paragraph [ref=f7e1118]: The application is not enabled. Please check the application status.
+              - row [ref=f7e1119]:
+                - cell [ref=f7e1120]:
+                  - paragraph [ref=f7e1121]: "400"
+                - cell [ref=f7e1122]:
+                  - paragraph [ref=f7e1123]: "20070"
+                - cell [ref=f7e1124]:
+                  - paragraph [ref=f7e1125]: Multiple authentication methods were provided. Please only use one to proceed.
+                - cell [ref=f7e1126]:
+                  - paragraph [ref=f7e1127]:
+                    - text: Both
+                    - code [ref=f7e1128]: Basic Authentication
+                    - text: and
+                    - code [ref=f7e1129]: client_secret
+                    - text: authentication methods were used in the request. Please use only the
+                    - code [ref=f7e1130]: client_id
+                    - text: and
+                    - code [ref=f7e1131]: client_secret
+                    - text: authentication methods to call this API.
+              - row [ref=f7e1132]:
+                - cell [ref=f7e1133]:
+                  - paragraph [ref=f7e1134]: "400"
+                - cell [ref=f7e1135]:
+                  - paragraph [ref=f7e1136]: "20071"
+                - cell [ref=f7e1137]:
+                  - paragraph [ref=f7e1138]: The provided redirect URI does not match the one used during authorization.
+                - cell [ref=f7e1139]:
+                  - paragraph [ref=f7e1140]:
+                    - text: The
+                    - code [ref=f7e1141]: redirect_uri
+                    - text: is invalid. Please ensure that the
+                    - code [ref=f7e1142]: redirect_uri
+                    - text: matches the one provided during the
+                    - link "authorization code request" [ref=f7e1143] [cursor=pointer]:
+                      - /url: /document/common-capabilities/sso/api/obtain-oauth-code
+                    - text: .
+              - row [ref=f7e1144]:
+                - cell [ref=f7e1145]:
+                  - paragraph [ref=f7e1146]: "503"
+                - cell [ref=f7e1147]:
+                  - paragraph [ref=f7e1148]: "20072"
+                - cell [ref=f7e1149]:
+                  - paragraph [ref=f7e1150]: The server is temporarily unavailable. Please retry your request.
+                - cell [ref=f7e1151]:
+                  - paragraph [ref=f7e1152]: The service is temporarily unavailable. Please try again later.
+          - heading "Code Example" [level=2] [ref=f7e1153]
+          - paragraph [ref=f7e1159]:
+            - text: The code examples provided here are
+            - strong [ref=f7e1160]: for reference only
+            - text: and should not be used directly in a production environment.
+          - heading "Golang" [level=3] [ref=f7e1161]
+          - paragraph [ref=f7e1162]: "Steps to run the example program below:"
+          - list [ref=f7e1163]:
+            - listitem [ref=f7e1164]:
+              - text: 1. Click the copy button at the top right of the code block below, copy the code into a local file, and save it as
+              - code [ref=f7e1165]: main.go
+              - text: .
+            - listitem [ref=f7e1166]: 2. Complete the configuration by referring to the comments section.
+            - listitem [ref=f7e1167]:
+              - text: 3. In the directory where
+              - code [ref=f7e1168]: main.go
+              - text: is located, create a
+              - code [ref=f7e1169]: .env
+              - text: "file with the following contents:"
+              - generic [ref=f7e1170]:
+                - generic [ref=f7e1171] [cursor=pointer]
+                - code [ref=f7e1176]:
+                  - generic [ref=f7e1177]:
+                    - generic [ref=f7e1178]: "1 APP_ID=cli_xxxxxx # This is only an example value. Please use your application's App ID. Obtain it by: Developer Console -> Basic Info -> Credentials & Basic Info -> Credentials -> App ID"
+                    - generic [ref=f7e1179]: "2 APP_SECRET=xxxxxx # This is only an example value. Please use your application's App Secret. Obtain it by: Developer Console -> Basic Info -> Credentials & Basic Info -> Credentials -> App Secret"
+            - listitem [ref=f7e1180]:
+              - text: 4. Execute the following commands in the directory where
+              - code [ref=f7e1181]: main.go
+              - text: "is located:"
+              - generic [ref=f7e1182]:
+                - generic [ref=f7e1183] [cursor=pointer]
+                - code [ref=f7e1188]:
+                  - generic [ref=f7e1189]:
+                    - generic [ref=f7e1190]: 1 go mod init oauth-test
+                    - generic [ref=f7e1191]: 2 go get github.com/gin-gonic/gin
+                    - generic [ref=f7e1192]: 3 go get github.com/gin-contrib/sessions
+                    - generic [ref=f7e1193]: 4 go get github.com/gin-contrib/sessions/cookie
+                    - generic [ref=f7e1194]: 5 go get github.com/joho/godotenv
+                    - generic [ref=f7e1195]: 6 go get golang.org/x/oauth2
+                    - generic [ref=f7e1196]: 7 go run main.go
+            - listitem [ref=f7e1197]:
+              - text: 5. Open a browser and navigate to
+              - link "http://localhost:8080" [ref=f7e1198] [cursor=pointer]:
+                - /url: http://localhost:8080
+              - text: ", and follow the page instructions to complete the authorization flow."
+          - generic [ref=f7e1199]:
+            - generic [ref=f7e1200] [cursor=pointer]
+            - code [ref=f7e1205]:
+              - generic [ref=f7e1206]:
+                - generic [ref=f7e1207]: 1 package main
+                - generic [ref=f7e1208]: "2"
+                - generic [ref=f7e1209]: 3 import (
+                - generic [ref=f7e1210]: 4 "context"
+                - generic [ref=f7e1211]: 5 "encoding/json"
+                - generic [ref=f7e1212]: 6 "fmt"
+                - generic [ref=f7e1213]: 7 "log"
+                - generic [ref=f7e1214]: 8 "math/rand"
+                - generic [ref=f7e1215]: 9 "net/http"
+                - generic [ref=f7e1216]: 10 "os"
+                - generic [ref=f7e1217]: "11"
+                - generic [ref=f7e1218]: 12 "github.com/gin-contrib/sessions"
+                - generic [ref=f7e1219]: 13 "github.com/gin-contrib/sessions/cookie"
+                - generic [ref=f7e1220]: 14 "github.com/gin-gonic/gin"
+                - generic [ref=f7e1221]: 15 _ "github.com/joho/godotenv/autoload"
+                - generic [ref=f7e1222]: 16 "golang.org/x/oauth2"
+                - generic [ref=f7e1223]: 17 )
+                - generic [ref=f7e1224]: "18"
+                - generic [ref=f7e1225]: "19 var oauthEndpoint = oauth2.Endpoint{"
+                - generic [ref=f7e1226]: "20 AuthURL: \"https://accounts.larksuite.com/open-apis/authen/v1/authorize\","
+                - generic [ref=f7e1227]: "21 TokenURL: \"https://open.larksuite.com/open-apis/authen/v2/oauth/token\","
+                - generic [ref=f7e1228]: "22 }"
+                - generic [ref=f7e1229]: "23"
+                - generic [ref=f7e1230]: "24 var oauthConfig = &oauth2.Config{"
+                - generic [ref=f7e1231]: "25 ClientID: os.Getenv(\"APP_ID\"),"
+                - generic [ref=f7e1232]: "26 ClientSecret: os.Getenv(\"APP_SECRET\"),"
+                - generic [ref=f7e1233]: "27 RedirectURL: \"http://localhost:8080/callback\", // Please first add this redirect URL. Configure path: Developer Console -> Development Configuration -> Security Settings -> Redirect URLs -> Add"
+                - generic [ref=f7e1234]: "28 Endpoint: oauthEndpoint,"
+                - generic [ref=f7e1235]: "29 Scopes: []string{\"offline_access\"}, // If you don't need refresh_token, please comment out this line. Otherwise, you need to apply for offline_access permission first to use it. Configure path: Developer Console -> Development Configuration -> Permissions & Scopes"
+                - generic [ref=f7e1236]: "30 }"
+                - generic [ref=f7e1237]: "31"
+                - generic [ref=f7e1238]: "32 func main() {"
+                - generic [ref=f7e1239]: 33 r := gin.Default()
+                - generic [ref=f7e1240]: "34"
+                - generic [ref=f7e1241]: 35 // Use Cookie to store session
+                - generic [ref=f7e1242]: 36 store := cookie.NewStore([]byte("secret")) // This is for example only; do not hardcode the key
+                - generic [ref=f7e1243]: 37 r.Use(sessions.Sessions("mysession", store))
+                - generic [ref=f7e1244]: "38"
+                - generic [ref=f7e1245]: 39 r.GET("/", indexController)
+                - generic [ref=f7e1246]: 40 r.GET("/login", loginController)
+                - generic [ref=f7e1247]: 41 r.GET("/callback", oauthCallbackController)
+                - generic [ref=f7e1248]: "42"
+                - generic [ref=f7e1249]: 43 fmt.Println("Server running on http://localhost:8080")
+                - generic [ref=f7e1250]: 44 log.Fatal(r.Run(":8080"))
+                - generic [ref=f7e1251]: "45 }"
+                - generic [ref=f7e1252]: "46"
+                - generic [ref=f7e1253]: "47 func indexController(c *gin.Context) {"
+                - generic [ref=f7e1254]: 48 c.Header("Content-Type", "text/html; charset=utf-8")
+                - generic [ref=f7e1255]: 49 var username string
+                - generic [ref=f7e1256]: 50 session := sessions.Default(c)
+                - generic [ref=f7e1257]: "51 if session.Get(\"user\") != nil {"
+                - generic [ref=f7e1258]: 52 username = session.Get("user").(string)
+                - generic [ref=f7e1259]: "53 }"
+                - generic [ref=f7e1260]: "54 html := fmt.Sprintf(`<html><head><style>body{font-family:Arial,sans-serif;background:#f4f4f4;margin:0;display:flex;justify-content:center;align-items:center;height:100vh}.container{text-align:center;background:#fff;padding:30px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,0.1)}a{padding:10px 20px;font-size:16px;color:#fff;background:#007bff;border-radius:5px;text-decoration:none;transition:0.3s}a:hover{background:#0056b3}}</style></head><body><div class=\"container\"><h2>Welcome %s!</h2><a href=\"/login\">Login with Lark</a></div></body></html>`, username)"
+                - generic [ref=f7e1261]: 55 c.String(http.StatusOK, html)
+                - generic [ref=f7e1262]: "56 }"
+                - generic [ref=f7e1263]: "57"
+                - generic [ref=f7e1264]: "58 func loginController(c *gin.Context) {"
+                - generic [ref=f7e1265]: 59 session := sessions.Default(c)
+                - generic [ref=f7e1266]: "60"
+                - generic [ref=f7e1267]: 61 // Generate a random state string. You can also use other meaningful information to construct the state
+                - generic [ref=f7e1268]: 62 state := fmt.Sprintf("%d", rand.Int())
+                - generic [ref=f7e1269]: 63 // Store the state in session
+                - generic [ref=f7e1270]: 64 session.Set("state", state)
+                - generic [ref=f7e1271]: 65 // Generate the code verifier needed for PKCE
+                - generic [ref=f7e1272]: 66 verifier := oauth2.GenerateVerifier()
+                - generic [ref=f7e1273]: 67 // Store the code verifier in session
+                - generic [ref=f7e1274]: 68 session.Set("code_verifier", verifier)
+                - generic [ref=f7e1275]: 69 session.Save()
+                - generic [ref=f7e1276]: "70"
+                - generic [ref=f7e1277]: 71 url := oauthConfig.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
+                - generic [ref=f7e1278]: 72 // Redirect to the authorization page when the user clicks login
+                - generic [ref=f7e1279]: 73 c.Redirect(http.StatusTemporaryRedirect, url)
+                - generic [ref=f7e1280]: "74 }"
+                - generic [ref=f7e1281]: "75"
+                - generic [ref=f7e1282]: "76 func oauthCallbackController(c *gin.Context) {"
+                - generic [ref=f7e1283]: 77 session := sessions.Default(c)
+                - generic [ref=f7e1284]: 78 ctx := context.Background()
+                - generic [ref=f7e1285]: "79"
+                - generic [ref=f7e1286]: 80 // Retrieve the state from session
+                - generic [ref=f7e1287]: 81 expectedState := session.Get("state")
+                - generic [ref=f7e1288]: 82 state := c.Query("state")
+                - generic [ref=f7e1289]: "83"
+                - generic [ref=f7e1290]: 84 // If the state does not match, it indicates a CSRF attack. Reject processing
+                - generic [ref=f7e1291]: "85 if state != expectedState {"
+                - generic [ref=f7e1292]: 86 log.Printf("invalid oauth state, expected '%s', got '%s'\n", expectedState, state)
+                - generic [ref=f7e1293]: 87 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f7e1294]: 88 return
+                - generic [ref=f7e1295]: "89 }"
+                - generic [ref=f7e1296]: "90"
+                - generic [ref=f7e1297]: 91 code := c.Query("code")
+                - generic [ref=f7e1298]: 92 // If the code is empty, the user has denied authorization
+                - generic [ref=f7e1299]: "93 if code == \"\" {"
+                - generic [ref=f7e1300]: "94 log.Printf(\"error: %s\", c.Query(\"error\"))"
+                - generic [ref=f7e1301]: 95 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f7e1302]: 96 return
+                - generic [ref=f7e1303]: "97 }"
+                - generic [ref=f7e1304]: 98 codeVerifier, _ := session.Get("code_verifier").(string)
+                - generic [ref=f7e1305]: 99 // Use the retrieved code to get a token
+                - generic [ref=f7e1306]: 100 token, err := oauthConfig.Exchange(ctx, code, oauth2.VerifierOption(codeVerifier))
+                - generic [ref=f7e1307]: "101 if err != nil {"
+                - generic [ref=f7e1308]: 102 log.Printf("oauthConfig.Exchange() failed with '%s'\n", err)
+                - generic [ref=f7e1309]: 103 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f7e1310]: 104 return
+                - generic [ref=f7e1311]: "105 }"
+                - generic [ref=f7e1312]: "106"
+                - generic [ref=f7e1313]: 107 client := oauthConfig.Client(ctx, token)
+                - generic [ref=f7e1314]: "108"
+                - generic [ref=f7e1315]: 109 req, err := http.NewRequest("GET", "https://open.larksuite.com/open-apis/authen/v1/user_info", nil)
+                - generic [ref=f7e1316]: "110 if err != nil {"
+                - generic [ref=f7e1317]: 111 log.Fatal(err)
+                - generic [ref=f7e1318]: "112 }"
+                - generic [ref=f7e1319]: 113 req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+                - generic [ref=f7e1320]: "114"
+                - generic [ref=f7e1321]: 115 // Use the token to initiate a request to get user information
+                - generic [ref=f7e1322]: 116 resp, err := client.Do(req)
+                - generic [ref=f7e1323]: "117 if err != nil {"
+                - generic [ref=f7e1324]: 118 log.Printf("client.Get() failed with '%s'\n", err)
+                - generic [ref=f7e1325]: 119 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f7e1326]: 120 return
+                - generic [ref=f7e1327]: "121 }"
+                - generic [ref=f7e1328]: 122 defer resp.Body.Close()
+                - generic [ref=f7e1329]: "123"
+                - generic [ref=f7e1330]: "124 var user struct {"
+                - generic [ref=f7e1331]: "125 Data struct {"
+                - generic [ref=f7e1332]: "126 Name string `json:\"name\"`"
+                - generic [ref=f7e1333]: "127 } `json:\"data\"`"
+                - generic [ref=f7e1334]: "128 }"
+                - generic [ref=f7e1335]: "129 if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {"
+                - generic [ref=f7e1336]: 130 log.Printf("json.NewDecoder() failed with '%s'\n", err)
+                - generic [ref=f7e1337]: 131 c.Redirect(http.StatusTemporaryRedirect, "/")
+                - generic [ref=f7e1338]: 132 return
+                - generic [ref=f7e1339]: "133 }"
+                - generic [ref=f7e1340]: 134 // Use the retrieved user information to build login state. This is only a sample; do not use directly.
+                - generic [ref=f7e1341]: 135 session.Set("user", user.Data.Name)
+                - generic [ref=f7e1342]: 136 session.Save()
+                - generic [ref=f7e1343]: "137"
+                - generic [ref=f7e1344]: 138 c.Header("Content-Type", "text/html; charset=utf-8")
+                - generic [ref=f7e1345]: "139 html := fmt.Sprintf(`<html><head><style>body{font-family:Arial,sans-serif;background:#f4f4f4;margin:0;display:flex;justify-content:center;align-items:center;height:100vh}.container{text-align:center;background:#fff;padding:30px;border-radius:10px;box-shadow:0 0 10px rgba(0,0,0,0.1)}a{padding:10px 20px;font-size:16px;color:#fff;background:#007bff;border-radius:5px;text-decoration:none;transition:0.3s}a:hover{background:#0056b3}}</style></head><body><div class=\"container\"><h2>Hello, %s!</h2><p>You have successfully completed the authorization login process.</p><a href=\"/\">Return to Home</a></div></body></html>`, user.Data.Name)"
+                - generic [ref=f7e1346]: 140 c.String(http.StatusOK, html)
+                - generic [ref=f7e1347]: "141 }"
+        - generic [ref=f7e1348]:
+          - link "Previous:Get custom app tenant_access_token" [ref=f7e1349] [cursor=pointer]:
+            - /url: /document/server-docs/getting-started/api-access-token/auth-v3/tenant_access_token_internal
+          - link "Next:Refresh user_access_token" [ref=f7e1353] [cursor=pointer]:
+            - /url: /document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token
+        - generic [ref=f7e1358]:
+          - generic [ref=f7e1359]: Need help with a problem?
+          - button [ref=f7e1360] [cursor=pointer]
+  - generic:
+    - generic: OnCall
+    - generic: Collapse
+  - generic [ref=f7e1366]: Expand

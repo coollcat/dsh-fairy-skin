@@ -14,21 +14,11 @@
 //      TOKEN (default: contents of ~/.dsh-app-remote/web.token),
 //      CHROME_PATH (default /opt/google/chrome/chrome).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
-// This repo carries no playwright dependency of its own. The local
-// @playwright/mcp install ships one; the absolute path below is a local
-// machine detail, adjust it if the global install moves.
-const requireLocal = createRequire('/home/ubuntu/.npm-global/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireLocal('playwright');
+import { addAuthCookie, authenticate, browserConfig, launchBrowser } from './support/browser.mjs';
 
 const outDir = process.argv[2] || 'visual-baseline';
-const base = (process.env.BASE_URL || 'http://127.0.0.1:3080').replace(/\/+$/, '');
-const tokenFile = path.join(os.homedir(), '.dsh-app-remote/web.token');
-const token = process.env.TOKEN || (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8').trim() : '');
-const chromePath = process.env.CHROME_PATH || '/opt/google/chrome/chrome';
+const { base, token, tokenFile } = browserConfig();
 
 if (!token) {
   console.error(`[visual-baseline] no token: set TOKEN or provide ${tokenFile}`);
@@ -39,16 +29,14 @@ const WIDTHS = [360, 393, 412, 600, 700, 900, 1440];
 const HOSTILE_CSS = 'button{min-height:44px !important;height:40px !important;font-size:14px !important;padding:8px 12px !important}'
   + '.fairy-mchip{min-height:26px !important}';
 
-const auth = await fetch(base + '/?token=' + encodeURIComponent(token), { redirect: 'manual' });
-const cookie = auth.headers.get('set-cookie');
-if (auth.status !== 303 || !cookie) {
+const auth = await authenticate(base, token);
+if (auth.status !== 303 || !auth.cookie) {
   console.error(`[visual-baseline] auth failed: ${base} answered ${auth.status} (expected 303 + cookie)`);
   process.exit(1);
 }
-const [cookieName, ...cookieValue] = cookie.split(';')[0].split('=');
 fs.mkdirSync(outDir, { recursive: true });
 
-const browser = await chromium.launch({ headless: true, executablePath: chromePath });
+const browser = await launchBrowser();
 const results = {};
 
 const read = () => {
@@ -103,7 +91,7 @@ for (const w of WIDTHS) {
     viewport: { width: w, height: 900 },
     isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2, locale: 'zh-CN', colorScheme: 'light',
   });
-  await context.addCookies([{ name: cookieName, value: cookieValue.join('='), url: base }]);
+  await addAuthCookie(context, base, auth);
   await context.addInitScript(() => { try { localStorage.setItem('dsh-fairy-settings', JSON.stringify({ motion: 'low' })); } catch (e) {} });
   const page = await context.newPage();
   const errors = [];

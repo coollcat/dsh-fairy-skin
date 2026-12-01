@@ -1,0 +1,3016 @@
+{
+  "360": {
+    "page": {
+      "viewport": {
+        "w": 360,
+        "h": 900
+      },
+      "document": {
+        "clientWidth": 360,
+        "scrollWidth": 360
+      },
+      "page": {
+        "x": 0,
+        "y": 48,
+        "w": 360,
+        "h": 852,
+        "right": 360,
+        "bottom": 900,
+        "display": "block",
+        "opacity": "1"
+      },
+      "parents": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0,
+          "bottom": 0,
+          "display": "contents",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "visible"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 900,
+          "right": 360,
+          "bottom": 900,
+          "display": "flex",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "pI_x6G_mainPanel",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "visible"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 900,
+          "right": 360,
+          "bottom": 900,
+          "display": "flex",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "pI_x6G_centerCol",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "hidden"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 900,
+          "right": 360,
+          "bottom": 900,
+          "display": "grid",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "pI_x6G_frame",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "hidden"
+        }
+      ],
+      "pageScroll": {
+        "clientWidth": 360,
+        "scrollWidth": 360
+      },
+      "head": {
+        "x": 12,
+        "y": 68,
+        "w": 336,
+        "h": 191,
+        "right": 348,
+        "bottom": 259,
+        "display": "flex",
+        "opacity": "1"
+      },
+      "newTodo": {
+        "x": 12,
+        "y": 323.8,
+        "w": 109,
+        "h": 46,
+        "right": 121,
+        "bottom": 369.8,
+        "display": "flex",
+        "opacity": "1"
+      },
+      "filters": {
+        "x": 12,
+        "y": 385.8,
+        "w": 336,
+        "h": 44,
+        "right": 348,
+        "bottom": 429.8,
+        "display": "grid",
+        "opacity": "1"
+      },
+      "filterButtons": [
+        {
+          "x": 12,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 91.5,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 97.5,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 177,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 183,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 262.5,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 268.5,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 348,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "integrations": [
+        {
+          "x": 12,
+          "y": 163,
+          "w": 164,
+          "h": 44,
+          "right": 176,
+          "bottom": 207,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 184,
+          "y": 163,
+          "w": 164,
+          "h": 44,
+          "right": 348,
+          "bottom": 207,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 12,
+          "y": 215,
+          "w": 336,
+          "h": 44,
+          "right": 348,
+          "bottom": 259,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "integrationStates": [
+        "日历已授权",
+        "多维表格已连接"
+      ],
+      "groups": [
+        {
+          "x": 12,
+          "y": 445.8,
+          "w": 336,
+          "h": 190,
+          "right": 348,
+          "bottom": 635.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 12,
+          "y": 647.8,
+          "w": 336,
+          "h": 132,
+          "right": 348,
+          "bottom": 779.8,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "groupAdds": [
+        {
+          "x": 279.7,
+          "y": 456.8,
+          "w": 55.3,
+          "h": 44,
+          "right": 335,
+          "bottom": 500.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 175,
+          "y": 658.8,
+          "w": 55.3,
+          "h": 44,
+          "right": 230.3,
+          "bottom": 702.8,
+          "display": "flex",
+          "opacity": "1"
+        }
+      ],
+      "projectOpen": {
+        "x": 275.7,
+        "y": 658.8,
+        "w": 67.3,
+        "h": 44,
+        "right": 343,
+        "bottom": 702.8,
+        "display": "flex",
+        "opacity": "1"
+      },
+      "items": [
+        {
+          "x": 25,
+          "y": 506.8,
+          "w": 310,
+          "h": 58,
+          "right": 335,
+          "bottom": 564.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 25,
+          "y": 564.8,
+          "w": 310,
+          "h": 58,
+          "right": 335,
+          "bottom": 622.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 25,
+          "y": 708.8,
+          "w": 310,
+          "h": 58,
+          "right": 335,
+          "bottom": 766.8,
+          "display": "flex",
+          "opacity": "1"
+        }
+      ],
+      "deletes": [
+        {
+          "x": 289,
+          "y": 513.8,
+          "w": 44,
+          "h": 44,
+          "right": 333,
+          "bottom": 557.8,
+          "display": "grid",
+          "opacity": "1"
+        },
+        {
+          "x": 289,
+          "y": 571.8,
+          "w": 44,
+          "h": 44,
+          "right": 333,
+          "bottom": 615.8,
+          "display": "grid",
+          "opacity": "1"
+        },
+        {
+          "x": 289,
+          "y": 715.8,
+          "w": 44,
+          "h": 44,
+          "right": 333,
+          "bottom": 759.8,
+          "display": "grid",
+          "opacity": "1"
+        }
+      ],
+      "controls": [
+        {
+          "x": 12,
+          "y": 163,
+          "w": 164,
+          "h": 44,
+          "right": 176,
+          "bottom": 207,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 184,
+          "y": 163,
+          "w": 164,
+          "h": 44,
+          "right": 348,
+          "bottom": 207,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 12,
+          "y": 215,
+          "w": 336,
+          "h": 44,
+          "right": 348,
+          "bottom": 259,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 12,
+          "y": 323.8,
+          "w": 109,
+          "h": 46,
+          "right": 121,
+          "bottom": 369.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 12,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 91.5,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 97.5,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 177,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 183,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 262.5,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 268.5,
+          "y": 385.8,
+          "w": 79.5,
+          "h": 44,
+          "right": 348,
+          "bottom": 429.8,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 279.7,
+          "y": 456.8,
+          "w": 55.3,
+          "h": 44,
+          "right": 335,
+          "bottom": 500.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 289,
+          "y": 513.8,
+          "w": 44,
+          "h": 44,
+          "right": 333,
+          "bottom": 557.8,
+          "display": "grid",
+          "opacity": "1"
+        },
+        {
+          "x": 289,
+          "y": 571.8,
+          "w": 44,
+          "h": 44,
+          "right": 333,
+          "bottom": 615.8,
+          "display": "grid",
+          "opacity": "1"
+        },
+        {
+          "x": 175,
+          "y": 658.8,
+          "w": 55.3,
+          "h": 44,
+          "right": 230.3,
+          "bottom": 702.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 275.7,
+          "y": 658.8,
+          "w": 67.3,
+          "h": 44,
+          "right": 343,
+          "bottom": 702.8,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 289,
+          "y": 715.8,
+          "w": 44,
+          "h": 44,
+          "right": 333,
+          "bottom": 759.8,
+          "display": "grid",
+          "opacity": "1"
+        }
+      ]
+    },
+    "dialogs": {
+      "single": {
+        "mode": "single",
+        "viewport": {
+          "w": 360,
+          "h": 900
+        },
+        "document": {
+          "clientWidth": 360,
+          "scrollWidth": 360
+        },
+        "overlay": {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 900,
+          "right": 360,
+          "bottom": 900,
+          "display": "grid",
+          "fontSize": "16px"
+        },
+        "overlayScroll": {
+          "clientWidth": 360,
+          "scrollWidth": 360
+        },
+        "dialog": {
+          "x": 0,
+          "y": 391,
+          "w": 360,
+          "h": 509,
+          "right": 360,
+          "bottom": 900,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "dialogScroll": {
+          "clientWidth": 358,
+          "scrollWidth": 358
+        },
+        "fields": {
+          "x": 1,
+          "y": 538,
+          "w": 358,
+          "h": 288,
+          "right": 359,
+          "bottom": 826,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "fieldsScroll": {
+          "clientWidth": 358,
+          "scrollWidth": 358
+        },
+        "tabs": [
+          {
+            "x": 23,
+            "y": 476,
+            "w": 155,
+            "h": 44,
+            "right": 178,
+            "bottom": 520,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 182,
+            "y": 476,
+            "w": 155,
+            "h": 44,
+            "right": 337,
+            "bottom": 520,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "scope": [
+          {
+            "x": 19,
+            "y": 561,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 605,
+            "display": "block",
+            "fontSize": "16px"
+          },
+          {
+            "x": 184,
+            "y": 561,
+            "w": 157,
+            "h": 44,
+            "right": 341,
+            "bottom": 605,
+            "display": "block",
+            "fontSize": "16px"
+          }
+        ],
+        "workspace": null,
+        "editor": {
+          "x": 19,
+          "y": 643,
+          "w": 322,
+          "h": 44,
+          "right": 341,
+          "bottom": 687,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "date": {
+          "x": 19,
+          "y": 744,
+          "w": 157,
+          "h": 44,
+          "right": 176,
+          "bottom": 788,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "dateButtons": [
+          {
+            "x": 183,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 231,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 238,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 286,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 293,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 341,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "close": {
+          "x": 297,
+          "y": 410,
+          "w": 44,
+          "h": 44,
+          "right": 341,
+          "bottom": 454,
+          "display": "block",
+          "fontSize": "22px"
+        },
+        "cancel": {
+          "x": 19,
+          "y": 839,
+          "w": 158,
+          "h": 46,
+          "right": 177,
+          "bottom": 885,
+          "display": "block",
+          "fontSize": "14px"
+        },
+        "submit": {
+          "x": 185,
+          "y": 839,
+          "w": 156,
+          "h": 46,
+          "right": 341,
+          "bottom": 885,
+          "display": "block",
+          "fontSize": "14px"
+        },
+        "controls": [
+          {
+            "x": 297,
+            "y": 410,
+            "w": 44,
+            "h": 44,
+            "right": 341,
+            "bottom": 454,
+            "display": "block",
+            "fontSize": "22px",
+            "tag": "BUTTON",
+            "label": "关闭",
+            "disabled": false
+          },
+          {
+            "x": 23,
+            "y": 476,
+            "w": 155,
+            "h": 44,
+            "right": 178,
+            "bottom": 520,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "单个待办",
+            "disabled": false
+          },
+          {
+            "x": 182,
+            "y": 476,
+            "w": 155,
+            "h": 44,
+            "right": 337,
+            "bottom": 520,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "批量导入",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 561,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 605,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "BUTTON",
+            "label": "个人待办",
+            "disabled": false
+          },
+          {
+            "x": 184,
+            "y": 561,
+            "w": 157,
+            "h": 44,
+            "right": 341,
+            "bottom": 605,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "BUTTON",
+            "label": "项目待办",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 643,
+            "w": 322,
+            "h": 44,
+            "right": 341,
+            "bottom": 687,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "INPUT",
+            "label": "待办内容",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 744,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "INPUT",
+            "label": "截止日期",
+            "disabled": false
+          },
+          {
+            "x": 183,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 231,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "今天",
+            "disabled": false
+          },
+          {
+            "x": 238,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 286,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "明天",
+            "disabled": false
+          },
+          {
+            "x": 293,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 341,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "无日期",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 839,
+            "w": 158,
+            "h": 46,
+            "right": 177,
+            "bottom": 885,
+            "display": "block",
+            "fontSize": "14px",
+            "tag": "BUTTON",
+            "label": "取消",
+            "disabled": false
+          },
+          {
+            "x": 185,
+            "y": 839,
+            "w": 156,
+            "h": 46,
+            "right": 341,
+            "bottom": 885,
+            "display": "block",
+            "fontSize": "14px",
+            "tag": "BUTTON",
+            "label": "添加待办",
+            "disabled": true
+          }
+        ]
+      },
+      "project": {
+        "mode": "project",
+        "viewport": {
+          "w": 360,
+          "h": 900
+        },
+        "document": {
+          "clientWidth": 360,
+          "scrollWidth": 360
+        },
+        "overlay": {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 900,
+          "right": 360,
+          "bottom": 900,
+          "display": "grid",
+          "fontSize": "16px"
+        },
+        "overlayScroll": {
+          "clientWidth": 360,
+          "scrollWidth": 360
+        },
+        "dialog": {
+          "x": 0,
+          "y": 290,
+          "w": 360,
+          "h": 610,
+          "right": 360,
+          "bottom": 900,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "dialogScroll": {
+          "clientWidth": 358,
+          "scrollWidth": 358
+        },
+        "fields": {
+          "x": 1,
+          "y": 437,
+          "w": 358,
+          "h": 389,
+          "right": 359,
+          "bottom": 826,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "fieldsScroll": {
+          "clientWidth": 358,
+          "scrollWidth": 358
+        },
+        "tabs": [
+          {
+            "x": 23,
+            "y": 375,
+            "w": 155,
+            "h": 44,
+            "right": 178,
+            "bottom": 419,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 182,
+            "y": 375,
+            "w": 155,
+            "h": 44,
+            "right": 337,
+            "bottom": 419,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "scope": [
+          {
+            "x": 19,
+            "y": 460,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 504,
+            "display": "block",
+            "fontSize": "16px"
+          },
+          {
+            "x": 184,
+            "y": 460,
+            "w": 157,
+            "h": 44,
+            "right": 341,
+            "bottom": 504,
+            "display": "block",
+            "fontSize": "16px"
+          }
+        ],
+        "workspace": {
+          "x": 19,
+          "y": 542,
+          "w": 322,
+          "h": 44,
+          "right": 341,
+          "bottom": 586,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "editor": {
+          "x": 19,
+          "y": 643,
+          "w": 322,
+          "h": 44,
+          "right": 341,
+          "bottom": 687,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "date": {
+          "x": 19,
+          "y": 744,
+          "w": 157,
+          "h": 44,
+          "right": 176,
+          "bottom": 788,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "dateButtons": [
+          {
+            "x": 183,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 231,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 238,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 286,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 293,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 341,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "close": {
+          "x": 297,
+          "y": 309,
+          "w": 44,
+          "h": 44,
+          "right": 341,
+          "bottom": 353,
+          "display": "block",
+          "fontSize": "22px"
+        },
+        "cancel": {
+          "x": 19,
+          "y": 839,
+          "w": 158,
+          "h": 46,
+          "right": 177,
+          "bottom": 885,
+          "display": "block",
+          "fontSize": "14px"
+        },
+        "submit": {
+          "x": 185,
+          "y": 839,
+          "w": 156,
+          "h": 46,
+          "right": 341,
+          "bottom": 885,
+          "display": "block",
+          "fontSize": "14px"
+        },
+        "controls": [
+          {
+            "x": 297,
+            "y": 309,
+            "w": 44,
+            "h": 44,
+            "right": 341,
+            "bottom": 353,
+            "display": "block",
+            "fontSize": "22px",
+            "tag": "BUTTON",
+            "label": "关闭",
+            "disabled": false
+          },
+          {
+            "x": 23,
+            "y": 375,
+            "w": 155,
+            "h": 44,
+            "right": 178,
+            "bottom": 419,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "单个待办",
+            "disabled": false
+          },
+          {
+            "x": 182,
+            "y": 375,
+            "w": 155,
+            "h": 44,
+            "right": 337,
+            "bottom": 419,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "批量导入",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 460,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 504,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "BUTTON",
+            "label": "个人待办",
+            "disabled": false
+          },
+          {
+            "x": 184,
+            "y": 460,
+            "w": 157,
+            "h": 44,
+            "right": 341,
+            "bottom": 504,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "BUTTON",
+            "label": "项目待办",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 542,
+            "w": 322,
+            "h": 44,
+            "right": 341,
+            "bottom": 586,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "SELECT",
+            "label": "待办归属工作区",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 643,
+            "w": 322,
+            "h": 44,
+            "right": 341,
+            "bottom": 687,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "INPUT",
+            "label": "待办内容",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 744,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "INPUT",
+            "label": "截止日期",
+            "disabled": false
+          },
+          {
+            "x": 183,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 231,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "今天",
+            "disabled": false
+          },
+          {
+            "x": 238,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 286,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "明天",
+            "disabled": false
+          },
+          {
+            "x": 293,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 341,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "无日期",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 839,
+            "w": 158,
+            "h": 46,
+            "right": 177,
+            "bottom": 885,
+            "display": "block",
+            "fontSize": "14px",
+            "tag": "BUTTON",
+            "label": "取消",
+            "disabled": false
+          },
+          {
+            "x": 185,
+            "y": 839,
+            "w": 156,
+            "h": 46,
+            "right": 341,
+            "bottom": 885,
+            "display": "block",
+            "fontSize": "14px",
+            "tag": "BUTTON",
+            "label": "添加待办",
+            "disabled": true
+          }
+        ]
+      },
+      "batch": {
+        "mode": "batch",
+        "viewport": {
+          "w": 360,
+          "h": 900
+        },
+        "document": {
+          "clientWidth": 360,
+          "scrollWidth": 360
+        },
+        "overlay": {
+          "x": 0,
+          "y": 0,
+          "w": 360,
+          "h": 900,
+          "right": 360,
+          "bottom": 900,
+          "display": "grid",
+          "fontSize": "16px"
+        },
+        "overlayScroll": {
+          "clientWidth": 360,
+          "scrollWidth": 360
+        },
+        "dialog": {
+          "x": 0,
+          "y": 225.3,
+          "w": 360,
+          "h": 674.7,
+          "right": 360,
+          "bottom": 900,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "dialogScroll": {
+          "clientWidth": 358,
+          "scrollWidth": 358
+        },
+        "fields": {
+          "x": 1,
+          "y": 372.3,
+          "w": 358,
+          "h": 453.7,
+          "right": 359,
+          "bottom": 826,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "fieldsScroll": {
+          "clientWidth": 358,
+          "scrollWidth": 358
+        },
+        "tabs": [
+          {
+            "x": 23,
+            "y": 310.3,
+            "w": 155,
+            "h": 44,
+            "right": 178,
+            "bottom": 354.3,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 182,
+            "y": 310.3,
+            "w": 155,
+            "h": 44,
+            "right": 337,
+            "bottom": 354.3,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "scope": [
+          {
+            "x": 19,
+            "y": 395.3,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 439.3,
+            "display": "block",
+            "fontSize": "16px"
+          },
+          {
+            "x": 184,
+            "y": 395.3,
+            "w": 157,
+            "h": 44,
+            "right": 341,
+            "bottom": 439.3,
+            "display": "block",
+            "fontSize": "16px"
+          }
+        ],
+        "workspace": null,
+        "editor": {
+          "x": 19,
+          "y": 477.3,
+          "w": 322,
+          "h": 206.7,
+          "right": 341,
+          "bottom": 684,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "date": {
+          "x": 19,
+          "y": 744,
+          "w": 157,
+          "h": 44,
+          "right": 176,
+          "bottom": 788,
+          "display": "block",
+          "fontSize": "16px"
+        },
+        "dateButtons": [
+          {
+            "x": 183,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 231,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 238,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 286,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 293,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 341,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "close": {
+          "x": 297,
+          "y": 244.3,
+          "w": 44,
+          "h": 44,
+          "right": 341,
+          "bottom": 288.3,
+          "display": "block",
+          "fontSize": "22px"
+        },
+        "cancel": {
+          "x": 19,
+          "y": 839,
+          "w": 158,
+          "h": 46,
+          "right": 177,
+          "bottom": 885,
+          "display": "block",
+          "fontSize": "14px"
+        },
+        "submit": {
+          "x": 185,
+          "y": 839,
+          "w": 156,
+          "h": 46,
+          "right": 341,
+          "bottom": 885,
+          "display": "block",
+          "fontSize": "14px"
+        },
+        "controls": [
+          {
+            "x": 297,
+            "y": 244.3,
+            "w": 44,
+            "h": 44,
+            "right": 341,
+            "bottom": 288.3,
+            "display": "block",
+            "fontSize": "22px",
+            "tag": "BUTTON",
+            "label": "关闭",
+            "disabled": false
+          },
+          {
+            "x": 23,
+            "y": 310.3,
+            "w": 155,
+            "h": 44,
+            "right": 178,
+            "bottom": 354.3,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "单个待办",
+            "disabled": false
+          },
+          {
+            "x": 182,
+            "y": 310.3,
+            "w": 155,
+            "h": 44,
+            "right": 337,
+            "bottom": 354.3,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "批量导入",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 395.3,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 439.3,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "BUTTON",
+            "label": "个人待办",
+            "disabled": false
+          },
+          {
+            "x": 184,
+            "y": 395.3,
+            "w": 157,
+            "h": 44,
+            "right": 341,
+            "bottom": 439.3,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "BUTTON",
+            "label": "项目待办",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 477.3,
+            "w": 322,
+            "h": 206.7,
+            "right": 341,
+            "bottom": 684,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "TEXTAREA",
+            "label": "批量待办，每行一个节点",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 744,
+            "w": 157,
+            "h": 44,
+            "right": 176,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "16px",
+            "tag": "INPUT",
+            "label": "截止日期",
+            "disabled": false
+          },
+          {
+            "x": 183,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 231,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "今天",
+            "disabled": false
+          },
+          {
+            "x": 238,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 286,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "明天",
+            "disabled": false
+          },
+          {
+            "x": 293,
+            "y": 744,
+            "w": 48,
+            "h": 44,
+            "right": 341,
+            "bottom": 788,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "无日期",
+            "disabled": false
+          },
+          {
+            "x": 19,
+            "y": 839,
+            "w": 158,
+            "h": 46,
+            "right": 177,
+            "bottom": 885,
+            "display": "block",
+            "fontSize": "14px",
+            "tag": "BUTTON",
+            "label": "取消",
+            "disabled": false
+          },
+          {
+            "x": 185,
+            "y": 839,
+            "w": 156,
+            "h": 46,
+            "right": 341,
+            "bottom": 885,
+            "display": "block",
+            "fontSize": "14px",
+            "tag": "BUTTON",
+            "label": "导入待办",
+            "disabled": true
+          }
+        ]
+      }
+    },
+    "errors": []
+  },
+  "1440": {
+    "page": {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "document": {
+        "clientWidth": 1440,
+        "scrollWidth": 1440
+      },
+      "page": {
+        "x": 420,
+        "y": 0,
+        "w": 880,
+        "h": 900,
+        "right": 1300,
+        "bottom": 900,
+        "display": "block",
+        "opacity": "1"
+      },
+      "parents": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0,
+          "bottom": 0,
+          "display": "contents",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "visible"
+        },
+        {
+          "x": 280,
+          "y": 0,
+          "w": 1160,
+          "h": 900,
+          "right": 1440,
+          "bottom": 900,
+          "display": "flex",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "pI_x6G_mainPanel",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "visible"
+        },
+        {
+          "x": 280,
+          "y": 0,
+          "w": 1160,
+          "h": 900,
+          "right": 1440,
+          "bottom": 900,
+          "display": "flex",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "pI_x6G_centerCol",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "hidden"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "right": 1440,
+          "bottom": 900,
+          "display": "grid",
+          "opacity": "1",
+          "tag": "DIV",
+          "className": "pI_x6G_frame",
+          "minWidth": "0px",
+          "maxWidth": "none",
+          "overflowX": "hidden"
+        }
+      ],
+      "pageScroll": {
+        "clientWidth": 880,
+        "scrollWidth": 880
+      },
+      "head": {
+        "x": 460,
+        "y": 28,
+        "w": 800,
+        "h": 34,
+        "right": 1260,
+        "bottom": 62,
+        "display": "flex",
+        "opacity": "1"
+      },
+      "newTodo": {
+        "x": 460,
+        "y": 106.4,
+        "w": 103,
+        "h": 38,
+        "right": 563,
+        "bottom": 144.4,
+        "display": "flex",
+        "opacity": "1"
+      },
+      "filters": {
+        "x": 460,
+        "y": 158.4,
+        "w": 800,
+        "h": 26,
+        "right": 1260,
+        "bottom": 184.4,
+        "display": "flex",
+        "opacity": "1"
+      },
+      "filterButtons": [
+        {
+          "x": 460,
+          "y": 158.4,
+          "w": 47,
+          "h": 26,
+          "right": 507,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 513,
+          "y": 158.4,
+          "w": 47,
+          "h": 26,
+          "right": 560,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 566,
+          "y": 158.4,
+          "w": 58.5,
+          "h": 26,
+          "right": 624.5,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 630.5,
+          "y": 158.4,
+          "w": 58.5,
+          "h": 26,
+          "right": 689,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "integrations": [
+        {
+          "x": 1005,
+          "y": 33,
+          "w": 72,
+          "h": 28,
+          "right": 1077,
+          "bottom": 61,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 1085,
+          "y": 32,
+          "w": 72,
+          "h": 30,
+          "right": 1157,
+          "bottom": 62,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 1165,
+          "y": 33,
+          "w": 95,
+          "h": 28,
+          "right": 1260,
+          "bottom": 61,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "integrationStates": [
+        "日历已授权",
+        "多维表格已连接"
+      ],
+      "groups": [
+        {
+          "x": 460,
+          "y": 198.4,
+          "w": 800,
+          "h": 120,
+          "right": 1260,
+          "bottom": 318.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 460,
+          "y": 330.4,
+          "w": 800,
+          "h": 87,
+          "right": 1260,
+          "bottom": 417.4,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "groupAdds": [
+        {
+          "x": 1202.9,
+          "y": 209.4,
+          "w": 44.1,
+          "h": 24,
+          "right": 1247,
+          "bottom": 233.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 860.7,
+          "y": 341.4,
+          "w": 44.1,
+          "h": 24,
+          "right": 904.8,
+          "bottom": 365.4,
+          "display": "block",
+          "opacity": "1"
+        }
+      ],
+      "projectOpen": {
+        "x": 1187.9,
+        "y": 344.4,
+        "w": 59.1,
+        "h": 18,
+        "right": 1247,
+        "bottom": 362.4,
+        "display": "block",
+        "opacity": "1"
+      },
+      "items": [
+        {
+          "x": 473,
+          "y": 239.4,
+          "w": 774,
+          "h": 33,
+          "right": 1247,
+          "bottom": 272.4,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 473,
+          "y": 272.4,
+          "w": 774,
+          "h": 33,
+          "right": 1247,
+          "bottom": 305.4,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 473,
+          "y": 371.4,
+          "w": 774,
+          "h": 33,
+          "right": 1247,
+          "bottom": 404.4,
+          "display": "flex",
+          "opacity": "1"
+        }
+      ],
+      "deletes": [
+        {
+          "x": 1226.8,
+          "y": 247.9,
+          "w": 16.2,
+          "h": 16,
+          "right": 1243,
+          "bottom": 263.9,
+          "display": "block",
+          "opacity": "0"
+        },
+        {
+          "x": 1226.8,
+          "y": 280.9,
+          "w": 16.2,
+          "h": 16,
+          "right": 1243,
+          "bottom": 296.9,
+          "display": "block",
+          "opacity": "0"
+        },
+        {
+          "x": 1226.8,
+          "y": 379.9,
+          "w": 16.2,
+          "h": 16,
+          "right": 1243,
+          "bottom": 395.9,
+          "display": "block",
+          "opacity": "0"
+        }
+      ],
+      "controls": [
+        {
+          "x": 1005,
+          "y": 33,
+          "w": 72,
+          "h": 28,
+          "right": 1077,
+          "bottom": 61,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 1085,
+          "y": 32,
+          "w": 72,
+          "h": 30,
+          "right": 1157,
+          "bottom": 62,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 1165,
+          "y": 33,
+          "w": 95,
+          "h": 28,
+          "right": 1260,
+          "bottom": 61,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 460,
+          "y": 106.4,
+          "w": 103,
+          "h": 38,
+          "right": 563,
+          "bottom": 144.4,
+          "display": "flex",
+          "opacity": "1"
+        },
+        {
+          "x": 460,
+          "y": 158.4,
+          "w": 47,
+          "h": 26,
+          "right": 507,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 513,
+          "y": 158.4,
+          "w": 47,
+          "h": 26,
+          "right": 560,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 566,
+          "y": 158.4,
+          "w": 58.5,
+          "h": 26,
+          "right": 624.5,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 630.5,
+          "y": 158.4,
+          "w": 58.5,
+          "h": 26,
+          "right": 689,
+          "bottom": 184.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 1202.9,
+          "y": 209.4,
+          "w": 44.1,
+          "h": 24,
+          "right": 1247,
+          "bottom": 233.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 860.7,
+          "y": 341.4,
+          "w": 44.1,
+          "h": 24,
+          "right": 904.8,
+          "bottom": 365.4,
+          "display": "block",
+          "opacity": "1"
+        },
+        {
+          "x": 1187.9,
+          "y": 344.4,
+          "w": 59.1,
+          "h": 18,
+          "right": 1247,
+          "bottom": 362.4,
+          "display": "block",
+          "opacity": "1"
+        }
+      ]
+    },
+    "dialogs": {
+      "single": {
+        "mode": "single",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "document": {
+          "clientWidth": 1440,
+          "scrollWidth": 1440
+        },
+        "overlay": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "right": 1440,
+          "bottom": 900,
+          "display": "grid",
+          "fontSize": "16px"
+        },
+        "overlayScroll": {
+          "clientWidth": 1440,
+          "scrollWidth": 1440
+        },
+        "dialog": {
+          "x": 440,
+          "y": 203.5,
+          "w": 560,
+          "h": 493,
+          "right": 1000,
+          "bottom": 696.5,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "dialogScroll": {
+          "clientWidth": 558,
+          "scrollWidth": 558
+        },
+        "fields": {
+          "x": 441,
+          "y": 344.5,
+          "w": 558,
+          "h": 280,
+          "right": 999,
+          "bottom": 624.5,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "fieldsScroll": {
+          "clientWidth": 558,
+          "scrollWidth": 558
+        },
+        "tabs": [
+          {
+            "x": 467,
+            "y": 290.5,
+            "w": 251,
+            "h": 34,
+            "right": 718,
+            "bottom": 324.5,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 722,
+            "y": 290.5,
+            "w": 251,
+            "h": 34,
+            "right": 973,
+            "bottom": 324.5,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "scope": [
+          {
+            "x": 463,
+            "y": 367.5,
+            "w": 253,
+            "h": 40,
+            "right": 716,
+            "bottom": 407.5,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 724,
+            "y": 367.5,
+            "w": 253,
+            "h": 40,
+            "right": 977,
+            "bottom": 407.5,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "workspace": null,
+        "editor": {
+          "x": 463,
+          "y": 445.5,
+          "w": 514,
+          "h": 42,
+          "right": 977,
+          "bottom": 487.5,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "date": {
+          "x": 463,
+          "y": 544.5,
+          "w": 337,
+          "h": 40,
+          "right": 800,
+          "bottom": 584.5,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "dateButtons": [
+          {
+            "x": 807,
+            "y": 544.5,
+            "w": 48,
+            "h": 40,
+            "right": 855,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 862,
+            "y": 544.5,
+            "w": 48,
+            "h": 40,
+            "right": 910,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 917,
+            "y": 544.5,
+            "w": 60,
+            "h": 40,
+            "right": 977,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "close": {
+          "x": 945,
+          "y": 224.5,
+          "w": 32,
+          "h": 32,
+          "right": 977,
+          "bottom": 256.5,
+          "display": "block",
+          "fontSize": "22px"
+        },
+        "cancel": {
+          "x": 831,
+          "y": 639.5,
+          "w": 58,
+          "h": 40,
+          "right": 889,
+          "bottom": 679.5,
+          "display": "block",
+          "fontSize": "12px"
+        },
+        "submit": {
+          "x": 897,
+          "y": 639.5,
+          "w": 80,
+          "h": 40,
+          "right": 977,
+          "bottom": 679.5,
+          "display": "block",
+          "fontSize": "12px"
+        },
+        "controls": [
+          {
+            "x": 945,
+            "y": 224.5,
+            "w": 32,
+            "h": 32,
+            "right": 977,
+            "bottom": 256.5,
+            "display": "block",
+            "fontSize": "22px",
+            "tag": "BUTTON",
+            "label": "关闭",
+            "disabled": false
+          },
+          {
+            "x": 467,
+            "y": 290.5,
+            "w": 251,
+            "h": 34,
+            "right": 718,
+            "bottom": 324.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "单个待办",
+            "disabled": false
+          },
+          {
+            "x": 722,
+            "y": 290.5,
+            "w": 251,
+            "h": 34,
+            "right": 973,
+            "bottom": 324.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "批量导入",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 367.5,
+            "w": 253,
+            "h": 40,
+            "right": 716,
+            "bottom": 407.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "个人待办",
+            "disabled": false
+          },
+          {
+            "x": 724,
+            "y": 367.5,
+            "w": 253,
+            "h": 40,
+            "right": 977,
+            "bottom": 407.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "项目待办",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 445.5,
+            "w": 514,
+            "h": 42,
+            "right": 977,
+            "bottom": 487.5,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "INPUT",
+            "label": "待办内容",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 544.5,
+            "w": 337,
+            "h": 40,
+            "right": 800,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "INPUT",
+            "label": "截止日期",
+            "disabled": false
+          },
+          {
+            "x": 807,
+            "y": 544.5,
+            "w": 48,
+            "h": 40,
+            "right": 855,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "今天",
+            "disabled": false
+          },
+          {
+            "x": 862,
+            "y": 544.5,
+            "w": 48,
+            "h": 40,
+            "right": 910,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "明天",
+            "disabled": false
+          },
+          {
+            "x": 917,
+            "y": 544.5,
+            "w": 60,
+            "h": 40,
+            "right": 977,
+            "bottom": 584.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "无日期",
+            "disabled": false
+          },
+          {
+            "x": 831,
+            "y": 639.5,
+            "w": 58,
+            "h": 40,
+            "right": 889,
+            "bottom": 679.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "取消",
+            "disabled": false
+          },
+          {
+            "x": 897,
+            "y": 639.5,
+            "w": 80,
+            "h": 40,
+            "right": 977,
+            "bottom": 679.5,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "添加待办",
+            "disabled": true
+          }
+        ]
+      },
+      "project": {
+        "mode": "project",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "document": {
+          "clientWidth": 1440,
+          "scrollWidth": 1440
+        },
+        "overlay": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "right": 1440,
+          "bottom": 900,
+          "display": "grid",
+          "fontSize": "16px"
+        },
+        "overlayScroll": {
+          "clientWidth": 1440,
+          "scrollWidth": 1440
+        },
+        "dialog": {
+          "x": 440,
+          "y": 154,
+          "w": 560,
+          "h": 592,
+          "right": 1000,
+          "bottom": 746,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "dialogScroll": {
+          "clientWidth": 558,
+          "scrollWidth": 558
+        },
+        "fields": {
+          "x": 441,
+          "y": 295,
+          "w": 558,
+          "h": 379,
+          "right": 999,
+          "bottom": 674,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "fieldsScroll": {
+          "clientWidth": 558,
+          "scrollWidth": 558
+        },
+        "tabs": [
+          {
+            "x": 467,
+            "y": 241,
+            "w": 251,
+            "h": 34,
+            "right": 718,
+            "bottom": 275,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 722,
+            "y": 241,
+            "w": 251,
+            "h": 34,
+            "right": 973,
+            "bottom": 275,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "scope": [
+          {
+            "x": 463,
+            "y": 318,
+            "w": 253,
+            "h": 40,
+            "right": 716,
+            "bottom": 358,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 724,
+            "y": 318,
+            "w": 253,
+            "h": 40,
+            "right": 977,
+            "bottom": 358,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "workspace": {
+          "x": 463,
+          "y": 396,
+          "w": 514,
+          "h": 42,
+          "right": 977,
+          "bottom": 438,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "editor": {
+          "x": 463,
+          "y": 495,
+          "w": 514,
+          "h": 42,
+          "right": 977,
+          "bottom": 537,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "date": {
+          "x": 463,
+          "y": 594,
+          "w": 337,
+          "h": 40,
+          "right": 800,
+          "bottom": 634,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "dateButtons": [
+          {
+            "x": 807,
+            "y": 594,
+            "w": 48,
+            "h": 40,
+            "right": 855,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 862,
+            "y": 594,
+            "w": 48,
+            "h": 40,
+            "right": 910,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 917,
+            "y": 594,
+            "w": 60,
+            "h": 40,
+            "right": 977,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "close": {
+          "x": 945,
+          "y": 175,
+          "w": 32,
+          "h": 32,
+          "right": 977,
+          "bottom": 207,
+          "display": "block",
+          "fontSize": "22px"
+        },
+        "cancel": {
+          "x": 831,
+          "y": 689,
+          "w": 58,
+          "h": 40,
+          "right": 889,
+          "bottom": 729,
+          "display": "block",
+          "fontSize": "12px"
+        },
+        "submit": {
+          "x": 897,
+          "y": 689,
+          "w": 80,
+          "h": 40,
+          "right": 977,
+          "bottom": 729,
+          "display": "block",
+          "fontSize": "12px"
+        },
+        "controls": [
+          {
+            "x": 945,
+            "y": 175,
+            "w": 32,
+            "h": 32,
+            "right": 977,
+            "bottom": 207,
+            "display": "block",
+            "fontSize": "22px",
+            "tag": "BUTTON",
+            "label": "关闭",
+            "disabled": false
+          },
+          {
+            "x": 467,
+            "y": 241,
+            "w": 251,
+            "h": 34,
+            "right": 718,
+            "bottom": 275,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "单个待办",
+            "disabled": false
+          },
+          {
+            "x": 722,
+            "y": 241,
+            "w": 251,
+            "h": 34,
+            "right": 973,
+            "bottom": 275,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "批量导入",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 318,
+            "w": 253,
+            "h": 40,
+            "right": 716,
+            "bottom": 358,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "个人待办",
+            "disabled": false
+          },
+          {
+            "x": 724,
+            "y": 318,
+            "w": 253,
+            "h": 40,
+            "right": 977,
+            "bottom": 358,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "项目待办",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 396,
+            "w": 514,
+            "h": 42,
+            "right": 977,
+            "bottom": 438,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "SELECT",
+            "label": "待办归属工作区",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 495,
+            "w": 514,
+            "h": 42,
+            "right": 977,
+            "bottom": 537,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "INPUT",
+            "label": "待办内容",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 594,
+            "w": 337,
+            "h": 40,
+            "right": 800,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "INPUT",
+            "label": "截止日期",
+            "disabled": false
+          },
+          {
+            "x": 807,
+            "y": 594,
+            "w": 48,
+            "h": 40,
+            "right": 855,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "今天",
+            "disabled": false
+          },
+          {
+            "x": 862,
+            "y": 594,
+            "w": 48,
+            "h": 40,
+            "right": 910,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "明天",
+            "disabled": false
+          },
+          {
+            "x": 917,
+            "y": 594,
+            "w": 60,
+            "h": 40,
+            "right": 977,
+            "bottom": 634,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "无日期",
+            "disabled": false
+          },
+          {
+            "x": 831,
+            "y": 689,
+            "w": 58,
+            "h": 40,
+            "right": 889,
+            "bottom": 729,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "取消",
+            "disabled": false
+          },
+          {
+            "x": 897,
+            "y": 689,
+            "w": 80,
+            "h": 40,
+            "right": 977,
+            "bottom": 729,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "添加待办",
+            "disabled": true
+          }
+        ]
+      },
+      "batch": {
+        "mode": "batch",
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "document": {
+          "clientWidth": 1440,
+          "scrollWidth": 1440
+        },
+        "overlay": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "right": 1440,
+          "bottom": 900,
+          "display": "grid",
+          "fontSize": "16px"
+        },
+        "overlayScroll": {
+          "clientWidth": 1440,
+          "scrollWidth": 1440
+        },
+        "dialog": {
+          "x": 440,
+          "y": 137,
+          "w": 560,
+          "h": 626.1,
+          "right": 1000,
+          "bottom": 763,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "dialogScroll": {
+          "clientWidth": 558,
+          "scrollWidth": 558
+        },
+        "fields": {
+          "x": 441,
+          "y": 278,
+          "w": 558,
+          "h": 413.1,
+          "right": 999,
+          "bottom": 691,
+          "display": "flex",
+          "fontSize": "16px"
+        },
+        "fieldsScroll": {
+          "clientWidth": 558,
+          "scrollWidth": 558
+        },
+        "tabs": [
+          {
+            "x": 467,
+            "y": 224,
+            "w": 251,
+            "h": 34,
+            "right": 718,
+            "bottom": 258,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 722,
+            "y": 224,
+            "w": 251,
+            "h": 34,
+            "right": 973,
+            "bottom": 258,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "scope": [
+          {
+            "x": 463,
+            "y": 301,
+            "w": 253,
+            "h": 40,
+            "right": 716,
+            "bottom": 341,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 724,
+            "y": 301,
+            "w": 253,
+            "h": 40,
+            "right": 977,
+            "bottom": 341,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "workspace": null,
+        "editor": {
+          "x": 463,
+          "y": 379,
+          "w": 514,
+          "h": 172.1,
+          "right": 977,
+          "bottom": 551,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "date": {
+          "x": 463,
+          "y": 611,
+          "w": 337,
+          "h": 40,
+          "right": 800,
+          "bottom": 651,
+          "display": "block",
+          "fontSize": "13px"
+        },
+        "dateButtons": [
+          {
+            "x": 807,
+            "y": 611,
+            "w": 48,
+            "h": 40,
+            "right": 855,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 862,
+            "y": 611,
+            "w": 48,
+            "h": 40,
+            "right": 910,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "12px"
+          },
+          {
+            "x": 917,
+            "y": 611,
+            "w": 60,
+            "h": 40,
+            "right": 977,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "12px"
+          }
+        ],
+        "close": {
+          "x": 945,
+          "y": 158,
+          "w": 32,
+          "h": 32,
+          "right": 977,
+          "bottom": 190,
+          "display": "block",
+          "fontSize": "22px"
+        },
+        "cancel": {
+          "x": 831,
+          "y": 706,
+          "w": 58,
+          "h": 40,
+          "right": 889,
+          "bottom": 746,
+          "display": "block",
+          "fontSize": "12px"
+        },
+        "submit": {
+          "x": 897,
+          "y": 706,
+          "w": 80,
+          "h": 40,
+          "right": 977,
+          "bottom": 746,
+          "display": "block",
+          "fontSize": "12px"
+        },
+        "controls": [
+          {
+            "x": 945,
+            "y": 158,
+            "w": 32,
+            "h": 32,
+            "right": 977,
+            "bottom": 190,
+            "display": "block",
+            "fontSize": "22px",
+            "tag": "BUTTON",
+            "label": "关闭",
+            "disabled": false
+          },
+          {
+            "x": 467,
+            "y": 224,
+            "w": 251,
+            "h": 34,
+            "right": 718,
+            "bottom": 258,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "单个待办",
+            "disabled": false
+          },
+          {
+            "x": 722,
+            "y": 224,
+            "w": 251,
+            "h": 34,
+            "right": 973,
+            "bottom": 258,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "批量导入",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 301,
+            "w": 253,
+            "h": 40,
+            "right": 716,
+            "bottom": 341,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "个人待办",
+            "disabled": false
+          },
+          {
+            "x": 724,
+            "y": 301,
+            "w": 253,
+            "h": 40,
+            "right": 977,
+            "bottom": 341,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "项目待办",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 379,
+            "w": 514,
+            "h": 172.1,
+            "right": 977,
+            "bottom": 551,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "TEXTAREA",
+            "label": "批量待办，每行一个节点",
+            "disabled": false
+          },
+          {
+            "x": 463,
+            "y": 611,
+            "w": 337,
+            "h": 40,
+            "right": 800,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "13px",
+            "tag": "INPUT",
+            "label": "截止日期",
+            "disabled": false
+          },
+          {
+            "x": 807,
+            "y": 611,
+            "w": 48,
+            "h": 40,
+            "right": 855,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "今天",
+            "disabled": false
+          },
+          {
+            "x": 862,
+            "y": 611,
+            "w": 48,
+            "h": 40,
+            "right": 910,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "明天",
+            "disabled": false
+          },
+          {
+            "x": 917,
+            "y": 611,
+            "w": 60,
+            "h": 40,
+            "right": 977,
+            "bottom": 651,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "无日期",
+            "disabled": false
+          },
+          {
+            "x": 831,
+            "y": 706,
+            "w": 58,
+            "h": 40,
+            "right": 889,
+            "bottom": 746,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "取消",
+            "disabled": false
+          },
+          {
+            "x": 897,
+            "y": 706,
+            "w": 80,
+            "h": 40,
+            "right": 977,
+            "bottom": 746,
+            "display": "block",
+            "fontSize": "12px",
+            "tag": "BUTTON",
+            "label": "导入待办",
+            "disabled": true
+          }
+        ]
+      }
+    },
+    "errors": []
+  },
+  "widths": [
+    360,
+    1440
+  ],
+  "homeEntries": [
+    {
+      "width": 360,
+      "personal": "personal",
+      "project": "dsh-fairy-skin",
+      "emptyWorkspace": "workspace-empty"
+    },
+    {
+      "width": 1440,
+      "personal": "personal",
+      "project": "dsh-fairy-skin",
+      "emptyWorkspace": "workspace-empty"
+    }
+  ],
+  "writes": [
+    {
+      "width": 360,
+      "single": {
+        "op": "add",
+        "scope": "project",
+        "project": "workspace-empty",
+        "text": "空工作区待办",
+        "due": "2026-12-04"
+      },
+      "batch": {
+        "op": "batch",
+        "scope": "project",
+        "project": "workspace-empty",
+        "items": [
+          {
+            "text": "带日期",
+            "due": "2026-12-06"
+          },
+          {
+            "text": "简写日期",
+            "due": "2026-12-07"
+          },
+          {
+            "text": "无日期事项",
+            "due": "2026-12-08"
+          }
+        ]
+      }
+    }
+  ],
+  "integrations": {
+    "calendarPosts": 1,
+    "feishuPosts": 1,
+    "icsHref": "/fairy-skin/todos.ics"
+  }
+}

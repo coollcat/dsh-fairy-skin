@@ -1,0 +1,426 @@
+- generic [ref=f1e1]:
+  - generic [ref=f1e4]:
+    - generic [ref=f1e7]:
+      - generic [ref=f1e8]:
+        - button "New session" [ref=f1e9] [cursor=pointer]:
+          - generic [ref=f1e24]:
+            - generic [ref=f1e25]: FAIRY
+            - generic [ref=f1e26]: Ⅲ型总序式集成泛用人工智能
+        - button "Collapse sidebar" [ref=f1e27] [cursor=pointer]
+      - generic [ref=f1e31]:
+        - navigation "Global panels" [ref=f1e32]:
+          - button "Plugins" [ref=f1e34] [cursor=pointer]
+          - button "Big Fish Armory" [ref=f1e41] [cursor=pointer]
+          - button "Automation tasks" [ref=f1e48] [cursor=pointer]
+          - button "Code review" [ref=f1e55] [cursor=pointer]
+          - button "会话与工作区" [ref=f1e66] [cursor=pointer]
+          - button "待办" [ref=f1e77] [cursor=pointer]
+        - generic [ref=f1e87]:
+          - generic [ref=f1e88]:
+            - generic [ref=f1e89]: Workspaces
+            - generic [ref=f1e91]:
+              - button "Search sessions" [ref=f1e92] [cursor=pointer]
+              - textbox "Search session names"
+            - generic [ref=f1e95]:
+              - button "View options" [ref=f1e97] [cursor=pointer]
+              - button "Add workspace" [ref=f1e100] [cursor=pointer]
+          - tree "Sessions" [ref=f1e105]:
+            - generic [ref=f1e247]:
+              - treeitem "Work" [expanded] [ref=f1e249] [cursor=pointer]
+              - group [ref=f1e255]:
+                - treeitem "furina-web" [ref=f1e258] [cursor=pointer]
+              - treeitem "Unread DSH远程连接配对功能 1h" [ref=f1e265] [cursor=pointer]:
+                - generic [ref=f1e266]: Unread
+                - generic [ref=f1e269]: DSH远程连接配对功能
+                - generic [ref=f1e270]: 1h
+              - treeitem "Waiting for answer Unread 微信 · 现在李大霄是否正常" [ref=f1e273] [cursor=pointer]:
+                - generic [ref=f1e274]:
+                  - generic [ref=f1e276]: Waiting for answer
+                  - generic [ref=f1e277]: Unread
+                - generic [ref=f1e278]: 微信 · 现在李大霄是否正常
+                - generic [aria-hidden] [ref=f1e280]: Answer
+              - treeitem "lingshu知识飞轮内容 7h" [ref=f1e282] [cursor=pointer]:
+                - generic [ref=f1e284]: lingshu知识飞轮内容
+                - generic [ref=f1e285]: 7h
+              - treeitem "微信初始化失败排查 20h" [ref=f1e288] [cursor=pointer]:
+                - generic [ref=f1e290]: 微信初始化失败排查
+                - generic [ref=f1e291]: 20h
+              - treeitem "上海外滩游玩路线规划 2d" [ref=f1e294] [cursor=pointer]:
+                - generic [ref=f1e296]: 上海外滩游玩路线规划
+                - generic [ref=f1e297]: 2d
+              - button "Show 14 more sessions" [ref=f1e299] [cursor=pointer]
+            - generic [ref=f1e300]:
+              - treeitem "dsh-work" [expanded] [ref=f1e302] [cursor=pointer]
+              - group [ref=f1e308]:
+                - treeitem "lingshu-graph" [ref=f1e311] [cursor=pointer]
+                - treeitem "dsh-output-spec" [ref=f1e319] [cursor=pointer]
+                - treeitem "dsh-timer-board" [expanded] [ref=f1e327] [cursor=pointer]
+                - treeitem "dsh-phone-panel" [expanded] [ref=f1e335] [cursor=pointer]
+                - generic [ref=f1e341]:
+                  - treeitem "dsh-fairy-skin" [expanded] [ref=f1e343] [cursor=pointer]
+                  - treeitem "Running 1 subagent running Run failed Fairy 设置页精简与布局设计 1min" [ref=f1e642] [cursor=pointer]:
+                    - generic [ref=f1e351]:
+                      - generic [ref=f1e620]: Running
+                      - generic [ref=f1e356]: 1 subagent running
+                      - generic [ref=f1e357]: Run failed
+                    - generic [ref=f1e358]: Fairy 设置页精简与布局设计
+                    - generic [ref=f1e359]: 1min
+                  - treeitem "Unread 会话任务隐藏需求整理 9min" [ref=f1e644] [cursor=pointer]:
+                    - generic [ref=f1e363]: Unread
+                    - generic [ref=f1e366]: 会话任务隐藏需求整理
+                    - generic [ref=f1e367]: 9min
+                  - treeitem "设置模块需求分析 50min" [ref=f1e643] [cursor=pointer]:
+                    - generic [ref=f1e372]: 设置模块需求分析
+                    - generic [ref=f1e373]: 50min
+                  - treeitem "首页对话任务进度条方案 (1) 2h" [ref=f1e376] [cursor=pointer]:
+                    - generic [ref=f1e378]: 首页对话任务进度条方案 (1)
+                    - generic [ref=f1e379]: 2h
+                  - treeitem "折叠位置与会话响应异常 3h" [ref=f1e382] [cursor=pointer]:
+                    - generic [ref=f1e384]: 折叠位置与会话响应异常
+                    - generic [ref=f1e385]: 3h
+                  - button "Show 33 more sessions" [ref=f1e387] [cursor=pointer]
+                - treeitem "fabric" [ref=f1e390] [cursor=pointer]
+              - treeitem "2 automation tasks 每晚4点自动维护任务 7h" [ref=f1e397] [cursor=pointer]:
+                - generic [ref=f1e398]: 2 automation tasks
+                - generic [ref=f1e404]: 每晚4点自动维护任务
+                - generic [ref=f1e405]: 7h
+              - treeitem "灵枢静音插件去向 2d" [ref=f1e408] [cursor=pointer]:
+                - generic [ref=f1e410]: 灵枢静音插件去向
+                - generic [ref=f1e411]: 2d
+              - treeitem "工作区与对话加载缓慢 2d" [ref=f1e414] [cursor=pointer]:
+                - generic [ref=f1e416]: 工作区与对话加载缓慢
+                - generic [ref=f1e417]: 2d
+              - treeitem "检查当前MCP是否正常 2d" [ref=f1e420] [cursor=pointer]:
+                - generic [ref=f1e422]: 检查当前MCP是否正常
+                - generic [ref=f1e423]: 2d
+              - treeitem "灵枢静音插件位置 2d" [ref=f1e426] [cursor=pointer]:
+                - generic [ref=f1e428]: 灵枢静音插件位置
+                - generic [ref=f1e429]: 2d
+              - button "Show 11 more sessions" [ref=f1e431] [cursor=pointer]
+            - treeitem "opt" [ref=f1e434] [cursor=pointer]
+            - treeitem "测试" [expanded] [ref=f1e442] [cursor=pointer]
+            - treeitem "StudyMate" [ref=f1e450] [cursor=pointer]
+            - treeitem "Lern" [ref=f1e458] [cursor=pointer]
+            - treeitem "pl" [ref=f1e466] [cursor=pointer]
+      - generic [ref=f1e110]:
+        - button "GO 周 99% · 月 13%" [ref=f1e472] [cursor=pointer]:
+          - generic [ref=f1e118]: GO
+          - generic [ref=f1e473]: 周 99% · 月 13%
+        - button "Account menu" [ref=f1e125] [cursor=pointer]:
+          - generic [ref=f1e128]: koogking
+    - generic [ref=f1e133]:
+      - banner [ref=f1e135]
+      - generic [ref=f1e144]:
+        - generic [ref=f1e179]:
+          - generic [ref=f1e476]:
+            - generic [ref=f1e477]:
+              - generic [ref=f1e478]: 会话任务
+              - generic [ref=f1e479]: 6 个会话 · 已完成 4
+              - generic [ref=f1e480]:
+                - button "＋ 待办" [ref=f1e481] [cursor=pointer]
+                - button "已读全部" [ref=f1e482] [cursor=pointer]
+            - generic [ref=f1e483]:
+              - generic [ref=f1e484]:
+                - generic [ref=f1e485]: dsh-fairy-skin
+                - generic [ref=f1e486]: 79%
+                - button "在工作区新建对话" [ref=f1e487] [cursor=pointer]: ＋ 新对话
+              - generic [ref=f1e488]:
+                - button "Fairy 设置页精简与布局设计 标记完成 0%" [ref=f1e489] [cursor=pointer]:
+                  - generic [ref=f1e491]: Fairy 设置页精简与布局设计
+                  - button "标记完成" [ref=f1e495]: ✓
+                  - generic [ref=f1e496]: 0%
+                - generic [ref=f1e497]: 盘点现有设置与入口
+              - generic [ref=f1e500]:
+                - button "会话任务隐藏需求整理 100%" [ref=f1e501] [cursor=pointer]:
+                  - generic [ref=f1e503]: 会话任务隐藏需求整理
+                  - generic [ref=f1e506]: 100%
+                - generic [ref=f1e507]: 核对首页两个功能区的现状
+                - generic [ref=f1e510]: 整理完整交互需求
+                - generic [ref=f1e513]: 整理验收标准
+              - generic [ref=f1e516]:
+                - button "首页对话任务进度条方案 (1) 100%" [ref=f1e517] [cursor=pointer]:
+                  - generic [ref=f1e519]: 首页对话任务进度条方案 (1)
+                  - generic [ref=f1e522]: 100%
+                - generic [ref=f1e523]: 核对 OAuth、日历 API 与现有表格
+                - generic [ref=f1e526]: 实现飞书用户 OAuth 授权
+                - generic [ref=f1e529]: 接入个人日历写入
+              - generic [ref=f1e532]:
+                - button "折叠位置与会话响应异常 100%" [ref=f1e533] [cursor=pointer]:
+                  - generic [ref=f1e535]: 折叠位置与会话响应异常
+                  - generic [ref=f1e538]: 100%
+                - generic [ref=f1e539]: 定位侧栏折叠控件
+                - generic [ref=f1e542]: 排查新会话任务无响应
+                - generic [ref=f1e545]: 实施两项最小修复
+              - generic [ref=f1e548]:
+                - button "代办创建弹窗与工作区改造 100%" [ref=f1e549] [cursor=pointer]:
+                  - generic [ref=f1e551]: 代办创建弹窗与工作区改造
+                  - generic [ref=f1e554]: 100%
+                - generic [ref=f1e555]: 优化弹窗配色
+                - generic [ref=f1e558]: 隐藏无待办分区
+                - generic [ref=f1e561]: 修复飞书同步无反馈
+            - generic [ref=f1e564]:
+              - generic [ref=f1e565]:
+                - generic [ref=f1e566]: Work
+                - generic [ref=f1e567]: 33%
+                - button "在工作区新建对话" [ref=f1e568] [cursor=pointer]: ＋ 新对话
+              - generic [ref=f1e569]:
+                - button "微信 · 现在李大霄是否正常 标记完成 33%" [ref=f1e570] [cursor=pointer]:
+                  - generic [ref=f1e572]: 微信 · 现在李大霄是否正常
+                  - button "标记完成" [ref=f1e577]: ✓
+                  - generic [ref=f1e578]: 33%
+                - generic [ref=f1e579]: 定位内容处理为空的根因
+                - generic [ref=f1e582]: 修复抽取与内容整理
+          - generic [ref=f1e586]:
+            - generic [ref=f1e587]:
+              - generic [ref=f1e588]: 79%
+              - generic [ref=f1e590]: 项目待办
+              - generic [ref=f1e591]: dsh-fairy-skin · 7/10
+              - button "在工作区新建对话" [ref=f1e593] [cursor=pointer]: ＋ 新对话
+            - generic [ref=f1e594]:
+              - button "dsh-fairy-skin" [ref=f1e595] [cursor=pointer]
+              - button "Work" [ref=f1e596] [cursor=pointer]
+            - generic [ref=f1e597]: 75% 完成 · 3% 进行 · 22% 等待
+            - generic [ref=f1e599]:
+              - generic "下一步：节点1 看板数据结构与磁盘缓存" [ref=f1e600] [cursor=pointer]:
+                - checkbox "下一步节点1 看板数据结构与磁盘缓存 11-25" [ref=f1e601]
+                - generic [ref=f1e602]: 下一步节点1 看板数据结构与磁盘缓存
+                - generic "2026-11-25" [ref=f1e603]: 11-25
+              - generic [ref=f1e604] [cursor=pointer]:
+                - checkbox "节点4 节点依赖与阻塞标记 周三" [ref=f1e605]
+                - generic [ref=f1e606]: 节点4 节点依赖与阻塞标记
+                - generic "2026-12-02" [ref=f1e607]: 周三
+              - generic [ref=f1e608] [cursor=pointer]:
+                - checkbox "节点8 长期规划回顾 12-15" [ref=f1e609]
+                - generic [ref=f1e610]: 节点8 长期规划回顾
+                - generic "2026-12-15" [ref=f1e611]: 12-15
+              - generic [ref=f1e612] [cursor=pointer]:
+                - checkbox "节点2 三栏布局与响应式 11-26" [checked] [ref=f1e613]
+                - generic [ref=f1e614]: 节点2 三栏布局与响应式
+                - generic "2026-11-26" [ref=f1e615]: 11-26
+            - generic [ref=f1e616] [cursor=pointer]: 还有 6 个节点，见「待办」页
+            - button "给 dsh-fairy-skin 添加待办" [ref=f1e617] [cursor=pointer]:
+              - generic [aria-hidden] [ref=f1e618]: ＋
+              - text: 给 dsh-fairy-skin 添加待办
+        - generic [ref=f1e183] [cursor=pointer]:
+          - generic [ref=f1e185]:
+            - textbox "向 Fairy 交代任务，或输入 / 唤起命令…" [ref=f1e186]
+            - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Choose a workspace to start
+          - generic [ref=f1e187]:
+            - button "Add files or run commands" [disabled] [ref=f1e188]
+            - button "Send message" [disabled] [ref=f1e191]
+          - generic [aria-hidden]:
+            - generic [ref=f1e194]: Choose workspace
+            - generic:
+              - button [ref=f1e200]:
+                - generic [ref=f1e203]: 标准模式
+              - button [ref=f1e204]:
+                - generic [ref=f1e206]: 权限
+            - generic [ref=f1e207]:
+              - button [ref=f1e208]:
+                - generic [ref=f1e211]: 附件
+              - button [ref=f1e212]:
+                - generic [aria-hidden] [ref=f1e213]: /
+                - generic [ref=f1e214]: 命令
+          - generic [aria-hidden]:
+            - generic [ref=f1e234]:
+              - button [ref=f1e235]:
+                - generic [ref=f1e236]: 模型
+              - button [ref=f1e239]:
+                - generic [ref=f1e241]: 团队
+            - slider [disabled] [ref=f1e243]
+          - generic "拖动调整输入框高度" [ref=f1e245]: 拖动调整高度
+  - dialog "Settings" [ref=f1e646]:
+    - navigation [ref=f1e648]:
+      - generic [ref=f1e649]:
+        - button "Account" [ref=f1e650] [cursor=pointer]
+        - button "General" [ref=f1e656] [cursor=pointer]
+        - button "Models" [ref=f1e662] [cursor=pointer]
+        - button "Plugins" [ref=f1e668] [cursor=pointer]
+        - button "Agent presets" [ref=f1e674] [cursor=pointer]
+        - button "IM bots" [ref=f1e680] [cursor=pointer]
+        - button "Fairy" [active] [ref=f1e686] [cursor=pointer]
+        - button "Remote connection" [ref=f1e692] [cursor=pointer]
+        - button "记忆" [ref=f1e698] [cursor=pointer]
+        - button "Side card" [ref=f1e706] [cursor=pointer]
+    - button "Close" [ref=f1e713] [cursor=pointer]
+    - generic [ref=f1e740]:
+      - generic [ref=f1e741]:
+        - generic [ref=f1e742]: Fairy v3 皮肤
+        - generic [ref=f1e743]: v0.3.19 · client
+      - generic [ref=f1e744]:
+        - generic [ref=f1e745]:
+          - generic [ref=f1e746]: 总开关
+          - generic [ref=f1e747]: 关闭后所有设备都回到原生界面
+        - generic [ref=f1e748]:
+          - generic [ref=f1e749]:
+            - generic [ref=f1e750]: 皮肤总开关
+            - generic [ref=f1e751]: 保存在本机 DSH，所有设备同步生效；关闭皮肤装饰后 GenUI 与 Fairy 地图工具仍可用。设置里保留「启用皮肤」入口。
+          - button "开" [ref=f1e752] [cursor=pointer]
+      - generic [ref=f1e753]:
+        - generic [ref=f1e754]:
+          - generic [ref=f1e755]: 特效
+          - generic [ref=f1e756]: 最常用
+        - generic [ref=f1e757]:
+          - generic [ref=f1e758]:
+            - generic [ref=f1e759]: 特效档位
+            - generic [ref=f1e760]: 低特效只保留静态界面，打开更快、更省电；高特效开启眼睑、频谱、极光与过渡动画。
+          - generic [ref=f1e761]:
+            - button "自动" [ref=f1e762] [cursor=pointer]
+            - button "高特效" [ref=f1e763] [cursor=pointer]
+            - button "低特效" [ref=f1e764] [cursor=pointer]
+        - generic [ref=f1e765]:
+          - generic [ref=f1e766]:
+            - generic [ref=f1e767]: 眼徽动画
+            - generic [ref=f1e768]: 眨眼、闭眼、半睑、瞟视与呼吸；低特效关闭。
+          - button "开" [ref=f1e769] [cursor=pointer]
+        - generic [ref=f1e770]:
+          - generic [ref=f1e771]:
+            - generic [ref=f1e772]: 频谱/波形动画
+            - generic [ref=f1e773]: 输入坞上下文的音量条动画；低特效关闭。
+          - button "开" [ref=f1e774] [cursor=pointer]
+        - generic [ref=f1e775]:
+          - generic [ref=f1e776]:
+            - generic [ref=f1e777]: 背景颗粒
+            - generic [ref=f1e778]: 全屏细颗粒纹理；低特效关闭。
+          - button "开" [ref=f1e779] [cursor=pointer]
+      - generic [ref=f1e780]:
+        - generic [ref=f1e781]:
+          - generic [ref=f1e782]: 提示词优化
+          - generic [ref=f1e783]: 输入框发送键左侧
+        - generic [ref=f1e784]:
+          - generic [ref=f1e785]: 提示词优化模型
+          - combobox [ref=f1e786]:
+            - option "跟随输入框当前模型" [selected]
+          - generic [ref=f1e787]: 模型目录加载失败，暂时无法指定；可先用「跟随输入框当前模型」。
+      - generic [ref=f1e788]:
+        - generic [ref=f1e789]:
+          - generic [ref=f1e790]: 地图引擎
+          - generic [ref=f1e791]: Fairy 原生工具 · 自由地图卡
+        - generic [ref=f1e792]:
+          - generic [ref=f1e793]:
+            - generic [ref=f1e794]: 数据源
+            - generic [ref=f1e795]:
+              - button "高德" [ref=f1e796] [cursor=pointer]
+              - button "腾讯" [ref=f1e797] [cursor=pointer]
+              - button "免费 OSM" [ref=f1e798] [cursor=pointer]
+            - generic [ref=f1e799]: 路线与地址解析走高德或腾讯；POI 搜索仍走腾讯/高德各自的接口，公交需付费数据源。OSM 仅覆盖驾车/步行/骑行。
+          - generic [ref=f1e800]:
+            - generic [ref=f1e801]: 高德 Web 服务 Key
+            - textbox "高德 Web 服务 Key Key 已配置，浏览器永远看不到原值。" [ref=f1e802]:
+              - /placeholder: 已配置；留空表示不修改
+            - generic [ref=f1e803]: Key 已配置，浏览器永远看不到原值。
+          - generic [ref=f1e804]:
+            - generic [ref=f1e805]: 腾讯位置服务 Key
+            - textbox "腾讯位置服务 Key Key 已配置，浏览器永远看不到原值。" [ref=f1e806]:
+              - /placeholder: 已配置；留空表示不修改
+            - generic [ref=f1e807]: Key 已配置，浏览器永远看不到原值。
+          - generic [ref=f1e808]:
+            - generic [ref=f1e809]:
+              - generic [ref=f1e810]: 超时（毫秒）
+              - spinbutton "超时（毫秒）" [ref=f1e811]: "15000"
+            - generic [ref=f1e812]:
+              - generic [ref=f1e813]: 高德 QPS
+              - spinbutton "高德 QPS" [ref=f1e814]: "2"
+          - generic [ref=f1e815]:
+            - button "保存" [ref=f1e816] [cursor=pointer]
+            - button "清除 Key" [ref=f1e817] [cursor=pointer]
+            - status
+      - generic [ref=f1e818]:
+        - generic [ref=f1e819]:
+          - generic [ref=f1e820]: 待办
+          - generic [ref=f1e821]: 首页看板 · 侧栏待办页
+        - generic [ref=f1e822]:
+          - generic [ref=f1e823]:
+            - generic [ref=f1e824]: 显示会话任务
+            - generic [ref=f1e825]: 新对话页左侧的任务进度列表；关掉后只留待办。
+          - button "开" [ref=f1e826] [cursor=pointer]
+        - generic [ref=f1e827]:
+          - generic [ref=f1e828]:
+            - generic [ref=f1e829]: 显示个人待办
+            - generic [ref=f1e830]: 与工作区无关的私人事项。
+          - button "开" [ref=f1e831] [cursor=pointer]
+        - generic [ref=f1e832]:
+          - generic [ref=f1e833]:
+            - generic [ref=f1e834]: 显示项目待办
+            - generic [ref=f1e835]: 按工作区归类的事项，标题里带项目进度。
+          - button "开" [ref=f1e836] [cursor=pointer]
+        - generic [ref=f1e837]:
+          - generic [ref=f1e838]:
+            - generic [ref=f1e839]: 显示已完成
+            - generic [ref=f1e840]: 完成超过一天的任务默认折叠。
+          - button "开" [ref=f1e841] [cursor=pointer]
+        - generic [ref=f1e842]:
+          - generic:
+            - generic: 默认项目
+            - generic: 首页右侧优先展示的工作区。
+          - generic [ref=f1e843]:
+            - button "自动" [ref=f1e844] [cursor=pointer]
+            - button "lingshu-graph" [ref=f1e845] [cursor=pointer]
+            - button "dsh-output-spec" [ref=f1e846] [cursor=pointer]
+            - button "dsh-timer-board" [ref=f1e847] [cursor=pointer]
+            - button "dsh-phone-panel" [ref=f1e848] [cursor=pointer]
+            - button "dsh-fairy-skin" [ref=f1e849] [cursor=pointer]
+            - button "fabric" [ref=f1e850] [cursor=pointer]
+            - button "furina-web" [ref=f1e851] [cursor=pointer]
+            - button "Work" [ref=f1e852] [cursor=pointer]
+            - button "dsh-work" [ref=f1e853] [cursor=pointer]
+            - button "opt" [ref=f1e854] [cursor=pointer]
+            - button "测试" [ref=f1e855] [cursor=pointer]
+            - button "StudyMate" [ref=f1e856] [cursor=pointer]
+            - button "Lern" [ref=f1e857] [cursor=pointer]
+            - button "pl" [ref=f1e858] [cursor=pointer]
+      - generic [ref=f1e859]:
+        - generic [ref=f1e860]: 外观
+        - generic [ref=f1e862]:
+          - generic [ref=f1e863]:
+            - generic [ref=f1e864]: 品牌副标题
+            - generic [ref=f1e865]: FAIRY 下方的 Ⅲ型总序式文案。
+          - button "开" [ref=f1e866] [cursor=pointer]
+        - generic [ref=f1e867]:
+          - generic [ref=f1e868]:
+            - generic [ref=f1e869]: Hero 文案
+            - generic [ref=f1e870]: 中央大标题与副标题。
+          - button "开" [ref=f1e871] [cursor=pointer]
+        - generic [ref=f1e872]:
+          - generic [ref=f1e873]:
+            - generic [ref=f1e874]: 背景网格
+            - generic [ref=f1e875]: 全屏淡网格。
+          - button "开" [ref=f1e876] [cursor=pointer]
+        - generic [ref=f1e877]:
+          - generic [ref=f1e878]:
+            - generic [ref=f1e879]: 对话宽度
+            - generic [ref=f1e880]: 标准 880 / 宽 1080 / 满宽自适应；也可以拖动对话区左右边缘微调。
+          - generic [ref=f1e881]:
+            - button "标准" [ref=f1e882] [cursor=pointer]
+            - button "宽" [ref=f1e883] [cursor=pointer]
+            - button "满宽" [ref=f1e884] [cursor=pointer]
+        - generic [ref=f1e885]:
+          - generic [ref=f1e886]:
+            - generic [ref=f1e887]: 输入框宽度
+            - generic [ref=f1e888]: 输入框左右占满对话区域，不留缝隙。
+          - generic [ref=f1e889]:
+            - button "同宽" [ref=f1e890] [cursor=pointer]
+            - button "占满" [ref=f1e891] [cursor=pointer]
+        - generic [ref=f1e892]:
+          - generic [ref=f1e893]:
+            - generic [ref=f1e894]: 会话与工作区入口
+            - generic [ref=f1e895]: 左下角打开管理器的按钮。
+          - button "开" [ref=f1e896] [cursor=pointer]
+        - generic [ref=f1e897]:
+          - generic [ref=f1e898]:
+            - generic [ref=f1e899]: 输入坞动作条
+            - generic [ref=f1e900]: 与发送键同高的插件按钮。
+          - button "开" [ref=f1e901] [cursor=pointer]
+      - group [ref=f1e902]:
+        - generic "插件 6 个 · 显隐 展开" [ref=f1e903] [cursor=pointer]:
+          - generic [ref=f1e904]: 插件
+          - generic [ref=f1e905]: 6 个 · 显隐
+          - text: 展开
+      - group [ref=f1e906]:
+        - generic "高级 · 文案 hero / 占位 / 入口文字 展开" [ref=f1e907] [cursor=pointer]:
+          - generic [ref=f1e908]: 高级 · 文案
+          - generic [ref=f1e909]: hero / 占位 / 入口文字
+          - text: 展开
+      - generic [ref=f1e910]:
+        - button "恢复默认" [ref=f1e911] [cursor=pointer]
+        - generic [ref=f1e912]: 设置保存在本机 DSH，换浏览器或设备同样生效。

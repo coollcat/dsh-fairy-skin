@@ -1,0 +1,365 @@
+- generic [ref=f1e4]:
+  - generic [ref=f1e7]:
+    - generic [ref=f1e8]:
+      - button "New session" [ref=f1e217] [cursor=pointer]:
+        - generic [ref=f1e232]:
+          - generic [ref=f1e233]: FAIRY
+          - generic [ref=f1e234]: Ⅲ型总序式集成泛用人工智能
+      - button "Collapse sidebar" [ref=f1e235] [cursor=pointer]
+    - generic [ref=f1e22]:
+      - navigation "Global panels" [ref=f1e23]:
+        - button "Plugins" [ref=f1e25] [cursor=pointer]
+        - button "Big Fish Armory" [ref=f1e31] [cursor=pointer]
+        - button "Automation tasks" [ref=f1e37] [cursor=pointer]
+        - button "Code review" [ref=f1e43] [cursor=pointer]
+        - button "会话与工作区" [ref=f1e53] [cursor=pointer]
+        - button "待办" [ref=f1e63] [cursor=pointer]
+      - generic [ref=f1e72]:
+        - generic [ref=f1e73]:
+          - generic [ref=f1e245]: Workspaces
+          - generic [ref=f1e247]:
+            - button "Search sessions" [ref=f1e248] [cursor=pointer]
+            - textbox "Search session names"
+          - generic [ref=f1e74]:
+            - button "View options" [ref=f1e252] [cursor=pointer]
+            - button "Add workspace" [ref=f1e75] [cursor=pointer]
+        - tree "Sessions" [ref=f1e257]:
+          - generic [ref=f1e258]:
+            - treeitem "Work" [expanded] [ref=f1e260] [cursor=pointer]
+            - group [ref=f1e266]:
+              - generic [ref=f1e267]:
+                - treeitem "furina-web" [expanded] [ref=f1e269] [cursor=pointer]
+                - treeitem "道具材质与场景挂载预设 Session actions for 道具材质与场景挂载预设 Archive session Pin session" [selected] [ref=f1e819] [cursor=pointer]:
+                  - generic [ref=f1e278]: 道具材质与场景挂载预设
+                  - generic [ref=f1e821]:
+                    - button "Session actions for 道具材质与场景挂载预设" [ref=f1e822]
+                    - generic [ref=f1e826]:
+                      - button "Archive session" [ref=f1e827]
+                      - button "Pin session" [ref=f1e830]
+                - treeitem "SAU动作适配FuFu的方法 5h" [ref=f1e282] [cursor=pointer]:
+                  - generic [ref=f1e284]: SAU动作适配FuFu的方法
+                  - generic [ref=f1e285]: 5h
+                - treeitem "银狼和雅渲染移植修复 7h" [ref=f1e288] [cursor=pointer]:
+                  - generic [ref=f1e290]: 银狼和雅渲染移植修复
+                  - generic [ref=f1e291]: 7h
+                - treeitem "完整的重新设计制作/fufu的加 11h" [ref=f1e294] [cursor=pointer]:
+                  - generic [ref=f1e296]: 完整的重新设计制作/fufu的加
+                  - generic [ref=f1e297]: 11h
+                - treeitem "光污染与建筑交互修复 22h" [ref=f1e300] [cursor=pointer]:
+                  - generic [ref=f1e302]: 光污染与建筑交互修复
+                  - generic [ref=f1e303]: 22h
+                - button "Show 20 more sessions" [ref=f1e305] [cursor=pointer]
+            - treeitem "Waiting for answer Unread 微信 · 现在李大霄是否正常" [ref=f1e307] [cursor=pointer]:
+              - generic [ref=f1e308]:
+                - generic [ref=f1e310]: Waiting for answer
+                - generic [ref=f1e311]: Unread
+              - generic [ref=f1e312]: 微信 · 现在李大霄是否正常
+              - generic [aria-hidden] [ref=f1e314]: Answer
+            - treeitem "微信初始化失败排查 3h" [ref=f1e316] [cursor=pointer]:
+              - generic [ref=f1e318]: 微信初始化失败排查
+              - generic [ref=f1e319]: 3h
+            - treeitem "上海外滩游玩路线规划 1d" [ref=f1e322] [cursor=pointer]:
+              - generic [ref=f1e324]: 上海外滩游玩路线规划
+              - generic [ref=f1e325]: 1d
+            - treeitem "深圳湾至平安金融中心 1d" [ref=f1e328] [cursor=pointer]:
+              - generic [ref=f1e330]: 深圳湾至平安金融中心
+              - generic [ref=f1e331]: 1d
+            - treeitem "检查agent.md与记忆插件重叠 1d" [ref=f1e334] [cursor=pointer]:
+              - generic [ref=f1e336]: 检查agent.md与记忆插件重叠
+              - generic [ref=f1e337]: 1d
+            - button "Show 12 more sessions" [ref=f1e339] [cursor=pointer]
+          - generic [ref=f1e340]:
+            - treeitem "dsh-work" [expanded] [ref=f1e342] [cursor=pointer]
+            - group [ref=f1e348]:
+              - treeitem "lingshu-graph" [ref=f1e351] [cursor=pointer]
+              - treeitem "dsh-output-spec" [ref=f1e359] [cursor=pointer]
+              - treeitem "dsh-timer-board" [expanded] [ref=f1e367] [cursor=pointer]
+              - treeitem "dsh-phone-panel" [expanded] [ref=f1e375] [cursor=pointer]
+              - generic [ref=f1e381]:
+                - treeitem "dsh-fairy-skin" [expanded] [ref=f1e383] [cursor=pointer]
+                - treeitem "Run failed Web会话模块加载时间 11min" [ref=f1e833] [cursor=pointer]:
+                  - generic [ref=f1e395]: Run failed
+                  - generic [ref=f1e398]: Web会话模块加载时间
+                  - generic [ref=f1e399]: 11min
+                - treeitem "Running 修复手机上方按钮不齐 46min" [ref=f1e834] [cursor=pointer]:
+                  - generic [ref=f1e403]: Running
+                  - generic [ref=f1e408]: 修复手机上方按钮不齐
+                  - generic [ref=f1e409]: 46min
+                - treeitem "Unread 首页对话任务进度条方案 46min" [ref=f1e835] [cursor=pointer]:
+                  - generic [ref=f1e413]: Unread
+                  - generic [ref=f1e416]: 首页对话任务进度条方案
+                  - generic [ref=f1e417]: 46min
+                - treeitem "进行移动端适配 3h" [ref=f1e420] [cursor=pointer]:
+                  - generic [ref=f1e422]: 进行移动端适配
+                  - generic [ref=f1e423]: 3h
+                - treeitem "已编辑 6 个文件这种完全折叠 3h" [ref=f1e426] [cursor=pointer]:
+                  - generic [ref=f1e428]: 已编辑 6 个文件这种完全折叠
+                  - generic [ref=f1e429]: 3h
+                - button "Show 27 more sessions" [ref=f1e431] [cursor=pointer]
+              - treeitem "fabric" [ref=f1e434] [cursor=pointer]
+            - treeitem "1 automation tasks 每晚4点自动维护任务 23h" [ref=f1e441] [cursor=pointer]:
+              - generic [ref=f1e442]: 1 automation tasks
+              - generic [ref=f1e448]: 每晚4点自动维护任务
+              - generic [ref=f1e449]: 23h
+            - treeitem "灵枢静音插件去向 1d" [ref=f1e452] [cursor=pointer]:
+              - generic [ref=f1e454]: 灵枢静音插件去向
+              - generic [ref=f1e455]: 1d
+            - treeitem "工作区与对话加载缓慢 1d" [ref=f1e458] [cursor=pointer]:
+              - generic [ref=f1e460]: 工作区与对话加载缓慢
+              - generic [ref=f1e461]: 1d
+            - treeitem "检查当前MCP是否正常 1d" [ref=f1e464] [cursor=pointer]:
+              - generic [ref=f1e466]: 检查当前MCP是否正常
+              - generic [ref=f1e467]: 1d
+            - treeitem "灵枢静音插件位置 1d" [ref=f1e470] [cursor=pointer]:
+              - generic [ref=f1e472]: 灵枢静音插件位置
+              - generic [ref=f1e473]: 1d
+            - button "Show 11 more sessions" [ref=f1e475] [cursor=pointer]
+          - treeitem "opt" [ref=f1e478] [cursor=pointer]
+          - treeitem "测试" [expanded] [ref=f1e486] [cursor=pointer]
+          - treeitem "StudyMate" [ref=f1e494] [cursor=pointer]
+          - treeitem "Lern" [ref=f1e502] [cursor=pointer]
+          - treeitem "pl" [ref=f1e510] [cursor=pointer]
+    - generic [ref=f1e82]:
+      - button "GO 周 64% · 月 15%" [ref=f1e516] [cursor=pointer]:
+        - generic [ref=f1e517]: GO
+        - generic [ref=f1e518]: 周 64% · 月 15%
+      - button "Account menu" [ref=f1e96] [cursor=pointer]:
+        - generic [ref=f1e520]: koogking
+  - generic [ref=f1e836]:
+    - banner [ref=f1e838]:
+      - generic [ref=f1e839]:
+        - generic [ref=f1e840]:
+          - generic [ref=f1e841]:
+            - navigation "Session hierarchy" [ref=f1e842]:
+              - generic [ref=f1e843]: 道具材质与场景挂载预设
+            - generic "Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed." [ref=f1e847]: Standard mode
+          - generic [ref=f1e850]:
+            - generic [ref=f1e851]:
+              - button "Session panel" [ref=f1e852] [cursor=pointer]
+              - button "Expand bottom panel" [ref=f1e856] [cursor=pointer]
+            - button "More actions" [ref=f1e860] [cursor=pointer]
+          - button "Open right sidebar" [ref=f1e866] [cursor=pointer]
+        - generic [ref=f1e869]:
+          - tablist [ref=f1e870]:
+            - tab "Chat" [selected] [ref=f1e871] [cursor=pointer]
+            - tab "Trajectory" [ref=f1e873] [cursor=pointer]
+          - button "More conversation views" [ref=f1e876] [cursor=pointer]
+    - generic [ref=f1e882]:
+      - generic [ref=f1e889]:
+        - button "Load earlier" [ref=f1e891] [cursor=pointer]
+        - generic [ref=f1e893]:
+          - generic [ref=f1e896]:
+            - generic [ref=f1e897]: 继续。宿主在你上一轮运行期间重启了; 重启时未完成的工具调用已按「结果未知」收尾。从中断处继续, 重试可能有副作用的操作前先核实外部状态。 (上一步工具「job_output」可能未完成, 先确认状态再继续, 不要重复执行)
+            - generic [ref=f1e901]:
+              - generic [ref=f1e902]: 17:06
+              - button "Copy" [ref=f1e903] [cursor=pointer]
+          - generic [ref=f1e907]:
+            - status [ref=f1e908]: Stopped
+            - button "Stopped" [disabled] [expanded] [ref=f1e909]
+          - button "Ran commands and read images" [ref=f1e913] [cursor=pointer]
+          - group [ref=f1e926]:
+            - status [ref=f1e928] [cursor=pointer]:
+              - generic [ref=f1e929]: Retried model request (1/5) · 1s
+          - button "Ran commands, called tools, read images, etc." [ref=f1e934] [cursor=pointer]
+          - group [ref=f1e947]:
+            - status [ref=f1e949] [cursor=pointer]:
+              - generic [ref=f1e950]: Retried model request (1/5) · 1s
+          - button "Read images and ran commands" [ref=f1e955] [cursor=pointer]
+          - group [ref=f1e968]:
+            - status [ref=f1e970] [cursor=pointer]:
+              - generic [ref=f1e971]: Retried model request (1/5) · 1s
+          - button "Read images, ran commands, called tools" [ref=f1e976] [cursor=pointer]
+          - generic [ref=f1e989]:
+            - generic [ref=f1e990]: 继续。宿主在你上一轮运行期间重启了; 重启时未完成的工具调用已按「结果未知」收尾。从中断处继续, 重试可能有副作用的操作前先核实外部状态。 (上一步工具「read_image」可能未完成, 先确认状态再继续, 不要重复执行)
+            - generic [ref=f1e994]:
+              - generic [ref=f1e995]: 18:02
+              - button "Copy" [ref=f1e996] [cursor=pointer]
+          - generic [ref=f1e1000]:
+            - status [ref=f1e1001]: Completed
+            - button "Completed in 2m 17s" [ref=f1e1002] [cursor=pointer]
+          - generic [ref=f1e1010]:
+            - paragraph [ref=f1e1011]: 道具材质已修好，同时把挂点从「右手」「地面」扩展到 5 类 12 个。
+            - paragraph [ref=f1e1012]:
+              - strong [ref=f1e1013]: 根因
+              - text: ：24 个 GLB 里有 20+ 个材质根本没有
+              - code [ref=f1e1014]: baseColorFactor
+              - text: （源 .blend 用的是视口色，导出时丢了），另有 hitachi、spreader-bar、horse-dillo 带的是全白顶点色，所以这些材质全部被渲染成白模。旧的预设只看表面反应，既补不了底色，也只能按「一个道具一种材质」处理。
+            - paragraph [ref=f1e1015]:
+              - strong [ref=f1e1016]: 现在的做法
+              - text: ：
+              - code [ref=f1e1017]: propPresets.ts
+              - text: （纯数据）给 8 类表面与 24 个道具配方，再按材质名给子网格分流：可乐瓶盖用金属、瓶身用玻璃、标签用贴花；元素插件本体彩色自发光、logo 贴花、描边壳深色。GLB 自带颜色就尊重，纯白才用预设底色。
+            - paragraph [ref=f1e1018]:
+              - strong [ref=f1e1019]: 挂点
+              - text: （面板「场景 / 玩具」选中道具后直接出现）：
+            - table [ref=f1e1021]:
+              - rowgroup [ref=f1e1022]:
+                - row [ref=f1e1023]:
+                  - columnheader "类" [ref=f1e1024]
+                  - columnheader "挂点" [ref=f1e1025]
+                  - columnheader "给谁" [ref=f1e1026]
+              - rowgroup [ref=f1e1027]:
+                - row [ref=f1e1028]:
+                  - cell "手持" [ref=f1e1029]
+                  - cell "左、右手" [ref=f1e1030]
+                  - cell "全部棒类、瓶罐" [ref=f1e1031]
+                - row [ref=f1e1032]:
+                  - cell "身上" [ref=f1e1033]
+                  - cell "腰侧、胸前、颈间、左右腕" [ref=f1e1034]
+                  - cell "棒类抵胯、元素插件胸前、手铐扣腕" [ref=f1e1035]
+                - row [ref=f1e1036]:
+                  - cell "摆放" [ref=f1e1037]
+                  - cell "窗台、凳面、桌面" [ref=f1e1038]
+                  - cell "瓶罐、笔刷、球棒（横躺、按半径自动抬高）" [ref=f1e1039]
+                - row [ref=f1e1040]:
+                  - cell "悬挂" [ref=f1e1041]
+                  - cell "左壁灯架" [ref=f1e1042]
+                  - cell "钩、手铐、串珠" [ref=f1e1043]
+                - row [ref=f1e1044]:
+                  - cell "落地" [ref=f1e1045]
+                  - cell "地面" [ref=f1e1046]
+                  - cell "底座式" [ref=f1e1047]
+            - paragraph [ref=f1e1048]:
+              - text: 验收：全量 tests 419/419、
+              - code [ref=f1e1049]: tsc
+              - text: 无输出、
+              - code [ref=f1e1050]: build
+              - text: 通过、页面 0 console error。证据图
+              - button "修复前" [ref=f1e1052] [cursor=pointer]
+              - text: 、
+              - button "修复后手持" [ref=f1e1058] [cursor=pointer]
+              - text: 、
+              - button "腰侧" [ref=f1e1064] [cursor=pointer]
+              - text: 、
+              - button "胸前佩戴" [ref=f1e1070] [cursor=pointer]
+              - text: 。细节写在
+              - button "PROPS-MATERIALS-20261129.md" [ref=f1e1075] [cursor=pointer]
+              - text: 。
+            - paragraph [ref=f1e1079]:
+              - text: 未上线：
+              - code [ref=f1e1080]: dist/
+              - text: 已生成，但工作区还有别的会话未提交改动，
+              - code [ref=f1e1081]: rsync
+              - text: 会把它们一起推上去，等你点头再发。
+          - generic [ref=f1e1085]:
+            - button "Copy" [ref=f1e1086] [cursor=pointer]
+            - generic [ref=f1e1089]:
+              - button "Good response" [ref=f1e1090] [cursor=pointer]
+              - button "Bad response" [ref=f1e1093] [cursor=pointer]
+            - button "Branch into a new conversation" [ref=f1e1096] [cursor=pointer]
+            - generic [ref=f1e1099]: 18:04
+          - generic [ref=f1e1103]:
+            - generic [ref=f1e1104]:
+              - button "Screenshot_2026-11-29-18-50-49-738_com.microsoft.emmx.png, click to view original" [ref=f1e1108]:
+                - img "Screenshot_2026-11-29-18-50-49-738_com.microsoft.emmx.png" [ref=f1e1109]
+              - generic [ref=f1e1110]: 按使用方式，这很多搜不太符合瑟瑟芙芙
+            - generic [ref=f1e1113]:
+              - generic [ref=f1e1114]: 18:51
+              - button "Copy" [ref=f1e1115] [cursor=pointer]
+          - generic [ref=f1e1119]:
+            - status [ref=f1e1120]: Completed
+            - button "Completed in 23m 56s" [ref=f1e1121] [cursor=pointer]
+          - generic [ref=f1e1129]:
+            - paragraph [ref=f1e1130]: 按“使用方式”重排了，并把不符合的收起来（默认不显示，不删除资产）。
+            - table [ref=f1e1132]:
+              - rowgroup [ref=f1e1133]:
+                - row [ref=f1e1134]:
+                  - columnheader "使用方式" [ref=f1e1135]
+                  - columnheader "顺手" [ref=f1e1136]
+                  - columnheader "勉强" [ref=f1e1137]
+                  - columnheader "出戏（折叠）" [ref=f1e1138]
+              - rowgroup [ref=f1e1139]:
+                - row [ref=f1e1140]:
+                  - cell "握持" [ref=f1e1141]
+                  - cell "魔杖、小魔杖、发刷" [ref=f1e1142]
+                  - cell "双头棒、润滑液、记号笔" [ref=f1e1143]
+                  - cell "棒球棒、可乐瓶、可乐罐、玉米棒" [ref=f1e1144]
+                - row [ref=f1e1145]:
+                  - cell "抵身" [ref=f1e1146]
+                  - cell "肛塞 ×3、跳蛋" [ref=f1e1147]
+                  - cell "球、串珠" [ref=f1e1148]
+                  - cell "狗形" [ref=f1e1149]
+                - row [ref=f1e1150]:
+                  - cell "束缚" [ref=f1e1151]
+                  - cell "—" [ref=f1e1152]
+                  - cell "手铐 ×2" [ref=f1e1153]
+                  - cell "—" [ref=f1e1154]
+                - row [ref=f1e1155]:
+                  - cell "佩戴" [ref=f1e1156]
+                  - cell "元素插件" [ref=f1e1157]
+                  - cell "—" [ref=f1e1158]
+                  - cell "—" [ref=f1e1159]
+                - row [ref=f1e1160]:
+                  - cell "摆放" [ref=f1e1161]
+                  - cell "—" [ref=f1e1162]
+                  - cell "底座" [ref=f1e1163]
+                  - cell "分开棒、马形" [ref=f1e1164]
+                - row [ref=f1e1165]:
+                  - cell "挂起" [ref=f1e1166]
+                  - cell "—" [ref=f1e1167]
+                  - cell "—" [ref=f1e1168]
+                  - cell "钩" [ref=f1e1169]
+            - paragraph [ref=f1e1170]: 改动：
+            - list [ref=f1e1171]:
+              - listitem [ref=f1e1172]: 面板按使用方式分组，默认 16 件（顺手+勉强），底部「＋ 出戏 8」展开其余。
+              - listitem [ref=f1e1173]: 挂点随使用方式收紧：抵身只剩腰侧、手持，佩戴只剩胸前、颈间、手持；肛塞不再有「窗台」这种凑数选项。
+              - listitem [ref=f1e1174]:
+                - text: 调性是我主观分的，改口味只动
+                - button "props.json" [ref=f1e1175] [cursor=pointer]
+                - text: 里的
+                - code [ref=f1e1180]: tone
+                - text: （fit/edge/off），不碰代码。
+            - paragraph [ref=f1e1181]:
+              - text: 验证：tests 420/420、build 绿；
+              - button "分组面板实拍" [ref=f1e1183] [cursor=pointer]
+              - text: ，规则记在
+              - button "PROPS-MATERIALS-20261129.md" [ref=f1e1188] [cursor=pointer]
+              - text: 。仍没上线。
+          - generic [ref=f1e1195]:
+            - button "Copy" [ref=f1e1196] [cursor=pointer]
+            - generic [ref=f1e1199]:
+              - button "Good response" [ref=f1e1200] [cursor=pointer]
+              - button "Bad response" [ref=f1e1203] [cursor=pointer]
+            - button "Branch into a new conversation" [ref=f1e1206] [cursor=pointer]
+            - generic [ref=f1e1209]: 19:15
+      - generic [ref=f1e1214]:
+        - region "Task Tree" [ref=f1e1216]:
+          - generic [ref=f1e1217] [cursor=pointer]:
+            - generic [ref=f1e1218]: fufu 道具材质与挂点
+            - progressbar "Progress" [ref=f1e1219]
+            - generic [ref=f1e1221]: 100.00%
+            - button "Open task tree" [ref=f1e1222]
+        - generic [ref=f1e1228]:
+          - generic [ref=f1e1230]:
+            - textbox "向 Fairy 交代任务，或输入 / 唤起命令… Message or run a task, / commands, @ files or sessions" [active] [ref=f1e1231]
+            - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Message or run a task, / commands, @ files or sessions
+          - generic [ref=f1e1232]:
+            - generic [ref=f1e1233]:
+              - 'button "Access mode, current: Full access" [ref=f1e1234] [cursor=pointer]':
+                - generic [ref=f1e1238]: Full access
+              - generic [ref=f1e1242]:
+                - generic "Only affects this session. Saved immediately and synced across tabs. Off also disables loop-guard interruptions here." [ref=f1e1243]:
+                  - generic [ref=f1e1244]:
+                    - 'switch "Auto-continue: Follow default (Recovery only)" [checked] [ref=f1e1245] [cursor=pointer]'
+                    - 'button "Auto-continue mode: Follow default (Recovery only)" [ref=f1e1249] [cursor=pointer]'
+                - switch "记忆开关：当前对话已开启记录。点击静音" [ref=f1e1253] [cursor=pointer]:
+                  - generic [ref=f1e1255]: 记忆开
+            - generic:
+              - generic [ref=f1e1256]:
+                - generic [ref=f1e1257]:
+                  - button "优化提示词" [ref=f1e1258] [cursor=pointer]
+                  - button "Open the skills/MCPs/experts quick-invoke menu" [ref=f1e1265] [cursor=pointer]
+                - button "Select model, current DeepSeek V4.1 Flash 1017, reasoning effort High" [ref=f1e1268] [cursor=pointer]
+              - button "Send message" [disabled] [ref=f1e1273]
+          - generic [ref=f1e1276]:
+            - button "furina-web" [ref=f1e1277] [cursor=pointer]
+            - button "标准模式" [ref=f1e1279] [cursor=pointer]
+            - button "完全访问" [ref=f1e1281] [cursor=pointer]
+          - generic [ref=f1e1283] [cursor=pointer]:
+            - button "DeepSeek V4.1 Flash 1017" [ref=f1e1284]
+            - button "团队" [pressed] [ref=f1e1288]
+            - button "High" [ref=f1e1291]
+            - button "命令" [ref=f1e1295]:
+              - generic [aria-hidden] [ref=f1e1296]: /
+            - button "上传文件" [ref=f1e1297]
+          - text: 拖动调整高度

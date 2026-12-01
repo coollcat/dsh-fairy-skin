@@ -236,16 +236,165 @@ body = body.replace(/__FAIRY_SM_VERSION__/g, smVersion);
 // the host already serves it from <head> as /fairy-skin/early.css, and a
 // second ~200 KB copy in this file cost one extra download plus a full CSS
 // parse on every cold load.
+// GenUI client is vendored (its own __ModuleLoader__.load with id
+// '@changfenhuang/dsh-genui'). Piggyback the registration onto this single
+// served bundle: genui is removed from profile bundles so it has no graph row
+// of its own, and the ModuleLoader registers factories from every load() call
+// in a combo before materialising any module. fairyskin's client apply() then
+// requires and applies the genui module by id. Inlining avoids a second
+// network round trip and any index-inject ordering race.
+const genuiClientPath = path.join(root, 'vendor/genui/lib/client.js');
+const genuiUpstreamPath = path.join(root, 'vendor/genui/UPSTREAM.json');
+if (!fs.existsSync(genuiClientPath) || !fs.existsSync(genuiUpstreamPath)) {
+  failBuild([
+    '[build] vendor drift: missing GenUI client or UPSTREAM.json',
+    '  Fairy must ship its own GenUI host/client/assets; a silent no-GenUI build is not allowed.',
+  ]);
+}
+const genuiUpstream = JSON.parse(fs.readFileSync(genuiUpstreamPath, 'utf8'));
+const genuiHostSource = fs.readFileSync(path.join(root, 'vendor/genui/lib/host.js'), 'utf8');
+if (/import\(["']@deepseek-ai\//.test(genuiHostSource)) {
+  failBuild(['[build] GenUI Host contains an unresolved dynamic DSH package import; use importDshPackage instead.']);
+}
+// Fairy adds inline `svg` / `html` to the `image` component. The vendored Host
+// stays byte-identical (hash check above); emit an asserted patched copy so the
+// model-facing validator accepts the new fields while upstream upgrades still
+// fail loudly instead of silently losing the patch.
+const hostImageSchemaOld = '\timage: schema(["src"], {\n\t\t...nodeFields,\n\t\tsrc: "string",\n\t\talt: "string",\n\t\tcaption: "string"\n\t}, {\n\t\turl: "src",\n\t\tlink: "src"\n\t}),';
+const hostImageSchemaNew = '\timage: schema([], {\n\t\t...nodeFields,\n\t\tsrc: "string",\n\t\tsvg: "string",\n\t\thtml: "string",\n\t\talt: "string",\n\t\tcaption: "string"\n\t}, {\n\t\turl: "src",\n\t\tlink: "src"\n\t}),';
+const hostImageCanonicalOld = '\t\tcase "image": {\n\t\t\tconst src = safeMediaSrc(v.src);\n\t\t\tif (src === void 0) return null;\n\t\t\treturn {\n\t\t\t\ttype: "image",\n\t\t\t\tsrc,\n\t\t\t\t...opt("alt", str(v.alt, GENUI_LIMITS.maxString)),\n\t\t\t\t...opt("caption", str(v.caption, GENUI_LIMITS.maxString))\n\t\t\t};\n\t\t}';
+const hostImageCanonicalNew = '\t\tcase "image": {\n\t\t\tconst src = safeMediaSrc(v.src);\n\t\t\tconst svg = typeof v.svg === "string" && v.svg.length <= GENUI_LIMITS.maxCode ? v.svg : void 0;\n\t\t\tconst html = typeof v.html === "string" && v.html.length <= GENUI_LIMITS.maxCode ? v.html : void 0;\n\t\t\tif (src === void 0 && svg === void 0 && html === void 0) return null;\n\t\t\treturn {\n\t\t\t\ttype: "image",\n\t\t\t\t...src === void 0 ? {} : { src },\n\t\t\t\t...svg === void 0 ? {} : { svg },\n\t\t\t\t...html === void 0 ? {} : { html },\n\t\t\t\t...opt("alt", str(v.alt, GENUI_LIMITS.maxString)),\n\t\t\t\t...opt("caption", str(v.caption, GENUI_LIMITS.maxString))\n\t\t\t};\n\t\t}';
+const hostImageValidateOld = '\t\tcase "image":\n\t\tcase "audio":\n\t\tcase "video":\n\t\t\tif (typeof v.src !== "string") errors.push(`${at}: type \'${type}\' requires src (string)`);\n\t\t\tisStr("src");\n\t\t\tisStr("alt");\n\t\t\tif (type === "video") isStr("poster");\n\t\t\tbreak;';
+const hostImageValidateNew = '\t\tcase "image":\n\t\t\tif (typeof v.src !== "string" && typeof v.svg !== "string" && typeof v.html !== "string") errors.push(`${at}: type \'image\' requires one of src, svg, or html (string)`);\n\t\t\tisStr("src");\n\t\t\tisStr("svg");\n\t\t\tisStr("html");\n\t\t\tisStr("alt");\n\t\t\tbreak;\n\t\tcase "audio":\n\t\tcase "video":\n\t\t\tif (typeof v.src !== "string") errors.push(`${at}: type \'${type}\' requires src (string)`);\n\t\t\tisStr("src");\n\t\t\tisStr("alt");\n\t\t\tif (type === "video") isStr("poster");\n\t\t\tbreak;';
+// The generated copy lives in lib/, one level shallower than vendor/genui/lib/.
+const hostSkillPathOld = 'resolve(moduleDirectory, "../SKILL.md")';
+const hostSkillPathNew = 'resolve(moduleDirectory, "../vendor/genui/SKILL.md")';
+const hostAssetPathOld = 'new URL("./assets/", import.meta.url)';
+const hostAssetPathNew = 'new URL("../vendor/genui/lib/assets/", import.meta.url)';
+let genuiHost = genuiHostSource;
+for (const [oldText, newText, label] of [
+  [hostImageSchemaOld, hostImageSchemaNew, 'schema'],
+  [hostImageCanonicalOld, hostImageCanonicalNew, 'canonical'],
+  [hostImageValidateOld, hostImageValidateNew, 'validate'],
+  [hostSkillPathOld, hostSkillPathNew, 'skill path'],
+  [hostAssetPathOld, hostAssetPathNew, 'asset path'],
+]) {
+  if (genuiHost.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] GenUI host image patch target changed (${label}); update the asserted patch before shipping.`]);
+  }
+  genuiHost = genuiHost.replace(oldText, newText);
+}
+fs.writeFileSync(path.join(root, 'lib/genui-host.js'), genuiHost);
+for (const [relative, expected] of Object.entries(genuiUpstream.files || {})) {
+  const file = path.join(root, relative);
+  if (!fs.existsSync(file)) failBuild([`[build] vendor drift: missing ${relative}`]);
+  const actual = sha256File(file);
+  if (actual !== String(expected).toLowerCase()) {
+    failBuild([
+      `[build] vendor drift: ${relative} sha256 mismatch`,
+      `  expected: ${expected}`,
+      `  actual:   ${actual}`,
+    ]);
+  }
+}
+const genuiAssetsDir = path.join(root, 'vendor/genui/lib/assets');
+const expectedAssets = genuiUpstream.assets || {};
+for (const [relative, expected] of Object.entries(expectedAssets)) {
+  const file = path.join(root, relative);
+  if (!fs.existsSync(file)) failBuild([`[build] vendor drift: missing GenUI asset ${relative}`]);
+  const actual = sha256File(file);
+  if (actual !== String(expected).toLowerCase()) {
+    failBuild([
+      `[build] vendor drift: GenUI asset ${relative} sha256 mismatch`,
+      `  expected: ${expected}`,
+      `  actual:   ${actual}`,
+    ]);
+  }
+}
+const actualAssetNames = fs.readdirSync(genuiAssetsDir).filter((name) => name.endsWith('.js')).sort();
+const expectedAssetNames = Object.keys(expectedAssets).map((relative) => path.basename(relative)).sort();
+if (actualAssetNames.join('\n') !== expectedAssetNames.join('\n')) {
+  failBuild(['[build] vendor drift: GenUI asset set differs from UPSTREAM.json']);
+}
+let genuiClient = fs.readFileSync(genuiClientPath, 'utf8');
+// Fairy intentionally removed the input-dock capsule. Keep the legacy panel
+// field parseable, but render it inline instead of publishing into a dock that
+// does not exist. Apply deterministic, asserted patches to the minified source
+// so an upstream rename fails the build rather than silently restoring the bug.
+const panelRenderOld = 'function dS(e,t,n){let r=lS(e,n);return r===null?null:r.panel===!0?n!==void 0&&n.sessionId!==void 0&&n.source!==void 0?r.append===!0&&!vs(e)?(0,_.jsx)(m.Fragment,{},t):(0,_.jsx)(cS,{sessionId:n.sessionId,sourceId:n.source.id,order:n.source.order,spec:r,raw:e},t):(0,_.jsx)(m.Fragment,{},t):uS(t,n,r)}';
+const panelRenderNew = 'function dS(e,t,n){let r=lS(e,n);return r===null?null:uS(t,n,r)}';
+const sidechatPanelSkipOld = 'if(l===null||l.panel===!0)continue;';
+const sidechatPanelSkipNew = 'if(l===null)continue;';
+if (!genuiClient.includes(panelRenderOld) || !genuiClient.includes(sidechatPanelSkipOld)) {
+  failBuild(['[build] GenUI panel-inline patch target changed; update the asserted patch before shipping.']);
+}
+genuiClient = genuiClient.replace(panelRenderOld, panelRenderNew).replace(sidechatPanelSkipOld, sidechatPanelSkipNew);
+
+// Fairy visual tweaks on vendored GenUI (asserted: upstream rename fails the build).
+// 1) Plot canvas is too flat at 480x220 — widen the vertical space to 280 and
+//    scale every hardcoded plot coordinate to match (plotH 182 -> 242).
+const plotPatches = [
+  ['viewBox:`0 0 480 220`', 'viewBox:`0 0 480 280`'],
+  ['E=e=>14+(1-(e-S)/(C-S))*182', 'E=e=>14+(1-(e-S)/(C-S))*242'],
+  ['y1:14,y2:196', 'y1:14,y2:256'],
+  ['y:210,className', 'y:270,className'],
+  ['y1:196,y2:196', 'y1:256,y2:256'],
+];
+// 2) Radar legend sat at bottom:0 with a small font, colliding with the
+//    axis names — lift the legend, add item gap, and shrink/recenter the web.
+const radarPatchOld = 'tooltip:s({trigger:`item`}),legend:{bottom:0,textStyle:{color:n.labelTertiary,fontSize:n.fontData}},radar:{indicator:';
+const radarPatchNew = 'tooltip:s({trigger:`item`}),legend:{bottom:12,itemGap:16,textStyle:{color:n.labelTertiary,fontSize:n.fontData}},radar:{center:[`50%`,`44%`],radius:`60%`,indicator:';
+for (const [oldText, newText] of plotPatches) {
+  if (!genuiClient.includes(oldText)) {
+    failBuild([`[build] GenUI plot patch target changed: ${oldText}; update the asserted patch.`]);
+  }
+  genuiClient = genuiClient.split(oldText).join(newText);
+}
+if (!genuiClient.includes(radarPatchOld)) {
+  failBuild(['[build] GenUI radar legend patch target changed; update the asserted patch.']);
+}
+genuiClient = genuiClient.split(radarPatchOld).join(radarPatchNew);
+
+// 3) Fairy image extension: inline `svg` / `html`. SVG reuses the vendored
+// sanitising data-URL path already used by the `svg` component; HTML is
+// confined to a script-free sandbox iframe. Every target is asserted.
+const fairyImageRuntimePath = path.join(root, 'tools/patches/fairy-image-runtime.js');
+if (!fs.existsSync(fairyImageRuntimePath)) {
+  failBuild(['[build] missing tools/patches/fairy-image-runtime.js']);
+}
+const imageAnchor = 'function $o(){return{copy:Y(`label.copy`)';
+if (genuiClient.split(imageAnchor).length - 1 !== 1) {
+  failBuild(['[build] GenUI image runtime insertion anchor changed; update the asserted patch.']);
+}
+genuiClient = genuiClient.replace(imageAnchor, fs.readFileSync(fairyImageRuntimePath, 'utf8') + imageAnchor);
+const imagePatchPairs = [
+  ['image:Q([`src`],{...$,src:`string`,alt:`string`,caption:`string`},{url:`src`,link:`src`})',
+    'image:Q([],{...$,src:`string`,svg:`string`,html:`string`,alt:`string`,caption:`string`},{url:`src`,link:`src`})'],
+  ['case`image`:{let e=bo(r.src);return e===void 0?null:{type:`image`,src:e,...q(`alt`,G(r.alt,X.maxString)),...q(`caption`,G(r.caption,X.maxString))}}',
+    'case`image`:{let e=bo(r.src),t=G(r.svg,X.maxCode),n=G(r.html,X.maxCode);return e===void 0&&t===void 0&&n===void 0?null:{type:`image`,...q(`src`,e),...q(`svg`,t),...q(`html`,n),...q(`alt`,G(r.alt,X.maxString)),...q(`caption`,G(r.caption,X.maxString))}}'],
+  ['case`image`:case`audio`:case`video`:typeof a.src!=`string`&&r.push(`${n}: type \'${o}\' requires src (string)`),s(`src`),s(`alt`),o===`video`&&s(`poster`);break;',
+    'case`image`:typeof a.src!==`string`&&typeof a.svg!==`string`&&typeof a.html!==`string`&&r.push(`${n}: type \'image\' requires one of src, svg, or html (string)`),s(`src`),s(`svg`),s(`html`),s(`alt`);break;case`audio`:case`video`:typeof a.src!=`string`&&r.push(`${n}: type \'${o}\' requires src (string)`),s(`src`),s(`alt`),o===`video`&&s(`poster`);break;'],
+  ['case`image`:return(0,_.jsx)(up,{node:e},`${t}:${e.src}`);',
+    'case`image`:return(0,_.jsx)(fairyImageAuto,{node:e},`${t}:${e.src??e.svg??e.html}`);'],
+];
+for (const [oldText, newText] of imagePatchPairs) {
+  if (genuiClient.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] GenUI image patch target changed: ${oldText}; update the asserted patch.`]);
+  }
+  genuiClient = genuiClient.replace(oldText, newText);
+}
+genuiClient = genuiClient.replace(/\s*$/, '') + '\n';
+
 const bundle = `window.__ModuleLoader__.load({
   id: 'dsh-fairy-skin',
   factory: (require) => {
     var module = { exports: {} };
     var exports = module.exports;
-${body}
+ ${body}
     return module.exports;
   }
 });
-`;
+${genuiClient}`
 
 fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib/client.js'), bundle);

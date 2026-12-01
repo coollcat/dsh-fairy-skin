@@ -1,0 +1,168 @@
+- generic [ref=f2e4]:
+  - dialog "Navigation" [ref=f2e111]:
+    - generic [ref=f2e112]:
+      - button "New session" [ref=f2e113] [cursor=pointer]:
+        - generic [ref=f2e126]: FAIRY
+      - button "Collapse sidebar" [active] [ref=f2e130] [cursor=pointer]
+    - generic [ref=f2e134]:
+      - navigation "Global panels" [ref=f2e135]:
+        - button "Plugins" [ref=f2e137] [cursor=pointer]
+        - button "Big Fish Armory" [ref=f2e140] [cursor=pointer]
+        - button "Automation tasks" [ref=f2e147] [cursor=pointer]
+        - button "Code review" [ref=f2e154] [cursor=pointer]
+        - button "会话与工作区" [ref=f2e165] [cursor=pointer]
+        - button "待办" [ref=f2e176] [cursor=pointer]
+      - generic [ref=f2e187]:
+        - generic [ref=f2e188]:
+          - generic [ref=f2e9]: Workspaces
+          - generic [ref=f2e190]:
+            - button "Search sessions" [ref=f2e191] [cursor=pointer]
+            - textbox "Search session names"
+          - generic [ref=f2e10]:
+            - button "View options" [ref=f2e12] [cursor=pointer]
+            - button "Add workspace" [ref=f2e15] [cursor=pointer]
+        - tree "Sessions" [ref=f2e196]:
+          - treeitem "Work" [ref=f2e199] [cursor=pointer]
+          - generic [ref=f2e205]:
+            - treeitem "dsh-work" [expanded] [ref=f2e207] [cursor=pointer]
+            - group [ref=f2e213]:
+              - treeitem "lingshu-graph" [ref=f2e216] [cursor=pointer]
+              - treeitem "dsh-output-spec" [ref=f2e224] [cursor=pointer]
+              - treeitem "dsh-timer-board" [expanded] [ref=f2e232] [cursor=pointer]
+              - treeitem "dsh-phone-panel" [expanded] [ref=f2e240] [cursor=pointer]
+              - generic [ref=f2e246]:
+                - treeitem "dsh-fairy-skin" [expanded] [ref=f2e248] [cursor=pointer]
+                - treeitem "设置模块需求分析 10min" [ref=f2e255] [cursor=pointer]:
+                  - generic [ref=f2e257]: 设置模块需求分析
+                  - generic [ref=f2e258]: 10min
+                - treeitem "Running 1 subagent running 折叠位置与会话响应异常 18min" [ref=f2e261] [cursor=pointer]:
+                  - generic [ref=f2e262]:
+                    - generic [ref=f2e266]: Running
+                    - generic [ref=f2e267]: 1 subagent running
+                  - generic [ref=f2e268]: 折叠位置与会话响应异常
+                  - generic [ref=f2e269]: 18min
+                - treeitem "Unread 代办创建弹窗与工作区改造 18min" [ref=f2e272] [cursor=pointer]:
+                  - generic [ref=f2e273]: Unread
+                  - generic [ref=f2e276]: 代办创建弹窗与工作区改造
+                  - generic [ref=f2e277]: 18min
+                - treeitem "首页对话任务进度条方案 (1) 2h" [ref=f2e280] [cursor=pointer]:
+                  - generic [ref=f2e282]: 首页对话任务进度条方案 (1)
+                  - generic [ref=f2e283]: 2h
+                - treeitem "首页对话任务进度条方案 4h" [ref=f2e286] [cursor=pointer]:
+                  - generic [ref=f2e288]: 首页对话任务进度条方案
+                  - generic [ref=f2e289]: 4h
+                - button "Show 31 more sessions" [ref=f2e291] [cursor=pointer]
+              - treeitem "fabric" [ref=f2e294] [cursor=pointer]
+            - treeitem "2 automation tasks 每晚4点自动维护任务 4h" [ref=f2e301] [cursor=pointer]:
+              - generic [ref=f2e302]: 2 automation tasks
+              - generic [ref=f2e308]: 每晚4点自动维护任务
+              - generic [ref=f2e309]: 4h
+            - treeitem "灵枢静音插件去向 2d" [ref=f2e312] [cursor=pointer]:
+              - generic [ref=f2e314]: 灵枢静音插件去向
+              - generic [ref=f2e315]: 2d
+            - treeitem "工作区与对话加载缓慢 2d" [ref=f2e318] [cursor=pointer]:
+              - generic [ref=f2e320]: 工作区与对话加载缓慢
+              - generic [ref=f2e321]: 2d
+            - treeitem "检查当前MCP是否正常 2d" [ref=f2e324] [cursor=pointer]:
+              - generic [ref=f2e326]: 检查当前MCP是否正常
+              - generic [ref=f2e327]: 2d
+            - treeitem "灵枢静音插件位置 2d" [ref=f2e330] [cursor=pointer]:
+              - generic [ref=f2e332]: 灵枢静音插件位置
+              - generic [ref=f2e333]: 2d
+            - button "Show 11 more sessions" [ref=f2e335] [cursor=pointer]
+          - treeitem "opt" [ref=f2e338] [cursor=pointer]
+          - treeitem "测试" [expanded] [ref=f2e346] [cursor=pointer]
+          - treeitem "StudyMate" [ref=f2e354] [cursor=pointer]
+          - treeitem "Lern" [ref=f2e362] [cursor=pointer]
+          - treeitem "pl" [ref=f2e370] [cursor=pointer]
+    - generic [ref=f2e376]:
+      - button "GO 周 99% · 月 13%" [ref=f2e380] [cursor=pointer]:
+        - generic [ref=f2e384]: GO
+        - generic [ref=f2e385]: 周 99% · 月 13%
+      - button "Account menu" [ref=f2e392] [cursor=pointer]:
+        - generic [ref=f2e394]: koogking
+  - generic [ref=f2e22]:
+    - banner [ref=f2e24]
+    - generic [ref=f2e33]:
+      - generic [ref=f2e68]:
+        - generic [ref=f2e396]:
+          - generic [ref=f2e397]:
+            - generic [ref=f2e398]: 会话任务
+            - generic [ref=f2e399]: 3 个会话 · 已完成 1
+            - generic [ref=f2e400]:
+              - button "＋ 待办" [ref=f2e401] [cursor=pointer]
+              - button "已读全部" [ref=f2e402] [cursor=pointer]
+          - generic [ref=f2e403]:
+            - generic [ref=f2e404]:
+              - generic [ref=f2e405]: dsh-fairy-skin
+              - generic [ref=f2e406]: 70%
+              - button "＋ 新对话" [ref=f2e407] [cursor=pointer]
+            - generic [ref=f2e408]:
+              - button "首页对话任务进度条方案 (1) 标记完成 73%" [ref=f2e409] [cursor=pointer]:
+                - generic [ref=f2e411]: 首页对话任务进度条方案 (1)
+                - button "标记完成" [ref=f2e415]: ✓
+                - generic [ref=f2e416]: 73%
+              - generic [ref=f2e417]: 核对 OAuth、日历 API 与现有表格
+              - generic [ref=f2e420]: 实现飞书用户 OAuth 授权
+              - generic [ref=f2e423]: 接入个人日历写入
+            - generic [ref=f2e426]:
+              - button "折叠位置与会话响应异常 标记完成 60%" [ref=f2e427] [cursor=pointer]:
+                - generic [ref=f2e429]: 折叠位置与会话响应异常
+                - button "标记完成" [ref=f2e434]: ✓
+                - generic [ref=f2e435]: 60%
+              - generic [ref=f2e436]: 定位侧栏折叠控件
+              - generic [ref=f2e439]: 排查新会话任务无响应
+              - generic [ref=f2e442]: 实施两项最小修复
+            - generic [ref=f2e445]:
+              - button "代办创建弹窗与工作区改造 100%" [ref=f2e446] [cursor=pointer]:
+                - generic [ref=f2e448]: 代办创建弹窗与工作区改造
+                - generic [ref=f2e451]: 100%
+              - generic [ref=f2e452]: 优化弹窗配色
+              - generic [ref=f2e455]: 隐藏无待办分区
+              - generic [ref=f2e458]: 修复飞书同步无反馈
+        - generic [ref=f2e462]:
+          - generic [ref=f2e463]:
+            - generic [ref=f2e464]: 70%
+            - generic [ref=f2e466]: 项目待办
+            - generic [ref=f2e467]: dsh-fairy-skin · 6/10
+            - button "＋ 新对话" [ref=f2e469] [cursor=pointer]
+          - button "dsh-fairy-skin" [ref=f2e471] [cursor=pointer]
+          - generic [ref=f2e472]: 69% 完成 · 3% 进行 · 28% 等待
+          - generic [ref=f2e474]:
+            - generic "下一步：节点1 看板数据结构与磁盘缓存" [ref=f2e475] [cursor=pointer]:
+              - checkbox "下一步节点1 看板数据结构与磁盘缓存 11-25" [ref=f2e476]
+              - generic [ref=f2e477]: 下一步节点1 看板数据结构与磁盘缓存
+              - generic "2026-11-25" [ref=f2e478]: 11-25
+            - generic [ref=f2e479] [cursor=pointer]:
+              - checkbox "节点4 节点依赖与阻塞标记 周三" [ref=f2e480]
+              - generic [ref=f2e481]: 节点4 节点依赖与阻塞标记
+              - generic "2026-12-02" [ref=f2e482]: 周三
+            - generic [ref=f2e483] [cursor=pointer]:
+              - checkbox "节点8 长期规划回顾 12-15" [ref=f2e484]
+              - generic [ref=f2e485]: 节点8 长期规划回顾
+              - generic "2026-12-15" [ref=f2e486]: 12-15
+            - generic [ref=f2e487] [cursor=pointer]:
+              - checkbox "节点9 归档旧看板 12-20" [ref=f2e488]
+              - generic [ref=f2e489]: 节点9 归档旧看板
+              - generic "2026-12-20" [ref=f2e490]: 12-20
+          - generic [ref=f2e491] [cursor=pointer]: 还有 6 个节点，见「待办」页
+          - button "给 dsh-fairy-skin 添加待办" [ref=f2e492] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f2e493]: ＋
+            - text: 给 dsh-fairy-skin 添加待办
+      - generic [ref=f2e72] [cursor=pointer]:
+        - generic [ref=f2e74]:
+          - textbox "向 Fairy 交代任务，或输入 / 唤起命令…" [ref=f2e75]
+          - generic [aria-hidden]: 向 Fairy 交代任务，或输入 / 唤起命令… Choose a workspace to start
+        - button "Send message" [disabled] [ref=f2e78]
+        - generic [ref=f2e81]:
+          - button "Choose workspace" [ref=f2e82]
+          - button "标准模式" [ref=f2e84]
+          - button "权限" [ref=f2e86]
+        - generic [ref=f2e88]:
+          - button "模型" [ref=f2e89]
+          - button "团队" [ref=f2e93]
+          - button "无思考档位" [disabled] [ref=f2e96]
+          - button "命令" [ref=f2e100]:
+            - generic [aria-hidden] [ref=f2e101]: /
+          - button "上传文件" [ref=f2e102]
+        - text: 拖动调整高度

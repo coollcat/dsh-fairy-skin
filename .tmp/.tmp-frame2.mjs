@@ -1,0 +1,31 @@
+import * as support from '../tools/support/browser.mjs';
+const { base, token } = support.browserConfig();
+const chromium = await support.loadChromium({});
+const browser = await support.launchBrowser({ chromium });
+const context = await browser.newContext({ viewport: { width: 1254, height: 713 } });
+await support.addAuthCookie(context, base, await support.authenticate(base, token));
+const page = await context.newPage();
+await page.goto(base + '/', { waitUntil: 'networkidle' });
+await page.waitForTimeout(2400);
+await page.evaluate(() => {
+  const s = document.createElement('style'); s.id = 'sim';
+  s.textContent = 'html[data-fairy-skin="on"] .wSkVaW_headerCorner{margin-top:16px !important}';
+  document.head.append(s);
+  window.__frames = [];
+  const probe = () => {
+    const btn = document.querySelector('.wSkVaW_headerCorner button');
+    const chip = document.querySelector('[class*="_dockFallback"]');
+    const cy = (n) => n ? Math.round(n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2) : null;
+    return { t: Math.round(performance.now()), dy: document.documentElement.style.getPropertyValue('--fairy-corner-dy') || '-', btn: cy(btn), chip: cy(chip) };
+  };
+  const tick = () => { const p = probe(); if (p.btn) window.__frames.push(p); if (window.__frames.length < 200) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+await page.click('.hHd-Xa_brand', { force: true }).catch(() => {});
+await page.waitForTimeout(3500);
+const frames = await page.evaluate(() => window.__frames);
+const withBoth = frames.filter((f) => f.chip !== null);
+console.log('total frames with button:', frames.length, ' with chip:', withBoth.length);
+console.log('first 4 with button   :', JSON.stringify(frames.slice(0, 4)));
+console.log('first 4 with chip     :', JSON.stringify(withBoth.slice(0, 4)));
+await browser.close();
