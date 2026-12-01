@@ -21,6 +21,7 @@ Shape:
   "projects": {
     "dsh-fairy-skin": [ { "id": "uuid", "text": "…", "done": false, "due": "", "createdAt": 0 } ]
   },
+  "feishuIds": ["uuid"],
   "prefs": {
     "showSessions": true, "showPersonal": true, "showProject": true,
     "showDone": false, "sort": "due", "defaultProject": ""
@@ -111,8 +112,10 @@ its credential ref, mints a tenant access token and mirrors by `id`.
 - Conflict rule: an item's `updatedAt` vs the record's automatic
   `last_modified_time`, with a 3 s skew window. Newer wins; a change that only
   touches one side is written to the other.
-- Deletions travel as tombstones in `store.deleted` until the remote row is
-  gone, so a mirror can never resurrect a deleted node.
+- Deletions are two-way. A local delete travels as a tombstone in
+  `store.deleted` until the remote row is gone. A row deleted in Feishu is the
+  newer edit: the mirror deletes the local node instead of pushing it back
+  (the pushed id set lives in `store.feishuIds`).
 - Trigger: `POST /fairy-skin/feishu-sync` or the 待办 page's 「同步项目表格」.
   Idempotent: a run with no edits reports `0/0/0/0`.
 
@@ -136,7 +139,9 @@ calendar:calendar.event:delete calendar:calendar:read offline_access
   nodes stay in Bitable and are removed from the personal calendar if they
   were mirrored there by an older build. It pulls Feishu date/title
   edits when the local todo has not changed since the last push, and pushes
-  local changes otherwise. Completed/deleted items remove their events.
+  local changes otherwise. Completed/deleted items remove their events; an
+  event deleted or cancelled in Feishu deletes the local todo and is never
+  recreated.
 - Access and refresh tokens live in DSH's credential record
   `fairy-skin/feishu-calendar`, never in `feishu.json` or the browser.
 - `GET /fairy-skin/todos.ics` remains the no-OAuth fallback and also exports

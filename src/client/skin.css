@@ -3694,6 +3694,10 @@ html[data-fairy-skin="on"] .fairy-home-projects button { border-radius: 99px; ma
 
 html[data-fairy-skin="on"] .fairy-home-grid { display: grid; grid-template-columns: 1.04fr .96fr; gap: 12px; align-items: start; }
 html[data-fairy-skin="on"] .fairy-home-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Panels must keep their natural height: flex-shrink used to squeeze the
+   project panel inside the column, so its overflow:hidden clipped the rows
+   and the column could not scroll (tablet "project side won't scroll"). */
+html[data-fairy-skin="on"] .fairy-home-col > .fairy-home-panel { flex: 0 0 auto; }
 html[data-fairy-skin="on"] .fairy-home-panel {
   border: 1px solid var(--fairy-line-2); border-radius: 14px; background: var(--fairy-card);
   overflow: hidden; min-width: 0;
@@ -3823,8 +3827,31 @@ html[data-fairy-skin="on"] .fairy-home-newchat:disabled { color: var(--fairy-tex
 }
 
 /* ── sidebar todo page ────────────────────────────────────────────────── */
-html[data-fairy-skin="on"] .fairy-todos-page { box-sizing: border-box; width: 100%; min-width: 0; padding: 28px clamp(16px, 4vw, 40px) 40px; max-width: 880px; margin: 0 auto; color: var(--fairy-text); min-height: 100%; }
-html[data-fairy-skin="on"] .fairy-todos-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+html[data-fairy-skin="on"] .fairy-todos-page {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 24px clamp(16px, 4vw, 40px) 48px;
+  max-width: 880px; margin: 0 auto; color: var(--fairy-text);
+  /* The host's center column is overflow:hidden. This page is the scroll
+     container; without it the project sections were clipped and unreachable. */
+  height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-gutter: stable;
+}
+html[data-fairy-skin="on"] .fairy-todos-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+html[data-fairy-skin="on"] .fairy-todos-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
+html[data-fairy-skin="on"] .fairy-todos-sechead { display: flex; align-items: baseline; gap: 8px; margin: 22px 2px 10px; }
+html[data-fairy-skin="on"] .fairy-todos-sechead b { font: 600 14px var(--fairy-sans); color: var(--fairy-text); }
+html[data-fairy-skin="on"] .fairy-todos-sechead span { color: var(--fairy-text-3); font: 400 11px var(--fairy-sans); }
+html[data-fairy-skin="on"] .fairy-todos-syncbox { margin-top: 22px; border: 1px solid var(--fairy-line-2); border-radius: 12px; background: var(--fairy-card); overflow: hidden; }
+html[data-fairy-skin="on"] .fairy-todos-syncbox > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; cursor: pointer; color: var(--fairy-text-2); font: 500 12.5px var(--fairy-sans); list-style: none; }
+html[data-fairy-skin="on"] .fairy-todos-syncbox > summary::-webkit-details-marker { display: none; }
+html[data-fairy-skin="on"] .fairy-todos-syncbox > summary::before { content: '›'; color: var(--fairy-text-3); transition: transform .15s; }
+html[data-fairy-skin="on"] .fairy-todos-syncbox[open] > summary::before { transform: rotate(90deg); }
+html[data-fairy-skin="on"] .fairy-todos-syncbox[open] > summary { border-bottom: 1px solid var(--fairy-line-2); }
+html[data-fairy-skin="on"] .fairy-todos-syncbox > summary .fairy-todos-syncstate { margin-left: auto; }
+html[data-fairy-skin="on"] .fairy-todos-syncbody { padding: 6px 14px 14px; }
+html[data-fairy-skin="on"] .fairy-todos-syncrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html[data-fairy-skin="on"] .fairy-todos-syncrow .fairy-todos-syncstate { flex-basis: 100%; }
+html[data-fairy-skin="on"] .fairy-home-mini.is-none { background: var(--fairy-line-2) !important; color: var(--fairy-text-3); box-shadow: none; }
+html[data-fairy-skin="on"] .fairy-home-mini.is-none i { font-size: 8px; letter-spacing: 0; }
 html[data-fairy-skin="on"] .fairy-todos-head h1 { margin: 0; font: 600 20px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-todos-head span { color: var(--fairy-text-3); font: 400 11px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-todos-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -4263,6 +4290,7 @@ html[data-fairy-skin="on"] .fairy-todos-item:focus-within .fairy-todos-del { opa
     font-size: 12px; white-space: normal; justify-content: center; text-align: center;
   }
   html[data-fairy-skin="on"] .fairy-todos-head .fairy-todos-sync:last-child { grid-column: 1 / -1; }
+  html[data-fairy-skin="on"] .fairy-todos-syncrow .fairy-todos-sync { min-height: 44px; height: auto; padding: 0 14px; }
 }
 
 /* ── PC home board: larger eye + panels ─────────────────────────────────

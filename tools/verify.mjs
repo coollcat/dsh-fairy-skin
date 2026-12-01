@@ -882,7 +882,7 @@ await test('Composer card is opaque and typed text is capped inside its scroll b
 await test('Todo projects come from real workspaces before legacy stored names', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
   const context = vm.createContext({ Date });
-  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyProjectTodos, fairyOngoingProjects, fairyValidDate };', context);
+  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyProjectTodos, fairyBoardProjects, fairyValidDate };', context);
   const data = {
     workspaces: [
       { id: 'w-a', title: '自定义标题', path: '/work/alpha', project: 'alpha' },
@@ -901,10 +901,10 @@ await test('Todo projects come from real workspaces before legacy stored names',
   assert.equal(context.fns.fairyValidDate('2026-02-30'), false);
 });
 
-await test('Home project board hides 0% and 100% without filtering dialog workspaces', () => {
+await test('Home project board keeps real projects; 0%/100% follow the todo list', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
   const context = vm.createContext({ Date });
-  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyOngoingProjects };', context);
+  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyBoardProjects };', context);
   const data = {
     workspaces: [
       { id: 'zero', project: 'zero', path: '/work/zero' },
@@ -918,10 +918,14 @@ await test('Home project board hides 0% and 100% without filtering dialog worksp
       { project: 'invalid', percent: 'NaN' },
     ],
   };
-  assert.deepEqual(Array.from(context.fns.fairyOngoingProjects(data), (item) => item.project), ['active']);
+  // The helper no longer filters by percentage: a 0% or 100% project still has
+  // a todo list, and the panel draws that list's own 0/100%.
+  assert.deepEqual(Array.from(context.fns.fairyBoardProjects(data), (item) => item.project), ['zero', 'active', 'done', 'invalid']);
   assert.deepEqual(Array.from(context.fns.fairyTodoProjects(data), (item) => item.project), ['zero', 'active', 'done', 'invalid']);
+  assert.match(source, /fairyBoardProjects\(data\)\s*\n\s*\.filter\(\(info\) => Number\(info\.todosTotal\) > 0/);
   assert.match(source, /const pane = ongoingProjects\.find/);
-  assert.match(source, /ongoingProjects\.map\(\(info\) => h\('button'/);
+  // No todo row means no task bar — never a borrowed session percentage.
+  assert.match(source, /无任务条/);
 });
 
 await test('Every todo add entry point shares one accessible portal composer', () => {
@@ -1119,7 +1123,11 @@ await test('Feishu calendar OAuth keeps secrets host-side and uses idempotent al
   assert.match(calendar, /start_time: \{ date: item\.due \}/);
   assert.match(calendar, /end_time: \{ date: item\.due \}/);
   assert.match(calendar, /remote\.status !== 'cancelled'/);
-  assert.match(calendar, /generation: \(Number\(existing\.generation\) \|\| 0\) \+ 1/);
+  // A deleted / cancelled Feishu event deletes the local todo; the old code
+  // bumped the generation and recreated the event on the next pass.
+  assert.match(calendar, /const index = Array\.isArray\(list\) \? list\.findIndex/);
+  assert.match(calendar, /list\.splice\(index, 1\)/);
+  assert.match(calendar, /delete events\[item\.id\]/);
   assert.match(calendar, /calendarRemoteFields\(remote, scope\)/);
   assert.match(calendar, /writeHomeStore\(store\)/);
   assert.match(calendar, /pulled, total: wanted\.length/);
@@ -1134,6 +1142,9 @@ await test('Feishu calendar OAuth keeps secrets host-side and uses idempotent al
   });
   assert.match(bitable, /FIELD = Object\.freeze\(\{ text: '待办', id: '节点ID', scope: '项目', done: '已完成', due: '截止日期' \}\)/);
   assert.match(bitable, /filter\(\(row\) => row\.scope !== '个人'\)/);
+  // A row deleted in the table must delete the local node, not push it back.
+  assert.match(bitable, /store\.feishuIds/);
+  assert.match(bitable, /delete store\.deleted\[item\.id\]/);
   assert.match(bitable, /for \(const item of store\.personal \|\| \[\]\)/);
   assert.match(bitable, /if \(remoteScope === '个人'\)/);
   assert.match(source, /同步项目表格/);

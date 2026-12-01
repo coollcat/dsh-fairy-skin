@@ -77,6 +77,7 @@ const HOME_FIXTURE = {
 function readPageGeometry() {
   const visibleRect = (node) => {
     if (!node || node.getClientRects().length === 0) return null;
+    if (typeof node.checkVisibility === 'function' && !node.checkVisibility()) return null;
     const style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return null;
     return node;
@@ -113,7 +114,9 @@ function readPageGeometry() {
     newTodo: rect(document.querySelector('.fairy-todos-new')),
     filters: rect(filters),
     filterButtons: [...(filters?.querySelectorAll('button') || [])].map(rect),
-    integrations: [...document.querySelectorAll('.fairy-todos-head .fairy-todos-sync')].map(rect),
+    // Sync actions moved into the collapsed 同步与日历 panel; they stay in the
+    // DOM so the page header is about todos, not integrations.
+    integrations: [...document.querySelectorAll('.fairy-todos-syncbox .fairy-todos-sync')].map(rect),
     integrationStates: [...document.querySelectorAll('.fairy-todos-syncstate')].map((node) => node.textContent.trim()),
     groups: [...document.querySelectorAll('.fairy-todos-group')].map(rect),
     groupAdds: [...document.querySelectorAll('.fairy-todos-groupadd')].map(rect),
@@ -477,6 +480,9 @@ async function verifyDeleteAndIntegrations(page, calendarRequests, feishuRequest
   await waitForFilterCount(page, 3);
 
   const beforeCalendar = calendarRequests.length;
+  // Sync actions live behind the collapsed 「飞书同步与日历」 summary, so the
+  // page body stays about todos. Open it first, as a person would.
+  await page.locator('.fairy-todos-syncbox > summary').click();
   // The label distinguishes the personal-calendar push from the calendar import.
   await page.getByRole('button', { name: /同步.*日历/ }).click();
   await page.waitForFunction(() => document.querySelector('.fairy-todos-syncstate')?.textContent.includes('日历已同步 1'));
