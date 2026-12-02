@@ -2,3 +2,5 @@ node_modules/
 backups/
 *.log
 .DS_Store
+.tmp/
+.playwright-mcp/
