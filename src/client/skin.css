@@ -245,11 +245,9 @@ html[data-fairy-skin="on"] body {
 }
 html[data-fairy-skin="on"] body > #root { position: relative; z-index: 1; }
 html[data-fairy-skin="on"] { color-scheme: dark; }
-html[data-fairy-skin="on"][data-fairy-theme="light"] { color-scheme: light; }
 html[data-fairy-skin="on"],
 html[data-fairy-skin="on"] body {
  overflow-x: hidden !important; }
-html[data-fairy-skin="on"] * { scrollbar-width: thin; scrollbar-color: var(--fairy-line-2) transparent; }
 html[data-fairy-skin="on"] ::-webkit-scrollbar { width: 8px; height: 8px; }
 html[data-fairy-skin="on"] ::-webkit-scrollbar-track { background: transparent; }
 html[data-fairy-skin="on"] ::-webkit-scrollbar-thumb {
@@ -457,7 +455,11 @@ html[data-fairy-skin="on"] .fairy-balance-value {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   margin-left: auto; color: var(--fairy-text); font-variant-numeric: tabular-nums;
 }
-html[data-fairy-skin="on"] .fairy-balance-action[data-provider="off"] .fairy-balance-value { display: none; }
+/* One configured provider: show it, but do not pretend a click switches. */
+html[data-fairy-skin="on"] .fairy-balance-action[data-fixed="true"] { cursor: default; }
+html[data-fairy-skin="on"] .fairy-balance-action[data-fixed="true"]:hover {
+  background: rgba(149, 226, 165, .045); border-color: var(--fairy-line-2);
+}
 html[data-fairy-theme="light"] .fairy-balance-action svg { color: #218c53; }
 html[data-fairy-skin="on"][data-fairy-collapsed] .fairy-balance-action {
   width: 36px !important; height: 36px !important; padding: 0 !important; margin: 0 auto !important;
@@ -465,8 +467,6 @@ html[data-fairy-skin="on"][data-fairy-collapsed] .fairy-balance-action {
 }
 html[data-fairy-skin="on"][data-fairy-collapsed] .fairy-balance-action .fairy-balance-name,
 html[data-fairy-skin="on"][data-fairy-collapsed] .fairy-balance-action .fairy-balance-value { display: none !important; }
-/* Hide the balance toggle with the workspace entry when that entry is off. */
-html[data-fairy-footer="off"] .fairy-balance-action { display: none !important; }
 
 /* settings card */
 html[data-fairy-skin="on"] .fairy-settings { display: flex; flex-direction: column; gap: 2px; }
@@ -1179,7 +1179,13 @@ html[data-fairy-fx="low"] [data-fairy-composer],
 html[data-fairy-fx="low"] [role="dialog"],
 html[data-fairy-fx="low"] [role="menu"] { backdrop-filter: none !important; }
 
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero-eye,
+/* Performance mode is not a still image: keep one cheap, slow breath on the
+   eye and short paint-only transitions, while every large-area effect stops. */
+@keyframes fairy-low-breathe {
+  0%, 100% { opacity: .9; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.012); }
+}
+html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero-eye { animation: fairy-low-breathe 7.5s ease-in-out infinite !important; }
 html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero-eye::before,
 html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-lid-shape,
 html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero { animation: none !important; }
@@ -1193,7 +1199,6 @@ html[data-fairy-skin="on"][data-fairy-hidden] .fairy-hero { animation-play-state
 @media (prefers-reduced-motion: reduce) {
   html[data-fairy-skin="on"] .fairy-hero-eye,
   html[data-fairy-skin="on"] .fairy-hero-eye::before,
-  html[data-fairy-skin="on"] .fairy-eye-img,
   html[data-fairy-skin="on"] .fairy-hero { animation: none !important; }
   html[data-fairy-skin="on"] #fairy-bg::after { display: none; }
   html[data-fairy-skin="on"] * { transition-duration: .01ms !important; }
@@ -1214,12 +1219,8 @@ html[data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_primary,
 html[data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_add { pointer-events: auto !important; }
 
 /* Fairy settings visibility gates */
-html[data-fairy-brandsub="off"] .fairy-brand-txt > span { display: none !important; }
-html[data-fairy-herot="off"] .fairy-hero-title { display: none !important; }
-html[data-fairy-heros="off"] .fairy-hero-sub { display: none !important; }
 html[data-fairy-grid="off"] #fairy-bg::before,
 html[data-fairy-grid="off"] .fairy-fx-grid { display: none !important; }
-html[data-fairy-footer="off"] .fairy-footer-action { display: none !important; }
 html[data-fairy-skin="on"] .hHd-Xa_panelRow[data-fairy-plugin-hidden="1"] { display: none !important; }
 
 /* Fairy settings: longer panel + plugin visibility list */
@@ -1234,12 +1235,6 @@ html[data-fairy-skin="on"] .fairy-set-showall { margin-top: 6px; }
 
 /* Fairy settings text fields */
 html[data-fairy-skin="on"] .fairy-set-textrow { display: flex; flex-direction: column; gap: 4px; padding: 7px 0; }
-html[data-fairy-skin="on"] .fairy-set-texthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-html[data-fairy-skin="on"] .fairy-set-textreset {
-  border: 0; background: transparent; padding: 0; cursor: pointer;
-  color: var(--fairy-text-3); font: 400 var(--fairy-fs-micro)/1.2 var(--fairy-sans);
-}
-html[data-fairy-skin="on"] .fairy-set-textreset:hover { color: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-set-select { appearance: auto; }
 html[data-fairy-skin="on"] .fairy-map-advanced { margin: 2px 0 6px; }
 html[data-fairy-skin="on"] .fairy-set-textlabel { font: 500 var(--fairy-fs-micro)/1.3 var(--fairy-sans); color: var(--fairy-text); }
@@ -1263,7 +1258,6 @@ html[data-fairy-skin="on"] .fairy-set-action:hover:not(:disabled) { border-color
 html[data-fairy-skin="on"] .fairy-set-action.primary { border-color: var(--fairy-line); color: var(--fairy-brand); background: var(--fairy-row-active); }
 html[data-fairy-skin="on"] .fairy-set-action:disabled { opacity: .5; cursor: default; }
 
-html[data-fairy-skin="on"][data-fairy-effort-auto] [role="menu"] { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 html[data-fairy-skin="on"] .fairy-think-bar { width: 100% !important; flex: 1 1 100% !important; }
 
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
@@ -2524,7 +2518,7 @@ html[data-fairy-skin="on"] .hHd-Xa_panelEntry[data-fairy-plugin-fixed="1"] .hHd-
 }
 html[data-fairy-skin="on"] .hHd-Xa_panelEntry[data-fairy-plugin-fixed="1"] svg { visibility: visible !important; display: inline-block !important; }
 
-/* #47 center the hero eye in the output conversation area, not the window.
+/* #47 center the Fairy eye in the output conversation area, not the window.
    Applies on phones as well: the measured lift is written by centerHeroEye()
    at every width, and gating the transform to desktop left the phone hero low
    (and made the measurement drift, since it subtracts the previous lift). */
@@ -2598,7 +2592,6 @@ html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_scrollContent {
   html[data-fairy-skin="on"] [data-fairy-composer] {
     height: auto !important; min-height: 0 !important; padding-bottom: 0 !important;
   }
-  html[data-fairy-skin="on"] .fairy-mobile-row .fairy-mobile-chev { display: block !important; }
   html[data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_trailing { order: 4 !important; }
   html[data-fairy-skin="on"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
 
@@ -2633,7 +2626,6 @@ html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_scrollContent {
   html[data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_tools .uV2eYG_add { width: 32px !important; height: 32px !important; flex: 0 0 32px !important; }
 }
 @media (max-width: 600px) {
-  html[data-fairy-skin="on"] .fairy-mobile-label { display: none !important; }
   html[data-fairy-skin="on"] .fairy-mthink-pop {
     position: fixed !important; z-index: 3000 !important; display: none !important;
     flex-direction: column !important; min-width: 96px !important; padding: 4px !important;
@@ -2927,8 +2919,9 @@ html[data-fairy-compact] [data-fairy-composer] .fairy-timer-actions .fairy-timer
 
    The four tabs (外观 / 动效 / 插件 / 文案) asked for a click per setting
    family and each pane held only a handful of rows. Replaced by one scroll:
-   特效 → 外观 → 插件 → 高级·文案 (collapsed). Everything common sits in the
-   first screen; text overrides moved behind a disclosure.
+   master → 特效 → 布局 → 首页 → 提示词优化 → 地图 → 插件。Everything common
+   sits in the first screen; the copy overrides are gone, so nothing hides
+   behind a disclosure.
    ═══════════════════════════════════════════════════════════════════════ */
 html[data-fairy-skin="on"] .fairy-settings { gap: 0; }
 html[data-fairy-skin="on"] .fairy-set-sect {
@@ -3032,7 +3025,20 @@ html[data-fairy-fx="low"] [data-fairy-header] [role="tab"][aria-selected="true"]
 html[data-fairy-fx="low"] .fairy-hero-eye[data-mood],
 html[data-fairy-fx="low"] .fairy-send:hover,
 html[data-fairy-fx="low"] [data-fairy-composer] .uV2eYG_primary:hover { animation: none !important; }
-html[data-fairy-fx="low"] [data-fairy-composer] { transition: none !important; }
+@keyframes fairy-low-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-fairy-fx="low"] [data-fairy-composer] {
+  transition: background-color 140ms ease, border-color 140ms ease !important;
+}
+html[data-fairy-fx="low"] .fairy-home-panel,
+html[data-fairy-fx="low"] .fairy-home-sgroup-head,
+html[data-fairy-fx="low"] .fairy-todos-item,
+html[data-fairy-fx="low"] .fairy-set-row {
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+html[data-fairy-fx="low"] .fairy-home-panel { animation: fairy-low-enter 180ms ease-out both; }
 html[data-fairy-fx="low"] .fairy-settings *,
 html[data-fairy-fx="low"] .fairy-set-details[open] .fairy-set-details-body { animation: none !important; }
 
@@ -3564,24 +3570,6 @@ html[data-fairy-skin="on"] [data-fairy-composer] {
   background: var(--dsl-g-accent, #315fa8); color: #fff;
 }
 
-/* Map card jump links: the writer's own "高德 · P10 停车库" links are moved into
-   the control row so the action sits on the map, not trailing the message.
-   Accent colour reads as "open somewhere else", unlike the neutral zoom keys. */
-.fairy-map-navlink,
-a.fairy-map-navlink:visited {
-  font: inherit; cursor: pointer; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 4px;
-  color: var(--dsl-g-accent, #315fa8);
-  text-decoration: none;
-  border: 1px solid var(--dsl-g-accent, #315fa8);
-  background: color-mix(in srgb, var(--dsl-g-accent, #315fa8) 10%, transparent);
-  border-radius: 6px; padding: 8px 12px;
-}
-.fairy-map-navlink:hover {
-  background: color-mix(in srgb, var(--dsl-g-accent, #315fa8) 20%, transparent);
-}
-.fairy-map-navlink:focus-visible { outline: 3px solid var(--dsw-alias-label-primary, #172330); outline-offset: 2px; }
-
 /* Safety net before the script runs: the location list's trailing span is the
    raw lng,lat pair. Hide it only when the button has another span first, so a
    purely numeric label never disappears. */
@@ -3659,35 +3647,10 @@ html[data-fairy-skin="on"] .fairy-home {
   width: 100%; max-width: 1040px; margin: 18px auto 0; text-align: left;
   animation: fairy-in .5s cubic-bezier(.22, 1, .36, 1) both;
 }
-html[data-fairy-skin="on"] .fairy-home-collapsed { margin: 6px auto 0; height: 26px; max-width: 1040px; }
-html[data-fairy-skin="on"] .fairy-home-top { position: relative; height: 26px; display: flex; align-items: center; }
-html[data-fairy-skin="on"] .fairy-home-gear {
-  position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 8px;
-  border: 1px solid var(--fairy-line-2); background: transparent; color: var(--fairy-text-3);
-  font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center;
-  transition: color .15s, border-color .15s, background .15s;
-}
-html[data-fairy-skin="on"] .fairy-home-gear:hover { color: var(--fairy-brand); border-color: var(--fairy-line); background: rgba(90, 208, 255, .06); }
-html[data-fairy-skin="on"] .fairy-home-settings {
-  position: absolute; left: 0; top: 32px; z-index: 40; width: 268px; padding: 10px 12px 11px;
-  border: 1px solid var(--fairy-card-edge); border-radius: 12px; background: var(--fairy-card);
-  box-shadow: 0 24px 60px -30px rgba(0, 0, 0, .55); backdrop-filter: blur(14px);
-  font-size: 11.5px; color: var(--fairy-text-2);
-}
-html[data-fairy-skin="on"] .fairy-home-settings-head { display: flex; align-items: center; font: 600 11.5px var(--fairy-sans); color: var(--fairy-text); }
-html[data-fairy-skin="on"] .fairy-home-settings-head button { margin-left: auto; border: 0; background: none; color: var(--fairy-text-3); font-size: 15px; line-height: 1; cursor: pointer; }
-html[data-fairy-skin="on"] .fairy-home-check { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; padding: 7px 0 3px; }
-html[data-fairy-skin="on"] .fairy-home-check label { display: flex; align-items: center; gap: 6px; color: var(--fairy-text-2); cursor: pointer; }
-html[data-fairy-skin="on"] .fairy-home-check input { width: 13px; height: 13px; accent-color: var(--fairy-brand); }
-html[data-fairy-skin="on"] .fairy-home-settings-label { margin-top: 7px; color: var(--fairy-text-3); font-size: 10px; letter-spacing: .04em; }
-html[data-fairy-skin="on"] .fairy-home-seg { display: flex; gap: 4px; margin-top: 4px; }
-html[data-fairy-skin="on"] .fairy-home-seg button,
 html[data-fairy-skin="on"] .fairy-home-projects button {
   font: 400 10.5px var(--fairy-sans); padding: 3px 8px; border-radius: 6px;
   border: 1px solid var(--fairy-line-2); background: transparent; color: var(--fairy-text-3); cursor: pointer;
 }
-html[data-fairy-skin="on"] .fairy-home-seg button { flex: 1; }
-html[data-fairy-skin="on"] .fairy-home-seg button.on,
 html[data-fairy-skin="on"] .fairy-home-projects button.on { color: var(--fairy-brand); border-color: var(--fairy-brand); background: rgba(90, 208, 255, .08); }
 html[data-fairy-skin="on"] .fairy-home-projects { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 html[data-fairy-skin="on"] .fairy-home-projects button { border-radius: 99px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3710,22 +3673,8 @@ html[data-fairy-skin="on"] .fairy-home-head b { color: var(--fairy-text); font: 
 html[data-fairy-skin="on"] .fairy-home-head .r { margin-left: auto; color: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-home-sessions { padding: 2px 0 4px; }
 html[data-fairy-skin="on"] .fairy-home-session { display: flex; gap: 9px; padding: 7px 12px; align-items: flex-start; }
-html[data-fairy-skin="on"] .fairy-home-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; flex: 0 0 6px; background: var(--fairy-text-3); }
-html[data-fairy-skin="on"] .fairy-home-session[data-status="active"] .fairy-home-dot { background: var(--fairy-brand); box-shadow: 0 0 8px var(--fairy-brand); }
-html[data-fairy-skin="on"] .fairy-home-session[data-status="blocked"] .fairy-home-dot { background: #e09a4a; }
-html[data-fairy-skin="on"] .fairy-home-session[data-status="done"] .fairy-home-dot { background: #4fbf8c; }
-html[data-fairy-skin="on"] .fairy-home-session-body { flex: 1; min-width: 0; }
-html[data-fairy-skin="on"] .fairy-home-session-title {
-  font: 600 12.3px/1.4 var(--fairy-sans); color: var(--fairy-text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-html[data-fairy-skin="on"] .fairy-home-session-meta {
-  display: flex; align-items: center; gap: 7px; margin-top: 4px;
-  color: var(--fairy-text-3); font: 400 10px var(--fairy-sans);
-}
 html[data-fairy-skin="on"] .fairy-home-bar { flex: 1; max-width: 120px; height: 4px; border-radius: 99px; background: var(--fairy-line-2); overflow: hidden; }
 html[data-fairy-skin="on"] .fairy-home-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--fairy-brand-2), var(--fairy-brand)); }
-html[data-fairy-skin="on"] .fairy-home-pct { color: var(--fairy-text-2); font-weight: 700; }
 html[data-fairy-skin="on"] .fairy-home-todos { padding: 4px 0 3px; }
 html[data-fairy-skin="on"] .fairy-home-todo { display: flex; align-items: center; gap: 8px; padding: 5px 12px; color: var(--fairy-text-2); font: 400 12px var(--fairy-sans); cursor: pointer; }
 html[data-fairy-skin="on"] .fairy-home-todo:hover { background: var(--fairy-row-hover); }
@@ -3750,9 +3699,6 @@ html[data-fairy-skin="on"] .fairy-home-mini i {
 @media (max-width: 820px) {
   html[data-fairy-skin="on"] .fairy-home-grid { grid-template-columns: 1fr; }
 }
-html[data-fairy-skin="on"] .fairy-home-empty { padding: 8px 12px; color: var(--fairy-text-3); font: 400 11.5px var(--fairy-sans); }
-html[data-fairy-skin="on"] .fairy-home-wait { display: grid; place-items: center; min-height: 34px; }
-html[data-fairy-skin="on"] .fairy-home-hint { color: var(--fairy-text-3); font: 400 11.5px var(--fairy-sans); letter-spacing: .04em; }
 /* The hero column is sized for a headline, so the dashboard breaks out of it
    and re-centers on the page instead of shrinking into a 200px strip. */
 html[data-fairy-skin="on"] .fairy-home {
@@ -3766,23 +3712,9 @@ html[data-fairy-skin="on"] .fairy-home-more {
   padding: 2px 12px 8px; color: var(--fairy-brand); font: 400 10.5px var(--fairy-sans); cursor: pointer;
 }
 html[data-fairy-skin="on"] .fairy-home-session { padding: 6px 12px; }
-html[data-fairy-skin="on"] .fairy-home-session-meta { margin-top: 3px; }
 html[data-fairy-skin="on"] .fairy-home-head { padding: 7px 12px; }
 html[data-fairy-skin="on"] .fairy-home-todo { padding: 4px 12px; }
-html[data-fairy-skin="on"] .fairy-home-empty { padding: 6px 12px; }
-html[data-fairy-skin="on"] .fairy-home-plain { color: var(--fairy-text-3); }
 /* ── home dashboard: quick add + responsive ───────────────────────────── */
-html[data-fairy-skin="on"] .fairy-home-addbtn {
-  position: absolute; left: 32px; top: 0; height: 26px; padding: 0 9px;
-  border: 1px solid var(--fairy-line-2); border-radius: 8px; background: transparent;
-  color: var(--fairy-text-3); font: 400 10.5px var(--fairy-sans); cursor: pointer;
-}
-html[data-fairy-skin="on"] .fairy-home-addbtn:hover { color: var(--fairy-brand); border-color: var(--fairy-line); }
-html[data-fairy-skin="on"] .fairy-home-quickadd {
-  position: absolute; left: 32px; top: 0; width: 190px; height: 26px; padding: 0 9px;
-  border: 1px solid var(--fairy-brand); border-radius: 8px; background: transparent;
-  color: var(--fairy-text); font: 400 11px var(--fairy-sans); outline: none;
-}
 html[data-fairy-skin="on"] .fairy-home-grid.single { grid-template-columns: 1fr; }
 html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-col { flex-direction: row; flex-wrap: wrap; }
 html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { flex: 1 1 300px; }
@@ -3795,7 +3727,10 @@ html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { flex: 1 1
   html[data-fairy-skin="on"] .fairy-home-grid { grid-template-columns: 1fr; }
   html[data-fairy-skin="on"] .fairy-home-col { flex-direction: column; }
   html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-col { flex-direction: column; }
-  html[data-fairy-skin="on"] .fairy-home-session-title { font-size: 12px; }
+  /* In a stacked column the desktop `flex: 1 1 300px` becomes a 300px height
+     basis, leaving a large empty panel under one short session group. Size to
+     content and let .fairy-home-sessions own the scroll cap. */
+  html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { flex: 0 0 auto; }
 }
 @media (max-width: 600px) {
   html[data-fairy-skin="on"] .fairy-home { margin-top: 2px; max-height: calc(100dvh - 300px); }
@@ -3854,8 +3789,6 @@ html[data-fairy-skin="on"] .fairy-home-mini.is-none { background: var(--fairy-li
 html[data-fairy-skin="on"] .fairy-home-mini.is-none i { font-size: 8px; letter-spacing: 0; }
 html[data-fairy-skin="on"] .fairy-todos-head h1 { margin: 0; font: 600 20px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-todos-head span { color: var(--fairy-text-3); font: 400 11px var(--fairy-sans); }
-html[data-fairy-skin="on"] .fairy-todos-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-html[data-fairy-skin="on"] .fairy-todos-actions > span { color: var(--fairy-text-3); font: 400 11px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-todos-new {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 15px;
   border: 1px solid var(--fairy-brand); border-radius: 10px; background: rgba(90, 208, 255, .10);
@@ -3880,7 +3813,11 @@ html[data-fairy-skin="on"] .fairy-todos-item.is-done .fairy-todos-text { color: 
 html[data-fairy-skin="on"] .fairy-todos-del { border: 0; background: none; color: var(--fairy-text-3); font-size: 14px; cursor: pointer; opacity: 0; padding: 0 4px; }
 html[data-fairy-skin="on"] .fairy-todos-item:hover .fairy-todos-del { opacity: 1; }
 html[data-fairy-skin="on"] .fairy-todos-empty { color: var(--fairy-text-3); font: 400 12px var(--fairy-sans); padding: 6px 4px; }
-html[data-fairy-skin="on"] .fairy-home-grid.single { max-width: 680px; margin: 0 auto; }
+/* A single panel is the whole board: no 680px center column, no empty half.
+   Two panels in `.single` (sessions + personal, no project) share the row. */
+html[data-fairy-skin="on"] .fairy-home-grid.single { max-width: none; margin: 0; }
+html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-col { width: 100%; }
+html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { width: 100%; }
 @media (max-width: 820px) {
   html[data-fairy-skin="on"] .fairy-home {
     width: calc(100vw - 20px);
@@ -3968,15 +3905,48 @@ html[data-fairy-skin="on"] .fairy-home-leaf-dot { width: 5px; height: 5px; borde
 html[data-fairy-skin="on"] .fairy-home-leaf[data-status="done"] .fairy-home-leaf-dot { background: #4fbf8c; }
 html[data-fairy-skin="on"] .fairy-home-leaf[data-status="active"] .fairy-home-leaf-dot { background: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-home-leaf[data-status="blocked"] .fairy-home-leaf-dot { background: #e09a4a; }
-html[data-fairy-skin="on"] .fairy-home-dot[data-status="done"] { background: #4fbf8c; }
-html[data-fairy-skin="on"] .fairy-home-dot[data-status="blocked"] { background: #e09a4a; }
+
+/* A row without a task tree draws a flat 0/100 bar and says so. */
+html[data-fairy-skin="on"] .fairy-home-notree { flex: 0 0 auto; color: var(--fairy-text-3); font: 400 9.5px var(--fairy-sans); white-space: nowrap; }
+html[data-fairy-skin="on"] .fairy-home-bar.is-flat i { background: var(--fairy-brand); }
+html[data-fairy-skin="on"] .fairy-home-bar.is-flat.is-finished i { background: #4fbf8c; }
+html[data-fairy-skin="on"] .fairy-home-agent {
+  flex: 0 0 auto; padding: 0 5px; border: 1px solid rgba(90, 208, 255, .28); border-radius: 99px;
+  color: var(--fairy-brand); font: 600 9px var(--fairy-sans); line-height: 15px; letter-spacing: .02em;
+}
+html[data-fairy-skin="on"] .fairy-home-sgroup-head { min-height: 22px; }
+html[data-fairy-skin="on"] .fairy-home-sgroup-head:focus-visible { outline: 2px solid var(--fairy-brand); outline-offset: 1px; }
+
+/* First paint keeps the board's footprint with three honest skeleton rows. */
+html[data-fairy-skin="on"] .fairy-home-loading { padding: 4px 0 2px; }
+html[data-fairy-skin="on"] .fairy-home-skel { display: flex; flex-direction: column; gap: 8px; }
+html[data-fairy-skin="on"] .fairy-home-skel-row {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+  border: 1px solid var(--fairy-line-2); border-radius: 12px; background: var(--fairy-card);
+}
+html[data-fairy-skin="on"] .fairy-home-skel-row i {
+  display: block; height: 8px; border-radius: 99px; background: var(--fairy-line-2);
+  animation: fairy-home-shimmer 1.15s ease-in-out infinite alternate;
+}
+html[data-fairy-skin="on"] .fairy-home-skel-row i:nth-child(1) { width: 14px; height: 14px; flex: 0 0 14px; border-radius: 50%; }
+html[data-fairy-skin="on"] .fairy-home-skel-row i:nth-child(2) { flex: 1; min-width: 0; }
+html[data-fairy-skin="on"] .fairy-home-skel-row i:nth-child(3) { width: 44px; flex: 0 0 44px; }
+@keyframes fairy-home-shimmer { from { opacity: .35; } to { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-fairy-skin="on"] .fairy-home-skel-row i { animation: none; opacity: .55; }
+}
+html[data-fairy-skin="on"] .fairy-home-error { display: grid; place-items: center; padding: 10px 0 4px; }
+html[data-fairy-skin="on"] .fairy-home-retry {
+  min-height: 34px; padding: 0 16px; border: 1px solid var(--fairy-line); border-radius: 10px;
+  background: transparent; color: var(--fairy-text-2); font: 500 11.5px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-home-retry:hover { color: var(--fairy-brand); border-color: var(--fairy-brand); }
 
 /* Lift the whole hero (eye + board) on desktop and tablet. */
 html[data-fairy-skin="on"][data-fairy-home="on"] .pXSMma_root { justify-content: flex-start !important; padding-top: 7vh; }
 
-/* Personal above project, one centred column. */
-html[data-fairy-skin="on"] .fairy-home-grid { grid-template-columns: 1fr; max-width: 720px; margin: 0 auto; }
-html[data-fairy-skin="on"] .fairy-home-col { flex-direction: column; }
+/* The desktop grid keeps its two columns; `.single` (no project panel) is the
+   one-column board. Mobile already forces one column in its media queries. */
 html[data-fairy-skin="on"][data-fairy-home="on"] .pXSMma_root { padding-top: 4vh; }
 html[data-fairy-skin="on"] .fairy-home-sessions {
   max-height: 30vh; max-height: 30dvh; min-height: 0; overflow-x: hidden; overflow-y: auto;
@@ -3993,23 +3963,12 @@ html[data-fairy-skin="on"][data-fairy-home="on"] .fairy-hero { margin-top: -9vh;
 html[data-fairy-skin="on"][data-fairy-home="on"] .pXSMma_root { padding-top: 0; }
 html[data-fairy-skin="on"][data-fairy-home="on"] .wSkVaW_scrollBody { padding-top: 2vh; }
 html[data-fairy-skin="on"][data-fairy-home="on"] .fairy-hero { margin-top: 0; }
-html[data-fairy-skin="on"] .fairy-todos-date { width: 132px; height: 34px; border: 1px solid var(--fairy-line); border-radius: 9px; background: transparent; color: var(--fairy-text-2); font: 400 12px var(--fairy-sans); padding: 0 8px; }
 html[data-fairy-skin="on"] .fairy-todos-due { font: 400 10px var(--fairy-sans); color: var(--fairy-text-3); }
 html[data-fairy-skin="on"] .fairy-todos-due.is-over { color: #c0662a; }
 html[data-fairy-skin="on"] .fairy-todos-filters { display: flex; gap: 6px; margin: 0 0 14px; }
 html[data-fairy-skin="on"] .fairy-todos-filters button { border: 1px solid var(--fairy-line-2); background: transparent; color: var(--fairy-text-3); font: 400 11.5px var(--fairy-sans); padding: 4px 11px; border-radius: 99px; cursor: pointer; }
 html[data-fairy-skin="on"] .fairy-todos-filters button.on { color: var(--fairy-brand); border-color: var(--fairy-brand); background: rgba(90, 208, 255, .08); }
 html[data-fairy-skin="on"] .fairy-home-sgroup-bar { flex: 1 1 auto; max-width: 120px; min-width: 40px; height: 4px; margin: 0 6px; }
-html[data-fairy-skin="on"] .fairy-home-pbar { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px 4px; }
-html[data-fairy-skin="on"] .fairy-home-pbar > .fairy-home-bar { width: 100%; max-width: none; height: 5px; }
-html[data-fairy-skin="on"] .fairy-home-legend { font: 400 9.5px var(--fairy-sans); color: var(--fairy-text-3); }
-html[data-fairy-skin="on"] .fairy-home-finish {
-  flex: 0 0 auto; width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--fairy-line-2);
-  background: transparent; color: var(--fairy-text-3); font: 600 10px var(--fairy-sans); line-height: 1;
-  cursor: pointer; opacity: 0; transition: opacity .12s, color .12s, border-color .12s;
-}
-html[data-fairy-skin="on"] .fairy-home-sgroup-head:hover .fairy-home-finish { opacity: 1; }
-html[data-fairy-skin="on"] .fairy-home-finish:hover { color: #2f9e6b; border-color: #2f9e6b; }
 html[data-fairy-skin="on"] .fairy-home-running {
   flex: 0 0 auto; padding: 1px 6px; border-radius: 99px; background: rgba(90, 208, 255, .16);
   color: var(--fairy-brand); font: 600 9.5px var(--fairy-sans); letter-spacing: .02em;
@@ -4043,9 +4002,6 @@ html[data-fairy-skin="on"] .fairy-todo-close {
   background: transparent; color: var(--fairy-text-3); font: 400 22px/1 var(--fairy-sans); cursor: pointer;
 }
 html[data-fairy-skin="on"] .fairy-todo-close:hover { color: var(--fairy-text); background: var(--fairy-row-hover); }
-html[data-fairy-skin="on"] .fairy-todo-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 22px 16px; padding: 4px; border-radius: 11px; background: var(--todo-control); }
-html[data-fairy-skin="on"] .fairy-todo-tabs button { min-height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--fairy-text-3); font: 500 12px var(--fairy-sans); cursor: pointer; }
-html[data-fairy-skin="on"] .fairy-todo-tabs button.on { color: var(--fairy-brand); background: var(--todo-surface); box-shadow: 0 2px 8px rgba(15, 45, 70, .12); }
 html[data-fairy-skin="on"] .fairy-todo-fields { display: flex; flex-direction: column; gap: 15px; min-width: 0; min-height: 0; margin: 0; border: 0; overflow-y: auto; padding: 0 22px 18px; }
 html[data-fairy-skin="on"] .fairy-todo-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 html[data-fairy-skin="on"] .fairy-todo-label { color: var(--fairy-text-2); font: 500 11.5px var(--fairy-sans); }
@@ -4067,7 +4023,8 @@ html[data-fairy-skin="on"] .fairy-todo-date-row input {
 }
 html[data-fairy-skin="on"] .fairy-todo-field > input,
 html[data-fairy-skin="on"] .fairy-todo-field > select { height: 42px; padding: 0 11px; }
-html[data-fairy-skin="on"] .fairy-todo-field > textarea { min-height: 126px; padding: 10px 11px; line-height: 1.65; resize: vertical; }
+html[data-fairy-skin="on"] .fairy-todo-field > textarea { padding: 10px 11px; line-height: 1.65; resize: vertical; }
+html[data-fairy-skin="on"] .fairy-todo-field > textarea.fairy-todo-content { min-height: 0; max-height: calc(1.65em * 8 + 20px); resize: none; overflow-y: auto; }
 html[data-fairy-skin="on"] .fairy-todo-field > input:focus,
 html[data-fairy-skin="on"] .fairy-todo-field > select:focus,
 html[data-fairy-skin="on"] .fairy-todo-field > textarea:focus,
@@ -4110,7 +4067,6 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-overlay {
   background: rgba(28, 48, 66, .34); backdrop-filter: blur(5px);
 }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-dialog { border-color: rgba(20, 80, 120, .18); box-shadow: 0 24px 80px rgba(25, 48, 68, .22); }
-html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-tabs button.on { box-shadow: 0 2px 8px rgba(20, 80, 120, .08); }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-submit { box-shadow: 0 5px 14px rgba(10, 101, 155, .18); }
 @keyframes fairy-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
 
@@ -4125,7 +4081,6 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-submit { box-sh
   html[data-fairy-skin="on"] .fairy-todos-head { align-items: center; margin-bottom: 16px; }
   html[data-fairy-skin="on"] .fairy-todos-head h1 { font-size: 24px; }
   html[data-fairy-skin="on"] .fairy-todos-head span { margin-left: auto; font-size: 12px; white-space: nowrap; }
-  html[data-fairy-skin="on"] .fairy-todos-actions { margin-bottom: 16px; }
   html[data-fairy-skin="on"] .fairy-todos-new { min-height: 46px; font-size: 14px; }
   html[data-fairy-skin="on"] .fairy-todos-groupadd { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 12px; }
   html[data-fairy-skin="on"] .fairy-todo-overlay { padding: 0; align-items: end; }
@@ -4133,15 +4088,13 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-submit { box-sh
   html[data-fairy-skin="on"] .fairy-todo-dialog-head { padding: 18px 18px 12px; }
   html[data-fairy-skin="on"] .fairy-todo-dialog-head h2 { font-size: 20px; }
   html[data-fairy-skin="on"] .fairy-todo-close { width: 44px; height: 44px; flex-basis: 44px; }
-  html[data-fairy-skin="on"] .fairy-todo-tabs { margin: 0 18px 14px; }
-  html[data-fairy-skin="on"] .fairy-todo-tabs button { min-height: 44px; }
   html[data-fairy-skin="on"] .fairy-todo-fields { padding: 0 18px 16px; }
   html[data-fairy-skin="on"] .fairy-todo-field > input,
   html[data-fairy-skin="on"] .fairy-todo-field > select,
   html[data-fairy-skin="on"] .fairy-todo-scope button,
   html[data-fairy-skin="on"] .fairy-todo-date-row input,
   html[data-fairy-skin="on"] .fairy-todo-date-row button { min-height: 44px; height: 44px; font-size: 16px; }
-  html[data-fairy-skin="on"] .fairy-todo-field > textarea { min-height: 150px; font-size: 16px; }
+  html[data-fairy-skin="on"] .fairy-todo-field > textarea { font-size: 16px; }
   html[data-fairy-skin="on"] .fairy-todo-date-row { grid-template-columns: minmax(0, 1fr) repeat(3, 48px); }
   html[data-fairy-skin="on"] .fairy-todo-date-row button { padding: 0 4px; font-size: 12px; }
   html[data-fairy-skin="on"] .fairy-todo-error { margin: 0 18px 12px; }
@@ -4206,17 +4159,6 @@ html[data-fairy-skin="on"] .fairy-home-readall:hover { color: var(--fairy-brand)
 }
 
 /* Next node of a staged plan: one line, above the chat activity. */
-html[data-fairy-skin="on"] .fairy-home-next {
-  display: flex; align-items: center; gap: 8px; padding: 6px 12px 7px;
-  border-top: 1px dashed var(--fairy-line-2); color: var(--fairy-text-2);
-  font: 400 11.5px var(--fairy-sans);
-}
-html[data-fairy-skin="on"] .fairy-home-next .k {
-  flex: 0 0 auto; color: var(--fairy-brand); font-weight: 600; letter-spacing: .02em;
-}
-html[data-fairy-skin="on"] .fairy-home-next .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html[data-fairy-skin="on"] .fairy-home-next .d { flex: 0 0 auto; color: var(--fairy-text-3); }
-html[data-fairy-skin="on"] .fairy-home-next .d.is-over { color: #d4574e; }
 
 /* The first open node is the next action: tag it in place, no extra line. */
 html[data-fairy-skin="on"] .fairy-home-todo.is-next .fairy-home-todo-text { color: var(--fairy-text); font-weight: 600; }
@@ -4312,9 +4254,6 @@ html[data-fairy-skin="on"] .fairy-todos-item:focus-within .fairy-todos-del { opa
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-head { padding: 10px 16px; font-size: 11.5px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-head b { font-size: 14px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-session { padding: 8px 16px; }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-session-title { font-size: 14px; }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-session-meta { font-size: 11px; margin-top: 5px; }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-dot { width: 7px; height: 7px; flex-basis: 7px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-bar { max-width: 140px; height: 5px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-todo { padding: 6px 16px; font-size: 13.5px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-due { font-size: 10.5px; }
@@ -4325,16 +4264,11 @@ html[data-fairy-skin="on"] .fairy-todos-item:focus-within .fairy-todos-del { opa
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-leaf-dot { width: 6px; height: 6px; flex-basis: 6px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-wshead { padding: 8px 16px 4px; font-size: 12.5px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-more { padding: 3px 16px 9px; font-size: 11.5px; }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-next { padding: 7px 16px 8px; font-size: 12.5px; }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-empty { padding: 9px 16px; font-size: 12.5px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-mini { width: 30px; height: 30px; flex-basis: 30px; }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-seg button,
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-projects button { font-size: 12px; padding: 4px 10px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-addentry {
     width: calc(100% - 32px); min-height: 38px; margin: 7px 16px 11px; font-size: 12.5px;
   }
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-addbtn,
-  html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-quickadd { height: 30px; font-size: 12px; }
   /* keep the small marks in the enlarged rows from staying micro-sized */
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-mini i { font-size: 9px; }
   html[data-fairy-skin="on"]:not([data-fairy-compact]) .fairy-home-todo.is-next .fairy-home-todo-text::before { font-size: 11px; }
@@ -4383,3 +4317,67 @@ html[data-fairy-skin="on"] .fairy-home-cal-day[data-day="today"] { border-left-c
 html[data-fairy-skin="on"] .fairy-home-cal-day[data-day="today"] .fairy-home-cal-head b { color: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-home-cal-day[data-day="tomorrow"] { border-left-color: var(--fairy-warn); }
 html[data-fairy-skin="on"] .fairy-home-cal-day .fairy-home-todos { padding-top: 3px; }
+
+/* ── recall a prompt the Agent has not claimed ─────────────────────────── */
+@keyframes fairy-recall-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+/* Sits in the gutter left of the user's own bubble; the client positions it
+   from the live bubble rect and hides it when the bubble scrolls away. */
+html[data-fairy-skin="on"] .fairy-recall {
+  position: fixed;
+  z-index: 86;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border: 1px solid var(--fairy-line);
+  border-radius: 999px;
+  background: var(--fairy-panel);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .28);
+  color: var(--fairy-text);
+  font: 600 var(--fairy-fs-micro)/1.2 var(--fairy-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: filter 140ms ease, opacity 140ms ease;
+}
+html[data-fairy-skin="on"] .fairy-recall[data-open] { animation: fairy-recall-in 160ms ease-out both; }
+html[data-fairy-skin="on"] .fairy-recall:hover { filter: brightness(1.08); }
+html[data-fairy-skin="on"] .fairy-recall:disabled { opacity: .55; cursor: default; }
+html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-recall {
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(27, 52, 70, .16);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-fairy-skin="on"] .fairy-recall[data-open] { animation: none; }
+}
+
+/* ── stale home snapshot ──────────────────────────────────────────────── */
+html[data-fairy-skin="on"] .fairy-home-stale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 2px 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--fairy-warn);
+  border-radius: 8px;
+  background: rgba(240, 180, 80, .08);
+  color: var(--fairy-text);
+  font: 500 var(--fairy-fs-micro)/1.3 var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-home-stale-retry {
+  border: 0;
+  background: none;
+  color: var(--fairy-brand);
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+/* Final word on the single-column board: later wide-screen media rules give
+   the grid two columns, which left a lone personal panel stranded in the
+   right half. A `.single` board always spans the full home width. */
+html[data-fairy-skin="on"] .fairy-home-grid.single { grid-template-columns: 1fr; }

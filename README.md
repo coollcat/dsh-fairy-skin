@@ -13,7 +13,7 @@ node tools/test-balance.mjs       # host 订阅余额路由（mock 凭据 + fetc
 node tools/test-optimize.mjs      # host 提示词优化路由（校验路径 + 模型解析，route 级，无需重启）
 node tools/test-genui.mjs        # 内置 GenUI Host 工具 / skills / 提示 / 资产（无需重启）
 node tools/test-map-skill.mjs     # fairy-map 原生工具 / 自由地图卡牌 / 常驻提醒（无需重启）
-node tools/test-map-engine.mjs    # 7 个原生工具 / POI 归一 / 坐标转换 / 降级与 reload（无需重启）
+node tools/test-map-engine.mjs    # 4 个原生工具 / POI 归一 / 坐标转换 / 降级与 reload（无需重启）
 node tools/test-list-accel.mjs    # host 会话列表加速（冷行缓存 / 头部 memo，纯单测）
 node tools/test-menu-position.mjs # 菜单首次定位 / 异步长高 / 无关 portal / 发送键节点替换
 node tools/test-home-workspaces.mjs # 真实工作区快照 / 空工作区写入 / 中文与旧数据兼容
@@ -31,15 +31,14 @@ node tools/visual-compare.mjs baseline after
 
 | 路径 | 用途 |
 | --- | --- |
-| `src/client/index.js` / `skin.css` | 唯一源码；改完必须 build |
+| `src/client/parts/*.js` / `skin.css` | 客户端按顺序拼接；本目录之外禁止另写一份；改完必须 build |
 | `lib/` | 宿主实际加载：`client.js` / `early.css` 是构建产物，`index.js` / `list-accel.js` 是手写宿主代码 |
 | `lib/map-engine/` | Fairy 原生 `fairy_map_*` 工具、高德/OSM 客户端与按需 GCJ-02 路线几何；源文件来自 MIT 项目 dsh-map-tools，见 `NOTICE` |
 | `NOTICE` | dsh-map-tools 上游归属、MIT 许可与 Fairy 修改清单 |
 | `vendor/session-manager/` | 逐字节 vendored 客户端，构建校验 sha256 |
 | `vendor/genui/` | Fairy 内置 GenUI Host/Client/skills/assets；构建校验 sha256，不依赖 profile 的 GenUI 插件 |
 | `tools/` | 构建、单测、视觉回归脚本（不留一次性探针） |
-| `preview/` | 静态预览与验收截图 |
-| `docs/` | 需求、回归、维护规则 |
+| `docs/` | 需求与数据契约、维护与回归 |
 
 ## GenUI
 
@@ -53,7 +52,7 @@ Fairy 不恢复输入框上方的胶囊面板；遗留 `panel:true` 会降级为
 
 ## 地图引擎
 
-Fairy 自带 7 个 `fairy_map_*` 原生工具：驾车、公交、步行、骑行、地理编码、逆地理编码与 POI 搜索。
+Fairy 自带 4 个 `fairy_map_*` 原生工具：`route` 覆盖驾车/公交/步行/骑行/电动车，`geocode` 双向，`poi` 搜索，`util` 收低频能力（矩阵、等时圈、行政区、路况、坐标转换、静态图）。
 默认使用高德；未配置 Key 时驾车/步行/骑行可降级到 OSM。设置页「地图引擎」可配置数据源、超时、QPS 和
 高德 Web 服务 Key；Key 只写入 DSH 凭据，不进入 Fairy 设置文件或浏览器。
 
@@ -63,9 +62,8 @@ Fairy **不移植** dsh-map-tools 的固定 RouteCard、`turnTail` 自动卡或�
 
 ## 文档
 
-- [docs/MAINTENANCE.md](docs/MAINTENANCE.md) — 硬约定与验证配方，改代码前先读
-- [docs/REGRESSION.md](docs/REGRESSION.md) — 回归矩阵、防复发规则、轮次索引
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 现行需求与历史决策索引
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 现行需求、验收口径与数据契约
+- [docs/MAINTENANCE.md](docs/MAINTENANCE.md) — 架构、路由、硬约定、排障与回归清单
 
 ## 发版注意：客户端缓存
 

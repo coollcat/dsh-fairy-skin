@@ -54,15 +54,18 @@ assert.equal(view.settings.chatWidthPx, 1000, 'out-of-range int not stored');
 assert.equal(view.settings.composerWidth, 'full', 'invalid composer width keeps previous value');
 assert.equal(view.settings.eye, false, 'non-boolean not stored');
 assert.equal(view.settings.evil, undefined, 'unknown key not stored');
-assert.equal(view.settings.brandSubText, undefined, 'over-long text not stored');
+assert.equal(view.settings.brandSubText, undefined, 'removed text key is dropped');
 assert.deepEqual(view.settings.hiddenPlugins, ['ok'], 'bad array members filtered');
 assert.notEqual(view.rev, revAfterWrite, 'rev changes with content');
 
-// unicode round-trip
-res = await call('POST', JSON.stringify({ heroTitleA: '世界全剧终，', footerLabel: '会话与工作区' }));
+// unicode round-trip on a surviving string array; removed text keys stay gone
+res = await call('POST', JSON.stringify({
+  heroTitleA: '世界全剧终，', footerLabel: '会话与工作区', hiddenPlugins: ['会话与工作区'],
+}));
 view = JSON.parse(res.payload);
-assert.equal(view.settings.heroTitleA, '世界全剧终，');
-assert.equal(view.settings.footerLabel, '会话与工作区');
+assert.equal(view.settings.heroTitleA, undefined, 'removed hero copy key is dropped');
+assert.equal(view.settings.footerLabel, undefined, 'removed footer label key is dropped');
+assert.deepEqual(view.settings.hiddenPlugins, ['会话与工作区'], 'unicode array round-trips');
 
 // method + origin guards
 res = await call('PUT');

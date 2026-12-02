@@ -7,15 +7,20 @@ import test from 'node:test';
 import {
   collectSessions,
   composeSnapshot,
+  createFairyTodoTool,
   installHome,
   migrateReadCursors,
   mutateHome,
   normalizeWorkspaces,
+  observeHomeTurns,
+  overlayHomeLiveSessions,
   projectOf,
   readHomeStore,
+  shapeHomeRows,
+  todoProjectFor,
   workspaceFor,
 } from '../lib/home.js';
-import { withTempHome } from './support/host-test.mjs';
+import { callRoute, createHostCtx, withTempHome } from './support/host-test.mjs';
 
 const prefs = {
   showSessions: true,
@@ -30,7 +35,7 @@ const prefs = {
 // test opts into a legacy store (schema 1) to exercise the migration.
 function store(overrides = {}) {
   return {
-    personal: [], projects: {}, seen: {}, deleted: {}, finished: {},
+    personal: [], projects: {}, seen: {}, deleted: {}, finished: {}, turns: {},
     read: {}, schema: 2,
     prefs: { ...prefs },
     ...overrides,
@@ -195,6 +200,7 @@ test('legacy nested todo storage and Unicode project names survive read/write', 
     assert.equal(saved.projects['__proto__'][0].text, '合法目录名');
     assert.equal(Object.getPrototypeOf(saved.projects), Object.prototype);
     assert.equal(Object.hasOwn(saved.projects, '__proto__'), true);
+    assert.deepEqual(saved.turns, {}, 'a store without turn observations reads as empty');
   });
 });
 
@@ -270,7 +276,10 @@ test('the first snapshot after the upgrade stamps existing rows as read', () => 
   return withTempHome('fairy-home-migrate-', async () => {
   const workspaces = [{ id: 'w-repo', title: 'repo', path: '/work/repo' }];
   const legacyStore = store({ schema: 1, read: {}, seen: { 's-repo': Date.now() } });
-  const scan = () => ({ at: Date.now(), rows: [row('s-repo', '/work/repo')], workspaces: [] });
+  // Pin the log version: two `Date.now()` calls can straddle a millisecond
+  // under load, and the second scan would then look like new output.
+  const at = Date.now();
+  const scan = () => ({ at, rows: [row('s-repo', '/work/repo', { log: { ms: at, size: 12 } })], workspaces: [] });
 
   assert.equal(migrateReadCursors(legacyStore, scan().rows), true, 'the request path migrates once');
   const first = composeSnapshot(ctxWith(workspaces), scan(), legacyStore);
@@ -419,4 +428,202 @@ test('a timelined session keeps its measured progress', async () => {
   assert.equal(rows[0].baseStatus, 'active');
   assert.ok(rows[0].baseProgress > 0 && rows[0].baseProgress < 100);
   assert.ok(Array.isArray(rows[0].tasks) && rows[0].tasks.length > 0);
+});
+
+// ── snapshot v2: rank / percent / phase ──────────────────────────────────
+test('v2 rank puts finished-and-unread above running sessions', () => {
+  const now = Date.now();
+  const workspaces = [{ id: 'w-repo', title: 'repo', path: '/work/repo' }];
+  const state = store({
+    turns: {
+      'done-old': { running: false, finishedAt: now - 10_000, at: now - 10_000 },
+      'done-new': { running: false, finishedAt: now - 1_000, at: now - 1_000 },
+    },
+  });
+  const scan = {
+    at: now,
+    rows: [
+      row('done-old', '/work/repo', { hasTree: true, log: { ms: now - 20_000, size: 10 } }),
+      row('running', '/work/repo', { hasTree: true, running: true, log: { ms: now - 500, size: 10 } }),
+      row('done-new', '/work/repo', { hasTree: true, log: { ms: now - 30_000, size: 10 } }),
+    ],
+    workspaces: [],
+  };
+  const view = composeSnapshot(ctxWith(workspaces), scan, state);
+  assert.deepEqual(view.sessions.map((item) => item.id), ['done-new', 'done-old', 'running'],
+    'newest finished-unread first, then the live turn');
+  assert.deepEqual(view.sessions.map((item) => item.rank), [0, 1, 2]);
+  assert.deepEqual(view.sessions.map((item) => item.phase), ['finished', 'finished', 'running']);
+  assert.equal(view.sessions[0].finishedAt, now - 1_000, 'rank uses the observed finish time');
+  assert.equal(view.sessions[2].finishedAt, null, 'a live turn has no finish time yet');
+});
+
+test('a row without a task tree reports percent 0 running / 100 finished', () => {
+  const now = Date.now();
+  const workspaces = [{ id: 'w-repo', title: 'repo', path: '/work/repo' }];
+  const scan = {
+    at: now,
+    rows: [
+      row('no-tree-run', '/work/repo', {
+        tree: '', hasTree: false, baseProgress: null, baseParts: null, baseLeaves: null,
+        running: true, log: { ms: now, size: 10 },
+      }),
+      row('no-tree-done', '/work/repo', {
+        tree: '', hasTree: false, baseProgress: null, baseParts: null, baseLeaves: null,
+        running: false, log: { ms: now - 1_000, size: 10 },
+      }),
+      row('tree-run', '/work/repo', { baseProgress: 33.6, running: true, log: { ms: now - 2_000, size: 10 } }),
+      // A schema-2 scan row has no `hasTree`; the fallback must still work.
+      row('legacy-no-tree', '/work/repo', {
+        tree: '', baseProgress: null, baseParts: null, baseLeaves: null, log: { ms: now - 3_000, size: 10 },
+      }),
+    ],
+    workspaces: [],
+  };
+  const view = composeSnapshot(ctxWith(workspaces), scan, store());
+  const byId = new Map(view.sessions.map((item) => [item.id, item]));
+  assert.equal(byId.get('no-tree-run').hasTree, false);
+  assert.equal(byId.get('no-tree-run').percent, 0);
+  assert.equal(byId.get('no-tree-run').progress, null, 'old clients still see no bar');
+  assert.equal(byId.get('no-tree-done').percent, 100);
+  assert.equal(byId.get('legacy-no-tree').hasTree, false, 'old scan rows keep working');
+  assert.equal(byId.get('legacy-no-tree').percent, 100);
+  assert.equal(byId.get('tree-run').hasTree, true);
+  assert.equal(byId.get('tree-run').percent, 34);
+  assert.equal(byId.get('tree-run').progress, 33.6, 'measured progress keeps its decimal form');
+});
+
+test('todo origin defaults to user and only the Agent tool writes agent', () => {
+  return withTempHome('fairy-home-origin-', async () => {
+    const { writeHomeStore } = await import('../lib/home.js');
+    writeHomeStore(store({
+      projects: { repo: [{ id: 'legacy', text: '老条目', done: false, createdAt: 1, updatedAt: 1 }] },
+    }));
+    const workspaces = normalizeWorkspaces([{ id: 'w-repo', title: 'repo', path: '/work/repo' }]);
+
+    assert.equal(readHomeStore().projects.repo[0].origin, 'user', 'a legacy item reads as user');
+    assert.equal(mutateHome({ op: 'add', scope: 'project', project: 'repo', text: '人类加的' }, workspaces), '');
+    assert.equal(mutateHome({ op: 'add', scope: 'project', project: 'repo', text: 'Agent 加的', origin: 'agent' }, workspaces), '');
+    assert.equal(mutateHome({ op: 'add', scope: 'personal', text: '个人待办' }, workspaces), '');
+
+    const saved = readHomeStore();
+    assert.equal(saved.projects.repo[1].origin, 'user', 'the UI path stays user');
+    assert.equal(saved.projects.repo[2].origin, 'agent', 'the tool path writes agent');
+    assert.equal(saved.personal[0].origin, 'user');
+  });
+});
+
+test('the Agent tool only touches the current workspace project', () => {
+  return withTempHome('fairy-home-tool-', async () => {
+    const workspaces = normalizeWorkspaces([{ id: 'w-repo', title: 'repo', path: '/work/repo' }]);
+    assert.equal(todoProjectFor(workspaces, '/work/repo/packages/app'), 'repo');
+    assert.equal(todoProjectFor(workspaces, '/work/elsewhere'), '');
+    const tool = createFairyTodoTool(ctxWith([{ id: 'w-repo', title: 'repo', path: '/work/repo' }]));
+    assert.equal(tool.name, 'fairy_todo');
+
+    const outside = { agent: { session: { header: { cwd: '/work/elsewhere' } } } };
+    const refused = await tool.execute({ action: 'add', text: '跑错项目' }, outside);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.project, '');
+    assert.deepEqual(refused.allowedProjects, ['repo'], 'a rejected call echoes the allowed projects');
+    assert.equal(readHomeStore().projects.repo, undefined, 'a rejected call writes nothing');
+
+    const inside = { agent: { session: { header: { cwd: '/work/repo/packages/app' } } } };
+    const added = await tool.execute({ action: 'add', text: 'Agent 待办', due: '2026-12-02' }, inside);
+    assert.equal(added.ok, true);
+    assert.equal(added.project, 'repo');
+    assert.equal(added.todo.origin, 'agent');
+    assert.equal(readHomeStore().projects.repo[0].origin, 'agent');
+    assert.equal(readHomeStore().projects.repo[0].due, '2026-12-02');
+
+    const listed = await tool.execute({ action: 'list' }, inside);
+    assert.equal(listed.ok, true);
+    assert.equal(listed.count, 1);
+    const id = listed.todos[0].id;
+    const completed = await tool.execute({ action: 'complete', id }, inside);
+    assert.equal(completed.ok, true);
+    assert.equal(completed.todo.done, true);
+    assert.equal((await tool.execute({ action: 'complete', id }, inside)).ok, true, 'complete is idempotent');
+    assert.equal((await tool.execute({ action: 'complete', id: 'missing' }, inside)).ok, false);
+    assert.equal((await tool.execute({ action: 'add', text: 'x'.repeat(201) }, inside)).ok, false);
+    assert.equal((await tool.execute({ action: 'add', text: '日期非法', due: '明天' }, inside)).ok, false);
+    assert.equal(tool.output.render({}, added)[0].type, 'text');
+  });
+});
+
+test('a scan observes running→false without rescanning the corpus', () => {
+  const now = Date.now();
+  const state = store({ turns: { s1: { running: true, finishedAt: null, at: now - 1_000 } } });
+  assert.equal(observeHomeTurns(state, [{ id: 's1', running: false }], now), true);
+  assert.deepEqual(state.turns.s1, { running: false, finishedAt: now, at: now });
+  assert.equal(observeHomeTurns(state, [{ id: 's1', running: false }], now + 1), false,
+    'a stable scan does not rewrite the store');
+  const fresh = store();
+  assert.equal(observeHomeTurns(fresh, [{ id: 's2', running: true }], now), true);
+  assert.equal(fresh.turns.s2.running, true);
+  assert.equal(fresh.turns.s2.finishedAt, null);
+});
+
+test('a live Agent missing from the cached scan is overlaid, not dropped', async () => {
+  const ctx = createHostCtx({
+    services: {
+      agents: {
+        list: () => [{
+          id: 'live-1',
+          session: { header: { id: 'live-1', cwd: '/work/repo', createdAt: Date.now() } },
+        }],
+        get: () => ({ status: 'running' }),
+      },
+      sessionPersistence: { stat: async () => ({ sizeBytes: 4321 }) },
+      workspaceRegistry: { list: () => [{ id: 'w1', project: 'repo', path: '/work/repo', title: 'repo' }] },
+    },
+  });
+  const scan = { at: Date.now(), rows: [], workspaces: [] };
+  await overlayHomeLiveSessions(ctx, scan);
+  assert.equal(scan.rows.length, 1, 'missing running session is appended');
+  assert.equal(scan.rows[0].id, 'live-1');
+  assert.equal(scan.rows[0].running, true);
+  assert.equal(scan.rows[0].project, 'repo');
+  assert.deepEqual(scan.rows[0].log, { ms: scan.rows[0].log.ms, size: 4321 });
+  // An existing cached row only has its volatile flag refreshed; no duplicate.
+  scan.rows = [{ id: 'live-1', running: false, log: { ms: 1, size: 1 } }];
+  await overlayHomeLiveSessions(ctx, scan);
+  assert.equal(scan.rows.length, 1);
+  assert.equal(scan.rows[0].running, true);
+});
+
+test('session-version route returns the exact log size for a live read ack', async () => {
+  const ctx = createHostCtx({
+    services: { sessionPersistence: { stat: async (id) => (id === 'live-1' ? { sizeBytes: 777 } : undefined) } },
+  });
+  installHome(ctx, (target, route) => target.routes.push(route));
+  const route = ctx.routes.find((entry) => entry.path === '/fairy-skin/session-version');
+  assert.ok(route, 'route registered');
+  const res = await callRoute(route, { method: 'GET', url: '/fairy-skin/session-version?id=live-1' });
+  assert.equal(res.status, 200);
+  assert.equal(JSON.parse(res.payload).version.size, 777);
+  const missing = await callRoute(route, { method: 'GET', url: '/fairy-skin/session-version?id=nope' });
+  assert.equal(missing.status, 404);
+});
+
+test('a legacy size:0 cursor falls back to time instead of resurfacing forever', () => {
+  const store = { read: { s1: { ms: 100, size: 0 } }, turns: {} };
+  const base = { id: 's1', title: 'x', updatedAt: 100, running: false };
+  assert.equal(shapeHomeRows([{ ...base, log: { ms: 100, size: 5000 } }], store)[0].unread, false,
+    'equal timestamp with an unknown legacy size is read');
+  assert.equal(shapeHomeRows([{ ...base, log: { ms: 101, size: 5001 } }], store)[0].unread, true,
+    'a genuinely newer log is still unread');
+  // A real size cursor keeps the strict append rule.
+  const sized = { read: { s1: { ms: 100, size: 5000 } }, turns: {} };
+  assert.equal(shapeHomeRows([{ ...base, log: { ms: 200, size: 5000 } }], sized)[0].unread, false,
+    'a touched log with the same size is read');
+});
+
+test('concurrent overlays cannot duplicate one Session in the board response', () => {
+  const workspaces = [{ id: 'w-repo', title: 'repo', project: 'repo', path: '/work/repo' }];
+  const first = row('dup-session', '/work/repo', { log: { ms: 100, size: 1000 } });
+  const fresher = row('dup-session', '/work/repo', { log: { ms: 200, size: 2000 } });
+  const snap = composeSnapshot(ctxWith(workspaces), { at: Date.now(), rows: [first, fresher], workspaces: [] }, store({ read: {} }));
+  assert.equal(snap.sessions.length, 1, 'one row per Session id');
+  assert.equal(snap.sessions[0].log.size, 2000, 'the freshest copy wins');
 });

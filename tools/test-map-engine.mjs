@@ -58,7 +58,7 @@ const amapRouteBody = {
   }));
   const clients = createMapClients({ provider: 'amap', amapKey: 'test-key', timeoutMs: 1000, maxQps: 100 }, { fetchImpl, now: (() => { let n = 1_000_000; return () => n += 20; })() });
   const tools = toolMap(createMapToolDefinitions(defineTool, clients));
-  const value = await tools.get('fairy_map_poi_search').execute({ keywords: '咖啡', region: '北京' }, { signal: signal() });
+  const value = await tools.get('fairy_map_poi').execute({ keywords: '咖啡', region: '北京' }, { signal: signal() });
   assert.equal(value.count, 1);
   assert.equal(value.results[0].address, '');
   assert.equal(value.results[0].tel, '');
@@ -73,9 +73,9 @@ const amapRouteBody = {
   const clients = createMapClients({ provider: 'amap', amapKey: 'test-key', timeoutMs: 1000, maxQps: 100 }, { fetchImpl, now: (() => { let n = 1_000_000; return () => n += 20; })() });
   const tools = toolMap(createMapToolDefinitions(defineTool, clients));
   const args = { origin: '116.40,39.90', destination: '116.41,39.91' };
-  const plain = await tools.get('fairy_map_driving_route').execute(args, { signal: signal() });
+  const plain = await tools.get('fairy_map_route').execute({ mode: 'driving', ...args }, { signal: signal() });
   assert.equal(Object.hasOwn(plain, 'geometry'), false);
-  const mapped = await tools.get('fairy_map_driving_route').execute({ ...args, includeGeometry: true }, { signal: signal() });
+  const mapped = await tools.get('fairy_map_route').execute({ mode: 'driving', ...args, includeGeometry: true }, { signal: signal() });
   assert.deepEqual(mapped.geometry, [[116.4, 39.9], [116.41, 39.91]]);
   clients.dispose();
 }
@@ -102,8 +102,8 @@ const amapRouteBody = {
   };
   const clients = createMapClients({ provider: 'osm', timeoutMs: 1000, maxQps: 2 }, { fetchImpl });
   const tools = toolMap(createMapToolDefinitions(defineTool, clients));
-  const value = await tools.get('fairy_map_walking_route').execute({
-    origin: gcjOrigin.join(','), destination: gcjDestination.join(','),
+  const value = await tools.get('fairy_map_route').execute({
+    mode: 'walking', origin: gcjOrigin.join(','), destination: gcjDestination.join(','),
     waypoints: wgs84ToGcj02(116.405, 39.905).join(','), alternatives: true, includeGeometry: true,
   }, { signal: signal() });
   assert.ok(requested.includes('/route/v1/walking/'));
@@ -132,7 +132,7 @@ const amapRouteBody = {
   });
   const clients = createMapClients({ provider: 'amap', amapKey: 'test-key', timeoutMs: 1000, maxQps: 100 }, { fetchImpl, now: (() => { let n = 1_000_000; return () => n += 20; })() });
   const tools = toolMap(createMapToolDefinitions(defineTool, clients));
-  const value = await tools.get('fairy_map_transit_route').execute({ origin: '116.40,39.90', destination: '116.51,40.01', includeGeometry: true }, { signal: signal() });
+  const value = await tools.get('fairy_map_route').execute({ mode: 'transit', origin: '116.40,39.90', destination: '116.51,40.01', includeGeometry: true }, { signal: signal() });
   assert.equal(Object.hasOwn(value, 'geometry'), false);
   assert.ok(value.steps.some((step) => step.instruction.includes('1路')));
   clients.dispose();
@@ -142,8 +142,8 @@ const amapRouteBody = {
 {
   const clients = createMapClients({ provider: 'osm', timeoutMs: 1000, maxQps: 2 }, { fetchImpl: async () => { throw new Error('network should not be called'); } });
   const tools = toolMap(createMapToolDefinitions(defineTool, clients));
-  await assert.rejects(tools.get('fairy_map_transit_route').execute({ origin: '116.4,39.9', destination: '116.5,39.9' }, { signal: signal() }), /AMAP_API_KEY/);
-  await assert.rejects(tools.get('fairy_map_poi_search').execute({ keywords: '咖啡' }, { signal: signal() }), /AMAP_API_KEY/);
+  await assert.rejects(tools.get('fairy_map_route').execute({ mode: 'transit', origin: '116.4,39.9', destination: '116.5,39.9' }, { signal: signal() }), /需要.*Key/);
+  await assert.rejects(tools.get('fairy_map_poi').execute({ keywords: '咖啡' }, { signal: signal() }), /需要.*Key/);
   clients.dispose();
 }
 
@@ -162,10 +162,10 @@ const amapRouteBody = {
   let config = { provider: 'osm', timeoutMs: 1000, maxQps: 2 };
   const controller = await installMapEngine(ctx, { defineTool, getConfig: async () => config });
   await applyPromise;
-  assert.equal(registrations.length, 7);
+  assert.equal(registrations.length, 4);
   config = { provider: 'amap', amapKey: 'test-key', timeoutMs: 1200, maxQps: 3 };
   await controller.reload();
-  assert.equal(registrations.length, 7);
+  assert.equal(registrations.length, 4);
   await controller.dispose();
   assert.equal(registrations.length, 0);
 }

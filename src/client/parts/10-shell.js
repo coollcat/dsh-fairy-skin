@@ -1,0 +1,1046 @@
+    // ── startup restoration policy ────────────────────────────────────────
+    // Stock ui-workspace reopens the remembered selection (or mints a fresh
+    // blank in the most recent workspace) as soon as both catalogs are ready.
+    // With more than one stored conversation that drops the user back into
+    // yesterday's chat on every reload; Fairy keeps them on the home board and
+    // still reopens a lone session, which has nothing else to show.
+    const FAIRY_RESTORE_MANY_KEY = 'restoreManySessions';
+    /**
+     * Whether the remembered Session should be reopened.
+     * @param workspaces - Workspace snapshot (its archived list is excluded).
+     * @param sessions - Session list snapshot with `ids` and `byId`.
+     * @returns true when only one conversation exists and the stock restore may run.
+     */
+    const fairyShouldRestoreSession = (workspaces, sessions) => {
+      const ids = (sessions && sessions.ids) || [];
+      const byId = (sessions && sessions.byId) || {};
+      const archived = new Set((workspaces && workspaces.archivedSessionIds) || []);
+      let stored = 0;
+      for (const id of ids) {
+        const row = byId[id];
+        if (!row || row.blank === true || row.origin === 'subagent' || archived.has(id)) continue;
+        stored += 1;
+        if (stored > 1) return false;
+      }
+      return true;
+    };
+    /**
+     * Wrap the one-shot startup restore on the live ui-workspace service.
+     * Manual navigation never calls it, so this only changes what a reload opens.
+     * @returns whether the hook was installed.
+     */
+    const installRestorePolicy = (ctx) => {
+      let workspace = null;
+      try { workspace = ctx && typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : null; } catch (error) { workspace = null; }
+      const proto = workspace && Object.getPrototypeOf(workspace);
+      if (!proto || typeof proto.restoreSelection !== 'function') return false;
+      const original = proto.restoreSelection;
+      const wrapped = async function restoreSelection(workspaces, sessions) {
+        try {
+          if (fairySettings[FAIRY_RESTORE_MANY_KEY] !== true && !fairyShouldRestoreSession(workspaces, sessions)) {
+            // Leave the main panel empty: the home hero is the reload target.
+            return;
+          }
+        } catch (error) { /* any shape surprise falls back to the stock restore */ }
+        return original.call(this, workspaces, sessions);
+      };
+      proto.restoreSelection = wrapped;
+      if (typeof ctx.effect === 'function') {
+        ctx.effect(() => () => {
+          if (proto.restoreSelection === wrapped) proto.restoreSelection = original;
+        });
+      }
+      return true;
+    };
+
+    // Injected by tools/build.mjs from package.json; shown in the settings
+    // header so a stale/cached bundle is obvious at a glance.
+    const FAIRY_VERSION = '__FAIRY_VERSION__';
+    const SETTINGS_KEY = 'dsh-fairy-settings';
+    // hiddenPlugins is persisted by label, but the host GUI ships both zh and
+    // en labels. Map the two fixed headings onto stable ids so a locale switch
+    // cannot strand an unremovable ghost key (e.g. 「更多」 while GUI shows More).
+    const FIXED_LABEL_KEYS = {
+      '插件': '__plugins__', 'Plugins': '__plugins__', 'Plugin': '__plugins__',
+      '更多': '__more__', 'More': '__more__',
+    };
+    const pluginKey = (label) => FIXED_LABEL_KEYS[label] || label;
+    // Old builds wrote raw labels (incl. zh ones) into hiddenPlugins. Once
+    // normalized, such a stale zh key pops up as a ghost toggle in an en GUI.
+    // Drop raw fixed-label keys on load; stable `__*` keys are kept.
+    const sanitizeHidden = (arr) => Array.isArray(arr)
+      ? arr.filter((v) => typeof v === 'string' && !(v in FIXED_LABEL_KEYS)) : [];
+    const DEFAULT_SETTINGS = {
+      // Master switch, default ON. Host-persisted; when off every device paints
+      // stock DSH and the client mounts only the same switch in its off state.
+      enabled: true,
+      motion: 'auto', eye: true, wave: true, grain: true,
+      grid: true, hiddenPlugins: [],
+      // Empty = optimizer follows the model selected in the composer.
+      optimizeProvider: '', optimizeModel: '',
+      // Fairy-owned map engine. The key is deliberately absent from this store.
+      mapProvider: 'amap', mapTimeoutMs: 15000, mapMaxQps: 2,
+      // Conversation column width: three presets in Fairy settings; dragging
+      // an edge grip stores 'custom' plus the exact width.
+      chatWidth: 'standard',
+      // Composer width: match the transcript column by default, or fill the
+      // whole conversation area with no side gaps.
+      composerWidth: 'match',
+      // Stock DSH reopens the last conversation on every reload. Fairy holds
+      // on the home board once more than one conversation exists; turn this on
+      // to restore the stock behaviour.
+      restoreManySessions: false,
+    };
+    // R3: brand subtitle, hero copy, composer placeholder and footer label are
+    // code constants now. Their old setting keys are ignored: not part of these
+    // defaults, never read by the UI, and rejected by the host settings spec.
+    const readFairySettings = () => {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+        const parsed = { ...DEFAULT_SETTINGS, ...stored };
+        // Drop legacy raw-label keys (e.g. 「更多」) that would otherwise
+        // become ghost toggles once labels are normalized to stable ids.
+        parsed.hiddenPlugins = sanitizeHidden(parsed.hiddenPlugins);
+        return parsed;
+      } catch (error) {
+        return { ...DEFAULT_SETTINGS };
+      }
+    };
+    let fairySettings = readFairySettings();
+    // Host-side persistence ────────────────────────────────────────────────
+    // localStorage alone meant every browser, every device and every cleared
+    // site-data start over from the defaults. The host stores the same object
+    // under ~/.dsh/storages/fairy-skin/settings.json; localStorage becomes a
+    // first-paint cache. Keys written locally but not yet confirmed by the
+    // host stay authoritative, so a failed POST cannot silently revert a
+    // toggle the user just flipped.
+    const SETTINGS_ENDPOINT = '/fairy-skin/settings';
+    const dirtyKeys = new Set();
+    let hostSyncState = 'idle';
+    let hostWriteTimer = 0;
+    let pendingHostPatch = {};
+    const publishHostSync = () => {
+      try { window.dispatchEvent(new Event('fairy-host-sync')); } catch (error) { /* ignore */ }
+    };
+    const mergeHostSettings = (remote) => {
+      if (!remote || typeof remote !== 'object') return;
+      const merged = { ...fairySettings };
+      for (const [key, value] of Object.entries(remote)) {
+        if (dirtyKeys.has(key)) continue;
+        merged[key] = key === 'hiddenPlugins' ? sanitizeHidden(value) : value;
+      }
+      fairySettings = merged;
+      try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
+      applyFairySettings(fairySettings);
+      // Chat width lives in its own settings field now; drop the old key so a
+      // stale pixel value cannot outvote the host on the next reload.
+      try { if (Number.isFinite(fairySettings.chatWidthPx)) window.localStorage.removeItem('dsh-fairy-chat-width'); } catch (error) { /* ignore */ }
+      try { window.dispatchEvent(new Event('fairy-settings-change')); } catch (error) { /* ignore */ }
+    };
+    const flushHostPatch = () => {
+      hostWriteTimer = 0;
+      const body = pendingHostPatch;
+      pendingHostPatch = {};
+      const keys = Object.keys(body);
+      if (!keys.length) return;
+      hostSyncState = 'saving';
+      publishHostSync();
+      let request;
+      try {
+        request = window.fetch(SETTINGS_ENDPOINT, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          keepalive: true,
+          body: JSON.stringify(body),
+        });
+      } catch (error) {
+        hostSyncState = 'local';
+        publishHostSync();
+        return;
+      }
+      request
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!data || !data.settings) {
+            hostSyncState = 'local';
+            publishHostSync();
+            return;
+          }
+          for (const key of keys) dirtyKeys.delete(key);
+          hostSyncState = 'synced';
+          publishHostSync();
+        })
+        .catch(() => {
+          hostSyncState = 'local';
+          publishHostSync();
+        });
+    };
+    const queueHostPatch = (patch) => {
+      for (const key of Object.keys(patch)) dirtyKeys.add(key);
+      pendingHostPatch = { ...pendingHostPatch, ...patch };
+      if (hostWriteTimer) return;
+      hostWriteTimer = window.setTimeout(flushHostPatch, 250);
+    };
+    const hydrateSettingsFromHost = () => {
+      let request;
+      try {
+        request = window.fetch(SETTINGS_ENDPOINT, { credentials: 'same-origin', cache: 'no-store' });
+      } catch (error) {
+        hostSyncState = 'local';
+        publishHostSync();
+        return;
+      }
+      request
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!data || !data.settings) {
+            hostSyncState = 'local';
+            publishHostSync();
+            return;
+          }
+          hostSyncState = 'synced';
+          mergeHostSettings(data.settings);
+          publishHostSync();
+        })
+        .catch(() => {
+          hostSyncState = 'local';
+          publishHostSync();
+        });
+    };
+    const setAttrIf = (node, name, value) => {
+      if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
+    };
+    // DOM builder shared by apply(ctx) and the module-level Settings card.
+    // It used to live only inside apply(ctx), so module-level callers threw
+    // `make is not defined`.
+    const make = (tag, cls, attrs) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (attrs) for (const key of Object.keys(attrs)) node.setAttribute(key, attrs[key]);
+      return node;
+    };
+    const readHidden = () => new Set(sanitizeHidden(fairySettings.hiddenPlugins).map(pluginKey));
+    let appliedHiddenKey = '';
+    // Sidebar panel rows carry a stable aria-label (native SidebarRoot sets
+    // aria-label from the same `label` it renders). Match on that first, with
+    // textContent as fallback. The two fixed entries are identified by
+    // structure (panellist slot / aria-haspopup=menu) before falling back to
+    // both zh and en labels — the host ships `Plugins`/`More` in an EN GUI,
+    // which the old hardcoded `插件`/`更多` silently misclassified.
+    const PANEL_ROWS = '.hHd-Xa_panelRow, .hHd-Xa_panelTitle';
+    const panelLabel = (el) => {
+      const aria = (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      if (aria) return aria;
+      return (el.textContent || '').replace(/\s+/g, ' ').trim();
+    };
+    const fixedLabelSet = new Set(['插件', 'Plugins', 'Plugin', '更多', 'More']);
+    const panelRows = () => [...document.querySelectorAll(PANEL_ROWS)];
+    const panelLabels = () => [...new Set(panelRows().map(panelLabel).filter(Boolean))];
+    const isFixedLabel = (label) => fixedLabelSet.has(label);
+    const applyPluginVisibility = () => {
+      const hidden = readHidden();
+      panelRows().forEach((row) => {
+        const label = panelLabel(row);
+        const value = hidden.has(pluginKey(label)) ? '1' : '0';
+        setAttrIf(row, 'data-fairy-plugin-hidden', value);
+        if (row.classList.contains('hHd-Xa_panelTitle')) {
+          const entry = row.closest('.hHd-Xa_panelEntry');
+          if (entry) {
+            setAttrIf(entry, 'data-fairy-plugin-hidden', value);
+            // A real plugin entry always carries the native unpin control;
+            // the 「Plugins」 group heading does not. Do NOT key off the
+            // `sidebar.panellist` slot — every plugin glyph uses that slot,
+            // which used to mark all seven entries as fixed and hijack clicks.
+            const isGroupHeading = !entry.querySelector('.hHd-Xa_panelUnpin')
+              && !entry.querySelector('[aria-haspopup="menu"]');
+            if (isGroupHeading || isFixedLabel(label)) setAttrIf(entry, 'data-fairy-plugin-fixed', '1');
+            else entry.removeAttribute('data-fairy-plugin-fixed');
+          }
+        }
+      });
+    };
+    const applyFairySettings = (settings) => {
+      setAttrIf(ROOT, 'data-fairy-eye', settings.eye ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-wave', settings.wave ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-grain', settings.grain ? 'on' : 'off');
+      setAttrIf(ROOT, 'data-fairy-grid', settings.grid === false ? 'off' : 'on');
+      setAttrIf(ROOT, 'data-fairy-composer-width', settings.composerWidth === 'full' ? 'full' : 'match');
+      const hiddenKey = JSON.stringify(sanitizeHidden(settings.hiddenPlugins).map(pluginKey).sort());
+      if (hiddenKey !== appliedHiddenKey) { appliedHiddenKey = hiddenKey; applyPluginVisibility(); }
+    };
+    const writeFairySettings = (patch, options = {}) => {
+      fairySettings = { ...fairySettings, ...patch };
+      try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
+      applyFairySettings(fairySettings);
+      if (options.persist !== false) queueHostPatch(patch);
+      try { window.dispatchEvent(new Event('fairy-settings-change')); } catch (error) { /* ignore */ }
+      return fairySettings;
+    };
+
+    // Subscription balance lives in the sidebar footer. The host reports which
+    // providers have a credential (`GET /fairy-skin/balance`, no query) and the
+    // browser only sees derived numbers. Nothing is persisted: when both keys
+    // are configured one button flips opencodego ↔ DeepSeek, a single provider
+    // is shown fixed, and no credential means the button is not rendered.
+    const BALANCE_ORDER = ['opencodego', 'deepseek'];
+    const BALANCE_NAME = { opencodego: 'GO', deepseek: 'DS' };
+
+    function balanceGlyph() {
+      return h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        h('circle', { cx: 8, cy: 8, r: 5.6 }),
+        h('path', { d: 'M5.4 8h5.2M8 5.4v5.2' }));
+    }
+
+    const moneyText = (entry) => {
+      const symbol = entry.currency === 'CNY' ? '¥' : entry.currency === 'USD' ? '$' : '';
+      return symbol + Number(entry.total || 0).toFixed(2);
+    };
+
+    function balanceText(provider, value) {
+      if (!value) return '—';
+      if (provider === 'deepseek') {
+        if (value.kind !== 'money' || !Array.isArray(value.balances) || !value.balances.length) return '—';
+        return value.balances.map((entry) => moneyText(entry)).join(' · ');
+      }
+      if (provider === 'opencodego') {
+        if (value.kind !== 'quota' || !Array.isArray(value.windows)) return '—';
+        const pick = (kind) => value.windows.find((w) => w.kind === kind);
+        const weekly = pick('weekly');
+        const monthly = pick('monthly');
+        if (!weekly && !monthly) return '—';
+        const parts = [];
+        if (weekly) parts.push('周 ' + Math.max(0, 100 - weekly.used) + '%');
+        if (monthly) parts.push('月 ' + Math.max(0, 100 - monthly.used) + '%');
+        return parts.join(' · ');
+      }
+      return '—';
+    }
+
+    function FairyBalanceAction() {
+      // `providers` is null while the availability list is in flight, then it
+      // holds the ordered available ids. An empty list renders nothing at all,
+      // so an unconfigured account never flashes a dead button.
+      const [providers, setProviders] = React.useState(null);
+      const [provider, setProvider] = React.useState(null);
+      const [value, setValue] = React.useState(null);
+      const [loading, setLoading] = React.useState(false);
+      const [failed, setFailed] = React.useState(false);
+      React.useEffect(() => {
+        let live = true;
+        window.fetch('/fairy-skin/balance', { credentials: 'same-origin', cache: 'no-store' })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data) => {
+            if (!live) return;
+            const listed = data && data.ok === true && Array.isArray(data.providers) ? data.providers : [];
+            const usable = BALANCE_ORDER.filter((id) => listed.some(
+              (entry) => entry && entry.id === id && entry.available === true,
+            ));
+            setProviders(usable);
+            setProvider((current) => (current && usable.includes(current) ? current : usable[0] || null));
+          })
+          .catch(() => { if (live) { setProviders([]); setProvider(null); } });
+        return () => { live = false; };
+      }, []);
+      React.useEffect(() => {
+        if (!provider) { setValue(null); setLoading(false); setFailed(false); return undefined; }
+        let live = true;
+        setLoading(true);
+        setFailed(false);
+        window.fetch('/fairy-skin/balance?provider=' + encodeURIComponent(provider), {
+          credentials: 'same-origin', cache: 'no-store',
+        })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data) => {
+            if (!live) return;
+            // On failure the previous value stays in memory, but the button
+            // paints the explicit failure mark — never the loading ellipsis.
+            if (data && data.ok === true) setValue(data.value);
+            else setFailed(true);
+            setLoading(false);
+          })
+          .catch(() => { if (live) { setFailed(true); setLoading(false); } });
+        return () => { live = false; };
+      }, [provider]);
+      if (!providers || !providers.length || !provider) return null;
+      const switchable = providers.length > 1;
+      const next = () => {
+        if (!switchable) return;
+        const index = providers.indexOf(provider);
+        setLoading(true);
+        setFailed(false);
+        setProvider(providers[(index + 1) % providers.length]);
+      };
+      return h('button', {
+        type: 'button',
+        className: 'fairy-balance-action',
+        'data-provider': provider,
+        'data-fixed': switchable ? undefined : 'true',
+        onClick: next,
+      },
+        balanceGlyph(),
+        h('span', { className: 'fairy-balance-name' }, BALANCE_NAME[provider] || provider),
+        h('span', { className: 'fairy-balance-value' },
+          failed ? '—' : (loading || !value) ? '···' : balanceText(provider, value)));
+    }
+
+    function FairyFooterBalanceAction() {
+      return h('div', { className: 'fairy-footer-stack' }, h(FairyBalanceAction));
+    }
+
+    // One shared 16px glyph for the two sidebar panel entries. `kind` selects
+    // the path set; a component per entry duplicated the same <span>/<svg>
+    // wrapper and let the two icons drift apart.
+    const FAIRY_NAV_ICON_SHAPES = {
+      sessions: [
+        ['rect', { x: 2.2, y: 2.6, width: 5, height: 5, rx: 1 }],
+        ['rect', { x: 8.8, y: 2.6, width: 5, height: 5, rx: 1 }],
+        ['rect', { x: 2.2, y: 9, width: 5, height: 4.4, rx: 1 }],
+        ['rect', { x: 8.8, y: 9, width: 5, height: 4.4, rx: 1 }],
+      ],
+      todos: [
+        ['path', { d: 'M3 4.5h1.6M3 8h1.6M3 11.5h1.6' }],
+        ['path', { d: 'M6.6 4.5h6.4M6.6 8h6.4M6.6 11.5h4.2' }],
+      ],
+    };
+
+    function FairyNavIcon({ kind, size } = {}) {
+      const px = Number(size) || 16;
+      const shapes = FAIRY_NAV_ICON_SHAPES[kind] || FAIRY_NAV_ICON_SHAPES.sessions;
+      return h('span', { className: 'fairy-sm-navIcon', 'aria-hidden': 'true' },
+        h('svg', {
+          viewBox: '0 0 16 16', width: px, height: px, fill: 'none',
+          stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        },
+          ...shapes.map(([tag, attrs], index) => h(tag, { key: index, ...attrs }))));
+    }
+
+    // The session/workspace manager used to be anchored to a footer button and
+    // rendered as a floating dialog. It now lives in DSH's `main` slot as a
+    // standalone page selected from the global sidebar panel list, so opening
+    // it never covers the conversation and its filters survive navigation.
+    // The host's SlotErrorBoundary freezes on the first thrown render
+    // (`getDerivedStateFromError -> {failed:true}`, render only emits
+    // `data-slot-error`, never resets). A single bad manager render therefore
+    // removed the "会话与工作区" page for the rest of the session — the user
+    // saw the entry vanish and could not open it again. Catch it inside our
+    // own fiber and offer a retry so the host slot stays healthy.
+    class FairyManagerRetry extends React.Component {
+      constructor(props) { super(props); this.state = { failed: false }; }
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() {
+        if (this.state.failed) {
+          return h('div', { className: 'sm-page sm-pageError' },
+            h('div', { className: 'sm-workspaceNotice', role: 'status' }, '会话与工作区加载失败'),
+            h('button', {
+              type: 'button', className: 'fairy-set-toggle',
+              onClick: () => this.setState({ failed: false }),
+            }, '重试'));
+        }
+        return this.props.children;
+      }
+    }
+
+    function FairySessionManagerPage() {
+      // The manager is loaded lazily and mounted in a child fiber, so its page
+      // component can appear a turn after the factory resolves. Probe instead
+      // of assuming the export is ready on the first paint.
+      const [Page, setPage] = React.useState(() => window.__fairySessionManager?.SessionManagerPage || null);
+      React.useEffect(() => {
+        if (Page) return undefined;
+        let alive = true;
+        const probe = () => {
+          const next = window.__fairySessionManager?.SessionManagerPage;
+          if (typeof next !== 'function') return false;
+          if (alive) setPage(() => next);
+          return true;
+        };
+        if (probe()) return undefined;
+        const ensure = window.__fairyEnsureSessionManager;
+        if (typeof ensure === 'function') ensure().then(probe);
+        const timer = window.setInterval(probe, 300);
+        return () => { alive = false; window.clearInterval(timer); };
+      }, [Page]);
+      if (typeof Page !== 'function') {
+        return h('div', { className: 'sm-page sm-pageLoading' },
+          h('div', { className: 'sm-workspaceNotice', role: 'status' }, '正在加载会话与工作区…'));
+      }
+      return h(FairyManagerRetry, null, h(Page));
+    }
+
+    const KNOWN_PLUGINS_KEY = 'dsh-fairy-known-plugins';
+    let knownPluginRows = null;
+    const readKnownPluginRows = () => {
+      if (knownPluginRows) return knownPluginRows;
+      try {
+        const stored = JSON.parse(localStorage.getItem(KNOWN_PLUGINS_KEY) || '[]');
+        knownPluginRows = Array.isArray(stored) ? [...new Set(stored.filter((label) => typeof label === 'string' && label))] : [];
+      } catch (error) {
+        knownPluginRows = [];
+      }
+      return knownPluginRows;
+    };
+    const rememberPluginRows = (seen = panelLabels()) => {
+      if (!seen.length) return;
+      const known = new Set(readKnownPluginRows());
+      const before = known.size;
+      seen.forEach((label) => known.add(label));
+      if (known.size !== before) {
+        knownPluginRows = [...known];
+        try { localStorage.setItem(KNOWN_PLUGINS_KEY, JSON.stringify(knownPluginRows)); } catch (error) { /* ignore */ }
+      }
+    };
+    // The settings list must mirror what is actually registered in the left
+    // sidebar RIGHT NOW. The old `seen ∪ known` union kept every label ever
+    // observed, so uninstalled plugins and zh/en aliases became ghost rows
+    // whose toggles did nothing. `known` is retained only as a first-paint
+    // hint (before the sidebar mounts); live DOM always wins thereafter.
+    const readPluginRows = () => {
+      const seen = panelLabels();
+      if (seen.length) {
+        rememberPluginRows(seen);
+        return seen;
+      }
+      return readKnownPluginRows();
+    };
+
+    function FairyPluginVisibility(props) {
+      const [rows, setRows] = React.useState(() => readPluginRows());
+      React.useEffect(() => {
+        const refresh = () => {
+          const next = readPluginRows();
+          setRows((prev) => (prev.join('|') === next.join('|') ? prev : next));
+        };
+        const root = document.querySelector('.hHd-Xa_root') || document.body;
+        const observer = new MutationObserver((records) => {
+          // Before the sidebar mounts, ignore unrelated body churn (chat
+          // streaming, portals, toasts) instead of rescanning the document.
+          if (root === document.body && !records.some((record) =>
+            record.target.closest?.('.hHd-Xa_root') || [...record.addedNodes, ...record.removedNodes].some((node) =>
+              node.nodeType === 1 && (node.matches?.(PANEL_ROWS) || node.querySelector?.(PANEL_ROWS))))) return;
+          refresh();
+        });
+        observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
+        return () => { observer.disconnect(); };
+      }, []);
+      // All rows are controllable, including the fixed 「插件」 heading and 「更多」.
+      // Only the five real plugin rows count toward the plugin number.
+      const allRows = [...new Set(rows.filter(Boolean))];
+      const fixedRows = allRows.filter(isFixedLabel);
+      const actualPlugins = allRows.filter((label) => !isFixedLabel(label));
+      const hidden = new Set(sanitizeHidden(props.state.hiddenPlugins).map(pluginKey));
+      const renderToggle = (label) => {
+        const key = pluginKey(label);
+        const on = !hidden.has(key);
+        return h('div', { className: 'fairy-set-plugin-row', key },
+          h('span', { className: 'fairy-set-plugin-name', title: label }, label),
+          h('button', {
+            type: 'button',
+            className: 'fairy-set-toggle',
+            'data-on': on ? 'true' : 'false',
+            // `on` means currently visible. Clicking a visible row must HIDE
+            // it (add key to hidden); clicking a hidden row must SHOW it
+            // (remove key). The 0.3.9 refactor inverted these two branches,
+            // making every settings toggle a no-op while the popover (which
+            // tests hidden.has directly) kept working.
+            onClick: () => props.update({ hiddenPlugins: on
+              ? [...hidden, key]
+              : [...hidden].filter((item) => item !== key) }),
+          }, on ? '开' : '关'));
+      };
+      if (!allRows.length) return null;
+      return h('div', { className: 'fairy-set-group' },
+        h('div', { className: 'fairy-set-group-title' }, '已注册插件 · ' + actualPlugins.length),
+        h('div', { className: 'fairy-set-texthint' }, '「插件」是固定分组标题；固定入口也会列在下方，同样可显示/隐藏。'),
+        ...actualPlugins.map(renderToggle),
+        fixedRows.length ? h('div', { className: 'fairy-set-group-title', style: { marginTop: '10px' } }, '固定入口') : null,
+        ...fixedRows.map(renderToggle),
+        h('button', {
+          type: 'button',
+          className: 'fairy-set-reset fairy-set-showall',
+          onClick: () => props.update({ hiddenPlugins: [] }),
+        }, '全部显示'));
+    }
+
+    // The one master switch. Enabled, it is the first row of the Fairy
+    // settings card; disabled, the host loads no Fairy stylesheet, so the very
+    // same component paints itself with inline styles from the native settings
+    // section and is the only way back on. One write, then one reload.
+    function FairyMasterSwitch(props) {
+      // Only the settings card passes enabled=true; the disabled shell mounts
+      // this component directly, so "no props" is the off state.
+      const enabled = !!(props && props.enabled === true);
+      const standalone = enabled ? !!(props && props.standalone) : true;
+      const [busy, setBusy] = React.useState(false);
+      const flip = () => {
+        if (busy) return;
+        setBusy(true);
+        writeFairySettings({ enabled: !enabled });
+        // Head assets (stylesheet + marker) are decided server-side per
+        // request, so a reload is required for them to change. The settings
+        // POST is keepalive and the 400ms window lets it leave the browser.
+        window.setTimeout(() => { try { window.location.reload(); } catch (error) { /* ignore */ } }, 400);
+      };
+      const copy = h('div', {
+        className: 'fairy-set-copy',
+        style: standalone
+          ? { display: 'flex', flex: '1 1 200px', flexDirection: 'column', gap: '3px', minWidth: 0 }
+          : undefined,
+      },
+        h('b', { style: standalone ? { fontSize: '15px', fontWeight: 600 } : undefined }, 'Fairy'),
+        h('span', { style: standalone ? { fontSize: '12px', lineHeight: 1.5, opacity: .75 } : undefined },
+          '关闭后所有设备回到原生界面'));
+      const control = h('button', {
+        type: 'button',
+        className: 'fairy-set-toggle',
+        'data-on': enabled ? 'true' : 'false',
+        'data-fairy-master': enabled ? 'on' : 'off',
+        disabled: busy,
+        // Inline styles are required when off: early.css is not injected then.
+        style: standalone ? {
+          minWidth: '52px', height: '28px', padding: '0 12px', cursor: busy ? 'default' : 'pointer',
+          border: '1px solid rgba(90,208,255,.5)', borderRadius: '8px',
+          background: 'rgba(90,208,255,.14)', color: 'inherit', font: 'inherit',
+        } : undefined,
+        onClick: flip,
+      }, enabled ? '开' : '关');
+      return h('div', {
+        className: 'fairy-set-row fairy-master-switch',
+        'data-enabled': enabled ? 'true' : 'false',
+        style: standalone ? { display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 16px' } : undefined,
+      }, copy, control);
+    }
+
+    // The host can keep retained/embedded composers mounted at the same time.
+    // `querySelector` therefore does not identify the composer the user is
+    // actually looking at: a hidden subagent card used to win, leaving the main
+    // conversation on the stock composer. Pick a rendered card, prefer the
+    // active session, and keep sidebar/embedded cards as the last fallback.
+    const findComposerCard = () => {
+      const rendered = (node) => {
+        if (!node.isConnected || node.closest('[hidden]') || !node.getClientRects().length) return false;
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0
+          && rect.top < window.innerHeight && rect.left < window.innerWidth;
+      };
+      const cards = [...document.querySelectorAll('[data-composer-card]')];
+      const visible = cards.filter(rendered);
+      if (!visible.length) return null;
+      const sessionId = [...document.querySelectorAll('[data-conversation-session]')]
+        .filter(rendered)
+        .map((node) => node.getAttribute('data-conversation-session'))
+        .find(Boolean);
+      const primary = visible.filter((card) => !card.closest('[data-sidebar-chat]')
+        && card.closest('.pI_x6G_mainPanel, [data-composer-seat]'));
+      if (sessionId) {
+        const activePrimary = primary.find((card) => card.closest('[data-conversation-session]')
+          ?.getAttribute('data-conversation-session') === sessionId);
+        if (activePrimary) return activePrimary;
+      }
+      // A new-chat hero has no session id, while an embedded subagent chat
+      // does. The main-panel card must still win over that child session.
+      if (primary.length) return primary[0];
+      if (sessionId) {
+        const active = visible.find((card) => card.closest('[data-conversation-session]')
+          ?.getAttribute('data-conversation-session') === sessionId);
+        if (active) return active;
+      }
+      return visible.find((card) => !card.closest('[data-sidebar-chat]')) || visible[0];
+    };
+    // Shared by Settings, the optimizer and composer value sync. The DOM is
+    // authoritative for the visible conversation; callers that need a service
+    // fallback layer it on top of this id.
+    const findVisibleConversationId = () => {
+      const card = findComposerCard();
+      // If the selected primary card has no session (new-chat hero), do not
+      // borrow a visible subagent/embedded session id from elsewhere in the DOM.
+      return card?.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') || '';
+    };
+    const readCurrentModel = (dirs, sessionId) => {
+      try {
+        if (!dirs || !sessionId || typeof dirs.directoryFor !== 'function') return null;
+        const current = dirs.directoryFor(sessionId)?.store?.getSnapshot?.()?.current;
+        if (!current || typeof current.provider !== 'string' || typeof current.model !== 'string') return null;
+        return { provider: current.provider, model: current.model };
+      } catch (error) { return null; }
+    };
+    const optimizeRowSessionId = () => findVisibleConversationId();
+    const optimizeRowLiveModel = () => readCurrentModel(fairyCtx?.get?.('modelDirectories'), optimizeRowSessionId());
+
+    // Model override for the composer prompt optimizer. Empty = follow the
+    // model currently selected in the composer; a chosen pair is persisted as
+    // a Fairy setting and applied by the host on every device.
+    //
+    // The optimizer itself is a session-independent host route, so this picker
+    // must not depend on a live conversation either: Settings can be opened on
+    // the new-chat screen, where no session directory exists. That dependency
+    // left the list with only the "follow" entry, so no provider could be
+    // chosen at all. Prefer the session directory (it carries the provider
+    // failures the composer shows) and fall back to the Host catalog, which is
+    // the same source the native model picker fills from.
+    function OptimizeModelRow(props) {
+      const [options, setOptions] = React.useState([]);
+      const [catalogState, setCatalogState] = React.useState('loading');
+      React.useEffect(() => {
+        let alive = true;
+        const collect = (groups) => {
+          const list = [];
+          for (const group of (Array.isArray(groups) ? groups : [])) {
+            for (const model of (Array.isArray(group.models) ? group.models : [])) {
+              const provider = String(group.id || '');
+              const modelId = String(model.id || '');
+              if (!provider || !modelId) continue;
+              list.push({
+                value: provider + '|' + modelId,
+                label: (group.name || group.label || provider) + ' · ' + (model.name || model.label || modelId),
+              });
+            }
+          }
+          return list;
+        };
+        const load = async () => {
+          const list = [];
+          try {
+            const dirs = fairyCtx?.get?.('modelDirectories');
+            const sid = optimizeRowSessionId();
+            if (dirs && sid && typeof dirs.directoryFor === 'function') {
+              try {
+                const directory = dirs.directoryFor(sid);
+                await directory.load?.();
+                if (!alive) return;
+                list.push(...collect(directory.store?.getSnapshot?.()?.groups));
+              } catch (error) { /* no live session scope: use the Host catalog */ }
+            }
+          } catch (error) { /* service absent */ }
+          if (!list.length) {
+            try {
+              const api = fairyCtx || {};
+              const response = await (api.remote?.session?.modelCatalog?.() || api.get?.('remote')?.session?.modelCatalog?.());
+              if (!alive) return;
+              if (response && response.ok && response.value) list.push(...collect(response.value.groups));
+            } catch (error) { /* offline: the stored value stays usable */ }
+          }
+          if (!alive) return;
+          setOptions(list);
+          setCatalogState(list.length ? 'ready' : 'empty');
+        };
+        load();
+        return () => { alive = false; };
+      }, []);
+      const value = (props.state.optimizeProvider || '') + '|' + (props.state.optimizeModel || '');
+      const known = options.some((option) => option.value === value);
+      // A stored pair that left the catalog must stay visible and selectable:
+      // silently showing "follow" hid exactly the wrong-provider state this
+      // setting exists to correct.
+      const stale = !!props.state.optimizeProvider && !!props.state.optimizeModel && !known;
+      const selected = known ? value : (stale ? value : '');
+      const live = optimizeRowLiveModel();
+      const followHint = live
+        ? '当前跟随：' + live.provider + ' · ' + live.model
+        : '当前跟随：输入框里选中的模型';
+      return h('div', { className: 'fairy-set-textrow' },
+        h('span', { className: 'fairy-set-textlabel' }, '提示词优化模型'),
+        h('select', {
+          className: 'fairy-set-input',
+          value: selected,
+          onChange: (event) => {
+            const picked = event.target.value;
+            if (!picked || picked === value) {
+              props.update({ optimizeProvider: '', optimizeModel: '' });
+              return;
+            }
+            const index = picked.indexOf('|');
+            props.update({
+              optimizeProvider: picked.slice(0, index),
+              optimizeModel: picked.slice(index + 1),
+            });
+          },
+        },
+          h('option', { value: '' }, '跟随输入框当前模型'),
+          ...(stale ? [h('option', { key: value, value }, '不可用：' + value.replace('|', ' · ') + '（选中即清除）')] : []),
+          ...options.map((option) => h('option', { key: option.value, value: option.value }, option.label))),
+        h('span', { className: 'fairy-set-texthint' },
+          stale
+            ? '已选的供应商 / 模型不在当前目录里，优化会失败；换成下面的可用项。'
+            : (catalogState === 'empty'
+              ? '模型目录加载失败，暂时无法指定；可先用「跟随输入框当前模型」。'
+              : followHint + '。指定后所有设备都固定用这个模型。')));
+    }
+
+    function FairyMapConfig() {
+      const [view, setView] = React.useState(null);
+      const [provider, setProvider] = React.useState('amap');
+      const [timeoutMs, setTimeoutMs] = React.useState('15000');
+      const [maxQps, setMaxQps] = React.useState('2');
+      const [amapKey, setAmapKey] = React.useState('');
+      const [tencentKey, setTencentKey] = React.useState('');
+      const [busy, setBusy] = React.useState(false);
+      const [note, setNote] = React.useState('');
+      const applyView = (data) => {
+        setView(data);
+        setProvider(data.provider || 'amap');
+        setTimeoutMs(String(data.timeoutMs || 15000));
+        setMaxQps(String(data.maxQps || 2));
+      };
+      const load = async () => {
+        try {
+          const response = await window.fetch('/fairy-skin/map-config', { credentials: 'same-origin', cache: 'no-store' });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || '地图配置读取失败');
+          applyView(data);
+          setNote('');
+        } catch (error) {
+          setNote(error.message || '地图配置读取失败');
+        }
+      };
+      React.useEffect(() => { load(); }, []);
+      const save = async (clear = false) => {
+        const timeout = Number(timeoutMs);
+        const qps = Number(maxQps);
+        if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
+          setNote('超时必须是 1000–60000 毫秒'); return;
+        }
+        if (!Number.isInteger(qps) || qps < 1 || qps > 20) {
+          setNote('QPS 必须是 1–20 的整数'); return;
+        }
+        if (!clear && amapKey && (amapKey.length < 8 || amapKey.length > 200)) {
+          setNote('高德 Key 长度应为 8–200'); return;
+        }
+        if (!clear && tencentKey && (tencentKey.length < 8 || tencentKey.length > 200)) {
+          setNote('腾讯 Key 长度应为 8–200'); return;
+        }
+        setBusy(true); setNote('');
+        try {
+          const body = { provider, timeoutMs: timeout, maxQps: qps };
+          if (clear) {
+            // Clear only the provider that is actually selected: the old button
+            // always sent clearAmapKey, so a Tencent key could never be removed.
+            body[provider === 'tencent' ? 'clearTencentKey' : 'clearAmapKey'] = true;
+          } else {
+            if (amapKey) body.amapKey = amapKey;
+            if (tencentKey) body.tencentKey = tencentKey;
+          }
+          const response = await window.fetch('/fairy-skin/map-config', {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || '地图配置保存失败');
+          applyView(data);
+          setAmapKey('');
+          setTencentKey('');
+          writeFairySettings({ mapProvider: data.provider, mapTimeoutMs: data.timeoutMs, mapMaxQps: data.maxQps }, { persist: false });
+          setNote(clear ? 'Key 已清除' : '地图配置已更新');
+        } catch (error) {
+          setNote(error.message || '地图配置保存失败');
+        } finally {
+          setBusy(false);
+        }
+      };
+      const amapReady = view?.key?.configured === true;
+      const tencentReady = view?.tencent?.configured === true;
+      // One connection card: the data source decides which single Key field is
+      // relevant, so the other provider's field is not shown at all.
+      const keyRow = (label, value, setValue, ready, placeholder) => h('label', { className: 'fairy-set-textrow' },
+        h('span', { className: 'fairy-set-textlabel' }, label),
+        h('input', {
+          className: 'fairy-set-input', type: 'password', value,
+          placeholder: ready ? '已配置；留空表示不修改' : placeholder,
+          autoComplete: 'new-password', spellCheck: false,
+          onChange: (event) => setValue(event.target.value),
+        }),
+        h('span', { className: 'fairy-set-texthint' },
+          view ? (ready ? 'Key 已配置，浏览器永远看不到原值。' : '尚未配置 Key，该数据源不可用。') : '正在读取配置…'));
+      return h('div', { className: 'fairy-map-config' },
+        h('div', { className: 'fairy-set-textrow' },
+          h('span', { className: 'fairy-set-textlabel' }, '数据源'),
+          h('div', { className: 'fairy-set-seg' },
+            h('button', { type: 'button', className: 'fairy-set-seg-btn', 'data-on': provider === 'amap' ? 'true' : 'false', onClick: () => setProvider('amap') }, '高德'),
+            h('button', { type: 'button', className: 'fairy-set-seg-btn', 'data-on': provider === 'tencent' ? 'true' : 'false', onClick: () => setProvider('tencent') }, '腾讯'),
+            h('button', { type: 'button', className: 'fairy-set-seg-btn', 'data-on': provider === 'osm' ? 'true' : 'false', onClick: () => setProvider('osm') }, '免费 OSM')),
+          h('span', { className: 'fairy-set-texthint' }, provider === 'osm'
+            ? 'OSM 不需要 Key，但只覆盖驾车/步行/骑行，没有公交与 POI。'
+            : '路线、地址解析与 POI 都走这一家；两家 Key 不会同时使用。')),
+        provider === 'amap'
+          ? keyRow('高德 Web 服务 Key', amapKey, setAmapKey, amapReady, '填写后只保存在 DSH 凭据中')
+          : null,
+        provider === 'tencent'
+          ? keyRow('腾讯位置服务 Key', tencentKey, setTencentKey, tencentReady, '填写后只保存在 DSH 凭据中')
+          : null,
+        h('details', { className: 'fairy-set-details fairy-map-advanced' },
+          h('summary', null, h('span', null, '高级'),
+            h('span', { className: 'fairy-set-sect-hint' }, '超时 / 限流')),
+          h('div', { className: 'fairy-set-details-body' },
+            h('div', { className: 'fairy-map-config-numbers' },
+              h('label', { className: 'fairy-set-textrow' },
+                h('span', { className: 'fairy-set-textlabel' }, '超时（毫秒）'),
+                h('input', { className: 'fairy-set-input', type: 'number', min: 1000, max: 60000, step: 1000, value: timeoutMs, onChange: (event) => setTimeoutMs(event.target.value) })),
+              h('label', { className: 'fairy-set-textrow' },
+                h('span', { className: 'fairy-set-textlabel' }, 'QPS 上限'),
+                h('input', { className: 'fairy-set-input', type: 'number', min: 1, max: 20, step: 1, value: maxQps, onChange: (event) => setMaxQps(event.target.value) }))),
+            h('div', { className: 'fairy-set-texthint' }, '默认值够用；只有遇到配额限制或网络慢时才需要调。QPS 同时约束高德与腾讯。'))),
+        h('div', { className: 'fairy-map-config-actions' },
+          h('button', { type: 'button', className: 'fairy-set-action primary', disabled: busy, onClick: () => save(false) }, busy ? '保存中…' : '保存'),
+          provider !== 'osm' && (provider === 'amap' ? amapReady : tencentReady)
+            ? h('button', { type: 'button', className: 'fairy-set-action', disabled: busy, onClick: () => save(true) },
+              provider === 'amap' ? '清除高德 Key' : '清除腾讯 Key')
+            : null,
+          h('span', { className: 'fairy-set-texthint', role: 'status' }, note)));
+    }
+
+    function FairySettingsCard() {
+      const [state, setState] = React.useState(() => readFairySettings());
+      const [sync, setSync] = React.useState(() => hostSyncState);
+      const update = (patch) => setState(writeFairySettings(patch));
+      // The card mirrors the live store instead of its own snapshot: a host
+      // hydrate that lands after this pane opened must update the visible
+      // toggles, and a failed host write has to be visible, not implied.
+      React.useEffect(() => {
+        const refresh = () => { setState({ ...fairySettings }); setSync(hostSyncState); };
+        window.addEventListener('fairy-settings-change', refresh);
+        window.addEventListener('fairy-host-sync', refresh);
+        refresh();
+        return () => {
+          window.removeEventListener('fairy-settings-change', refresh);
+          window.removeEventListener('fairy-host-sync', refresh);
+        };
+      }, []);
+      const segment = (key, value, label) => h('button', {
+        type: 'button',
+        className: 'fairy-set-seg-btn',
+        'data-on': (state[key] || (key === 'chatWidth' ? 'standard' : '')) === value ? 'true' : 'false',
+        onClick: () => update({ [key]: value }),
+      }, label);
+      const toggle = (key) => h('button', {
+        type: 'button',
+        className: 'fairy-set-toggle',
+        'data-on': state[key] ? 'true' : 'false',
+        onClick: () => update({ [key]: !state[key] }),
+      }, state[key] ? '开' : '关');
+      // One page, most-used first. A tab bar forced a click before every
+      // setting family and each pane held only 3-5 rows, so the section
+      // order now mirrors how often each group is touched: effects, layout,
+      // home, optimize, map, plugins.
+      const row = (key, title, hint) => h('div', { className: 'fairy-set-row' },
+        h('div', { className: 'fairy-set-copy' }, h('b', null, title), h('span', null, hint)),
+        toggle(key));
+      const section = (id, title, hint, children) => h('div', { className: 'fairy-set-sect', 'data-sect': id },
+        h('div', { className: 'fairy-set-sect-head' },
+          h('span', { className: 'fairy-set-sect-title' }, title),
+          hint ? h('span', { className: 'fairy-set-sect-hint' }, hint) : null),
+        ...children);
+      // Background texture used to be two switches (grid + grain). One four-way
+      // control covers the same states without asking the user to reason about
+      // two independent booleans that only differ visually.
+      const gridOn = state.grid !== false;
+      const grainOn = state.grain !== false;
+      const backdrop = !gridOn && !grainOn ? 'none' : gridOn && grainOn ? 'both' : (gridOn ? 'grid' : 'grain');
+      const setBackdrop = (value) => update({
+        grid: value === 'grid' || value === 'both',
+        grain: value === 'grain' || value === 'both',
+      });
+      const backdropBtn = (value, label) => h('button', {
+        type: 'button',
+        className: 'fairy-set-seg-btn',
+        'data-on': backdrop === value ? 'true' : 'false',
+        onClick: () => setBackdrop(value),
+      }, label);
+      const pluginCount = [...new Set(panelLabels().filter((label) => !isFixedLabel(label)))].length;
+      return h('div', { className: 'fairy-settings' },
+        h('div', { className: 'fairy-set-head' },
+          h('span', { className: 'fairy-set-title' }, 'Fairy 设置'),
+          h('span', { className: 'fairy-set-ver' }, 'v' + FAIRY_VERSION + ' · client')),
+        h(FairyMasterSwitch, { enabled: true }),
+        section('fx', '特效', '最常用', [
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '特效档位'),
+              h('span', null, '低特效只保留静态界面，打开更快、更省电；高特效开启眼睑、频谱、极光与过渡动画。')),
+            h('div', { className: 'fairy-set-seg' },
+              segment('motion', 'auto', '自动'), segment('motion', 'full', '高特效'), segment('motion', 'low', '低特效'))),
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '背景质感'),
+              h('span', null, '全屏淡网格与细颗粒纹理，可单独或同时开启。')),
+            h('div', { className: 'fairy-set-seg' },
+              backdropBtn('none', '无'), backdropBtn('grid', '网格'),
+              backdropBtn('grain', '颗粒'), backdropBtn('both', '网格+颗粒'))),
+        ]),
+        h('details', { className: 'fairy-set-details' },
+          h('summary', null, h('span', null, '自定义特效'),
+            h('span', { className: 'fairy-set-sect-hint' }, '眼徽 / 频谱')),
+          h('div', { className: 'fairy-set-details-body' },
+            row('eye', '眼徽动画', '眨眼、闭眼、半睑、瞟视与呼吸；低特效关闭。'),
+            row('wave', '频谱/波形动画', '输入坞上下文的音量条动画；低特效关闭。'),
+            h('div', { className: 'fairy-set-texthint' }, '特效档位选「低」时这两项自动关闭，无需单独设置。'))),
+        section('layout', '布局', null, [
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '对话宽度'),
+              h('span', null, state.chatWidth === 'custom'
+                ? '当前为自定义宽度（拖动对话区左右边缘调整；双击边缘恢复标准）。'
+                : '标准 880 / 宽 1080 / 满宽自适应；也可以拖动对话区左右边缘微调。')),
+            h('div', { className: 'fairy-set-seg' },
+              segment('chatWidth', 'standard', '标准'), segment('chatWidth', 'wide', '宽'), segment('chatWidth', 'full', '满宽'))),
+          h('div', { className: 'fairy-set-row' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '输入框宽度'),
+              h('span', null, state.composerWidth === 'full'
+                ? '输入框左右占满对话区域，不留缝隙。'
+                : '默认与对话区同宽，左右边缘对齐。')),
+            h('div', { className: 'fairy-set-seg' },
+              segment('composerWidth', 'match', '同宽'), segment('composerWidth', 'full', '占满'))),
+        ]),
+        section('home', '首页', '看板与待办', [
+          h(FairyHomeSettings),
+        ]),
+        section('optimize', '提示词优化', '输入框发送键左侧', [
+          h(OptimizeModelRow, { state, update }),
+        ]),
+        section('map', '地图', 'Fairy 原生工具 · 自由地图卡', [
+          h(FairyMapConfig),
+        ]),
+        h('details', { className: 'fairy-set-details' },
+          h('summary', null, h('span', null, '插件'),
+            h('span', { className: 'fairy-set-sect-hint' }, pluginCount ? pluginCount + ' 个 · 显隐' : '显隐')),
+          h('div', { className: 'fairy-set-details-body' },
+            h(FairyPluginVisibility, { state, update }))),
+        h('div', { className: 'fairy-set-foot' },
+          h('button', {
+            type: 'button',
+            className: 'fairy-set-reset',
+            title: '只重置皮肤与布局；首页待办、地图 Key 与飞书连接不受影响',
+            onClick: () => setState(writeFairySettings({ ...DEFAULT_SETTINGS })),
+          }, '恢复默认'),
+          h('span', null, sync === 'synced'
+            ? '设置保存在本机 DSH，换浏览器或设备同样生效。'
+            : sync === 'saving'
+              ? '正在写入本机 DSH…'
+              : '本机 DSH 暂时不可达，设置暂存在本浏览器。')));
+    }
+
+    const EYE_SVG = `<!-- SPDX-License-Identifier: Apache-2.0 Adapted from Fairy-DSH, Copyright 2026 Chengzhibense. Source commit d639887a386b0de6fef2e61c97dc268631854591: mascot-geometry.js / mascot-eye-svg.js (see ../NOTICE). MODIFIED for pi-fairy-animation: standalone SVG, padded canvas, named offline animation anchors, white outer halo in both themes, separate contrast edge; browser effects, states, scanlines and glitch clones removed. Generated PNGs and vector previews inherit this attribution; see ../NOTICE. --> <svg class="fairy-eye-svg" xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-1 -1 162 162"> <defs> <linearGradient id="outer-gradient" x1=".2" y1="0" x2=".8" y2="1"> <stop stop-color="#3145d6"/> <stop offset=".54" stop-color="#2233b2"/> <stop offset="1" stop-color="#2b3cbc"/> </linearGradient> <!-- One static radial field replaces separate halo strokes, avoiding alpha seams. --> <radialGradient id="sclera-halo-gradient" gradientUnits="userSpaceOnUse" cx="80" cy="80" r="56" color-interpolation="linearRGB"> <stop offset=".82" stop-color="#ffffff" stop-opacity="0"/> <stop offset=".864" stop-color="#ffffff" stop-opacity=".22"/> <stop offset=".875" stop-color="#ffffff" stop-opacity=".28"/> <stop offset=".89" stop-color="#ffffff" stop-opacity=".19"/> <stop offset=".91" stop-color="#ffffff" stop-opacity=".11"/> <stop offset=".94" stop-color="#ffffff" stop-opacity=".07"/> <stop offset=".96" stop-color="#ffffff" stop-opacity=".035"/> <stop offset="1" stop-color="#ffffff" stop-opacity="0"/> </radialGradient> <radialGradient id="outer-halo-gradient" gradientUnits="userSpaceOnUse" cx="80" cy="80" r="79" color-interpolation="linearRGB"> <stop offset=".80" stop-color="#ffffff" stop-opacity="0"/> <stop offset=".84" stop-color="#ffffff" stop-opacity=".10"/> <stop offset=".868" stop-color="#ffffff" stop-opacity=".28"/> <stop offset=".90" stop-color="#ffffff" stop-opacity=".18"/> <stop offset=".95" stop-color="#ffffff" stop-opacity=".06"/> <stop offset=".99" stop-color="#ffffff" stop-opacity=".02"/> <stop offset="1" stop-color="#ffffff" stop-opacity="0"/> </radialGradient> <radialGradient id="highlight-halo-gradient" gradientUnits="userSpaceOnUse" cx="98" cy="100.5" r="18" color-interpolation="linearRGB"> <stop offset=".53" stop-color="#f5f8fd" stop-opacity="0"/> <stop offset=".56" stop-color="#f5f8fd" stop-opacity=".16"/> <stop offset=".611" stop-color="#f5f8fd" stop-opacity=".43"/> <stop offset=".72" stop-color="#f5f8fd" stop-opacity=".19"/> <stop offset=".77" stop-color="#f5f8fd" stop-opacity=".12"/> <stop offset=".83" stop-color="#f5f8fd" stop-opacity=".055"/> <stop offset=".89" stop-color="#f5f8fd" stop-opacity=".02"/> <stop offset=".96" stop-color="#f5f8fd" stop-opacity=".004"/> <stop offset="1" stop-color="#f5f8fd" stop-opacity="0"/> </radialGradient> <clipPath id="fairy-lid-cover-clip"><circle cx="80" cy="80" r="56"/></clipPath> </defs> <!-- 79-unit halo within an 81-unit half-canvas: padding with near-original apparent disc size. --> <g id="fairy"> <circle id="outer-halo" cx="80" cy="80" r="79" fill="url(#outer-halo-gradient)"/> <!-- Only this supporting edge changes with theme; white rim and halo stay white. --> <circle id="contrast-edge" cx="80" cy="80" r="68" fill="none" stroke="#dceaff" stroke-width="1.8"/> <circle id="outer-disc" cx="80" cy="80" r="68" fill="url(#outer-gradient)" stroke="#f2fbff" stroke-width="1.2"/> <g id="corners" transform="rotate(0 80 80)" fill="#1f2573"> <circle cx="80" cy="80" r="51.75"/> <rect x="37" y="37" width="86" height="86" rx="2" transform="rotate(3 80 80)"/> </g> <g id="eye-anatomy"><g id="sclera" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="48" fill="#eef0f5"/> <circle id="sclera-halo" cx="80" cy="80" r="56" fill="url(#sclera-halo-gradient)"/> <circle cx="80" cy="80" r="48" fill="none" stroke="#ffffff" stroke-width=".8" stroke-opacity=".16"/> </g> <g id="iris-outer" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="33" fill="#9daee0"/> </g> <g id="iris-blue" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="24.15" fill="#eef0f5"/> <circle cx="80" cy="80" r="23.5" fill="#2f74c9"/> </g> <g id="pupil" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="16.6" fill="none" stroke="#f5f8fd" stroke-width=".1"/> <circle cx="80" cy="80" r="16" fill="#2e2f78"/> </g> <!-- Same phase as blue iris, but painted last (above pupil), as in upstream. --> <g id="highlight" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle id="highlight-halo" cx="98" cy="100.5" r="18" fill="url(#highlight-halo-gradient)"/> <circle id="catchlight-lower-right" cx="98" cy="100.5" r="11" fill="#f5f8fd"/> </g> </g> <g id="fairy-lid-cover" clip-path="url(#fairy-lid-cover-clip)"><path class="fairy-lid-shape" d="M20 60 Q80 90 140 60 V-40 H20 Z" fill="#1f2573"/></g> </g> </svg> `;
+
+    const LOGO_SVG = `<svg class="fairy-logo-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="fairy-logo-blue" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#00103c"/><stop offset="70%" stop-color="#0a2f9e"/><stop offset="79%" stop-color="#0a2f98"/><stop offset="86%" stop-color="#133fa8"/><stop offset="94%" stop-color="#1e55c0"/><stop offset="100%" stop-color="#2f6ac8"/></radialGradient><clipPath id="fairy-logo-core"><circle cx="50" cy="50" r="17.5"/></clipPath></defs><circle cx="50" cy="50" r="50" fill="#f5f5f3"/><circle cx="50" cy="50" r="47" fill="url(#fairy-logo-blue)"/><path d="M50 9 Q60 32 76 25 Q72 40 91 50 Q72 60 76 75 Q60 68 50 91 Q40 68 24 75 Q28 60 9 50 Q28 40 24 25 Q40 32 50 9 Z" fill="#000205"/><circle cx="50" cy="50" r="37" fill="#000205"/><circle cx="50" cy="50" r="27" fill="#f0f0ee"/><circle cx="50" cy="50" r="17.5" fill="#040b16"/><path d="M58.0 53.0 C62.0 53.0 66.0 56.0 66.0 59.5 C66.0 63.0 63.0 66.0 58.0 66.8 C54.0 67.5 50.5 67.0 49.5 66.5 C48.5 63.0 49.0 59.5 50.5 57.5 C52.5 55.0 55.0 53.0 58.0 53.0 Z" fill="#f5f5f2" clip-path="url(#fairy-logo-core)"/></svg>`;
+
+    function Eye(props) {
+      return h('div', {
+        className: 'fairy-eye ' + (props && props.className ? props.className : ''),
+        dangerouslySetInnerHTML: { __html: EYE_SVG },
+      });
+    }
+    function FairyBrandEye() {
+      return h('span', {
+        className: 'fairy-brand-eye',
+        'aria-hidden': 'true',
+        dangerouslySetInnerHTML: { __html: LOGO_SVG },
+      });
+    }
+    function FairyBrandName() {
+      return h('span', { className: 'fairy-brand-txt' },
+        h('b', null, 'FAIRY'),
+        h('span', null, BRAND_SUB),
+      );
+    }

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readClientBody } from './parts.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -73,7 +74,7 @@ if (fs.existsSync(smInstalledClient)) {
 }
 
 let css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
-let body = fs.readFileSync(path.join(root, 'src/client/index.js'), 'utf8');
+let body = readClientBody(root);
 
 // ── compact composition ──────────────────────────────────────────────────
 // A wide window with both sidebars open can leave the chat column narrower
@@ -217,15 +218,15 @@ fs.writeFileSync(path.join(root, 'lib/early.css'), css);
 // Expose the package version inside the bundle (settings header) so a cached
 // bundle is identifiable without opening devtools.
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-if (!body.includes('__FAIRY_VERSION__')) throw new Error('version placeholder missing in src/client/index.js');
+if (!body.includes('__FAIRY_VERSION__')) throw new Error('version placeholder missing in client parts');
 body = body.replace(/__FAIRY_VERSION__/g, String(pkg.version));
-if (!body.includes('__FAIRY_CSS_REV__')) throw new Error('css revision placeholder missing in src/client/index.js');
+if (!body.includes('__FAIRY_CSS_REV__')) throw new Error('css revision placeholder missing in client parts');
 body = body.replace(/__FAIRY_CSS_REV__/g, cssRev);
 // The client's session-manager asset query must track the vendored bundle it
 // actually ships. Inject from UPSTREAM.json so vendor / client fetch / host
 // import rev share one identity; a stale hardcoded ?v= used to cache an old
 // manager forever behind immutable headers.
-if (!body.includes('__FAIRY_SM_VERSION__')) throw new Error('session-manager version placeholder missing in src/client/index.js');
+if (!body.includes('__FAIRY_SM_VERSION__')) throw new Error('session-manager version placeholder missing in client parts');
 const smVersion = String(smUpstream.version || '').trim();
 if (!smVersion) throw new Error('UPSTREAM.json has no version for the vendored session manager');
 body = body.replace(/__FAIRY_SM_VERSION__/g, smVersion);
@@ -271,6 +272,12 @@ const hostSkillPathOld = 'resolve(moduleDirectory, "../SKILL.md")';
 const hostSkillPathNew = 'resolve(moduleDirectory, "../vendor/genui/SKILL.md")';
 const hostAssetPathOld = 'new URL("./assets/", import.meta.url)';
 const hostAssetPathNew = 'new URL("../vendor/genui/lib/assets/", import.meta.url)';
+// DSH 0.2.3-alpha.3 removed `ctx.tools.schemas()`; the tool view is now
+// `ctx.tools.getAll(scope)` (ToolDefinition entries, still carrying `name`).
+// Keep the old read for older hosts and degrade to [] instead of throwing
+// inside `system-prompt/assemble` (which fails the whole turn).
+const hostToolSchemasOld = '\t\tconst schemas = tools?.schemas(context.scope) ?? [];';
+const hostToolSchemasNew = '\t\tconst toolList = typeof tools?.schemas === "function" ? tools.schemas(context.scope) : typeof tools?.getAll === "function" ? tools.getAll(context.scope) : [];\n\t\tconst schemas = toolList ?? [];';
 let genuiHost = genuiHostSource;
 for (const [oldText, newText, label] of [
   [hostImageSchemaOld, hostImageSchemaNew, 'schema'],
@@ -278,6 +285,7 @@ for (const [oldText, newText, label] of [
   [hostImageValidateOld, hostImageValidateNew, 'validate'],
   [hostSkillPathOld, hostSkillPathNew, 'skill path'],
   [hostAssetPathOld, hostAssetPathNew, 'asset path'],
+  [hostToolSchemasOld, hostToolSchemasNew, 'tool schema compat'],
 ]) {
   if (genuiHost.split(oldText).length - 1 !== 1) {
     failBuild([`[build] GenUI host image patch target changed (${label}); update the asserted patch before shipping.`]);
@@ -325,8 +333,9 @@ const panelRenderOld = 'function dS(e,t,n){let r=lS(e,n);return r===null?null:r.
 const panelRenderNew = 'function dS(e,t,n){let r=lS(e,n);return r===null?null:uS(t,n,r)}';
 const sidechatPanelSkipOld = 'if(l===null||l.panel===!0)continue;';
 const sidechatPanelSkipNew = 'if(l===null)continue;';
-if (!genuiClient.includes(panelRenderOld) || !genuiClient.includes(sidechatPanelSkipOld)) {
-  failBuild(['[build] GenUI panel-inline patch target changed; update the asserted patch before shipping.']);
+if (genuiClient.split(panelRenderOld).length !== 2
+  || genuiClient.split(sidechatPanelSkipOld).length !== 2) {
+  failBuild(['[build] GenUI panel-inline patch target changed (missing or duplicated); update the asserted patch before shipping.']);
 }
 genuiClient = genuiClient.replace(panelRenderOld, panelRenderNew).replace(sidechatPanelSkipOld, sidechatPanelSkipNew);
 
@@ -355,7 +364,23 @@ if (!genuiClient.includes(radarPatchOld)) {
 }
 genuiClient = genuiClient.split(radarPatchOld).join(radarPatchNew);
 
-// 3) Fairy image extension: inline `svg` / `html`. SVG reuses the vendored
+// 3) React 19 Host. The upstream bundle inlines a react-dom 18 copy for
+//    createPortal / flushSync and initialises it eagerly; that copy reads
+//    React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED, which React 19
+//    (DSH 0.2.3-alpha.3 ships 19.3.1) no longer exposes, so the whole module
+//    threw during materialisation: no fences, no render_ui tool view, no map
+//    cards. Redirect that module body to the Host's react-dom (same
+//    createPortal/flushSync contract, same React instance); the vendored 18
+//    code that follows the early return stays dead but lazy, so an older
+//    React 18 Host is unaffected.
+const reactDomModuleOld = 'ps=u((t=>{';
+const reactDomModuleNew = 'ps=u((t=>{t.exports=e("react-dom");return;';
+if (genuiClient.split(reactDomModuleOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI react-dom module patch target changed; update the asserted patch.']);
+}
+genuiClient = genuiClient.replace(reactDomModuleOld, reactDomModuleNew);
+
+// 4) Fairy image extension: inline `svg` / `html`. SVG reuses the vendored
 // sanitising data-URL path already used by the `svg` component; HTML is
 // confined to a script-free sandbox iframe. Every target is asserted.
 const fairyImageRuntimePath = path.join(root, 'tools/patches/fairy-image-runtime.js');

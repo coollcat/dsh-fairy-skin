@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readClientBody } from './parts.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = fs.readFileSync(path.join(root, 'src/client/index.js'), 'utf8');
+const source = readClientBody(root);
 const hostSource = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
+const homeSource = fs.readFileSync(path.join(root, 'lib/home.js'), 'utf8');
 const genuiBridgeSource = fs.readFileSync(path.join(root, 'lib/genui-bridge.js'), 'utf8');
 const genuiBuildSource = fs.readFileSync(path.join(root, 'tools/build.mjs'), 'utf8');
 const builtClientSource = fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8');
@@ -211,23 +213,29 @@ await test('Plugin visibility popover page removed; settings toggles kept', () =
   assert.match(source, /function FairyPluginVisibility/);
   assert.match(source, /const applyPluginVisibility = \(\) =>/);
 });
-await test('Settings stay slim: switches merged into the field they controlled', () => {
+await test('Settings stay slim: copy is code-only, no dead overrides', () => {
   const host = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
   const home = fs.readFileSync(path.join(root, 'lib/home.js'), 'utf8');
-  // Four "switch + field" pairs became one field each. The switches must not
-  // come back as rows, and the host must stop accepting them.
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  // R3: brand subtitle, hero A/B/C, hero subtitle, composer placeholder and
+  // footer label are constants now. There is no settings row, runtime override,
+  // data attribute or migration left for them, and the host spec rejects the
+  // old switch/copy keys.
   for (const key of ['brandSub', 'heroCopy', 'footerEntry', 'actionBar']) {
     assert.doesNotMatch(source, new RegExp(`row\\('${key}'`), `${key} has no settings row`);
     assert.doesNotMatch(host, new RegExp(`^  ${key}: \\{ kind:`, 'm'), `${key} left the settings spec`);
   }
-  assert.match(source, /const LEGACY_TOGGLES = \['brandSub', 'heroCopy', 'footerEntry', 'actionBar'\]/);
-  // Empty copy is the switch from now on.
-  assert.match(source, /data-fairy-brandsub', hasText\(settings\.brandSubText\)/);
-  assert.match(source, /data-fairy-herot',/);
-  assert.match(source, /data-fairy-heros', hasText\(settings\.heroSub\)/);
-  assert.match(source, /data-fairy-footer', hasText\(settings\.footerLabel\)/);
+  assert.doesNotMatch(source, /LEGACY_TOGGLES|migrateFairySettings/);
+  assert.doesNotMatch(source, /data-fairy-(brandsub|herot|heros|footer)/);
+  assert.doesNotMatch(css, /data-fairy-(brandsub|herot|heros|footer)/);
+  assert.doesNotMatch(source, /高级 · 文案|品牌副标题|heroTitleA|heroTitleB|heroTitleC|heroSub|footerLabel/);
+  assert.doesNotMatch(source, /fairySettings\.placeholder/);
+  // The copy itself is still rendered from the constants.
+  assert.match(source, /const BRAND_SUB = 'Ⅲ型总序式集成泛用人工智能'/);
+  assert.match(source, /HERO_COPY\.titleB/);
+  assert.match(source, /HERO_COPY\.placeholder/);
   assert.doesNotMatch(source, /data-fairy-actions/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'), /data-fairy-actions/);
+  assert.doesNotMatch(css, /data-fairy-actions/);
   // Grid + grain are one four-way control, not two switches.
   assert.match(source, /const setBackdrop = \(value\) => update\(\{/);
   // The three home panels are one row of chips, and the switch that used to be
@@ -311,10 +319,13 @@ await test('Workspace view client: wraps setItem, posts the native store writes,
   cleanups.forEach((fn) => fn());
   assert.doesNotMatch(String(Storage.prototype.setItem), /fairyWorkspaceViewSync|workspace-view/);
 });
-await test('Master switch: off mounts only the re-enable card, no skin or view sync', () => {
+await test('Master switch: one component, off renders the same switch inline', () => {
   assert.match(source, /enabled: true,/);
-  assert.match(source, /function FairyDisabledCard\(\)/);
-  assert.match(source, /if \(!enabled\) \{[\s\S]{0,600}FairyDisabledCard/);
+  assert.match(source, /function FairyMasterSwitch\(/);
+  // The old standalone "Fairy 皮肤 / 启用皮肤" card is gone; both states are
+  // the same row, the off state only switches to inline styling.
+  assert.doesNotMatch(source, /FairyDisabledCard|FairyDisabledSwitch|Fairy 皮肤|启用皮肤/);
+  assert.match(source, /if \(!enabled\) \{[\s\S]{0,800}FairyMasterSwitch/);
   assert.match(source, /ROOT\.setAttribute\('data-fairy-disabled', '1'\)/);
   // All skin machinery must live AFTER the early return, not before it.
   const gate = source.indexOf("if (!enabled) {", source.indexOf('function apply(ctx)'));
@@ -326,15 +337,46 @@ await test('Master switch: off mounts only the re-enable card, no skin or view s
   // The old per-browser switch is gone; only the URL override survives.
   assert.doesNotMatch(source, /localStorage\.getItem\('dsh-fairy-skin'\)/);
   assert.match(source, /const override = search\.get\('fairy'\) \|\| hash\.get\('fairy'\)/);
-  // Turning off from the full settings card writes the host setting + reloads.
-  const master = between("        section('master'", "        section('fx'");
-  assert.match(master, /writeFairySettings\(\{ enabled: false \}\)/);
+  // One component flips both ways: one write, one 400ms reload.
+  const master = between('    function FairyMasterSwitch(', '    // The host can keep retained');
+  assert.match(master, /writeFairySettings\(\{ enabled: !enabled \}\)/);
   assert.match(master, /window\.location\.reload\(\)/);
+  assert.match(master, /\}, 400\);/);
+  assert.match(master, /关闭后所有设备回到原生界面/);
+  assert.match(master, /enabled \? '开' : '关'/);
+  assert.match(source, /h\(FairyMasterSwitch, \{ enabled: true \}\)/);
+  assert.match(source, /id: 'fairy', order: 24, label: \(\) => 'Fairy' \},\s+FairyMasterSwitch\)\)\)/);
   const host = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
   assert.match(host, /enabled: \{ kind: 'bool' \}/);
   assert.match(host, /const enabled = readSettings\(\)\.settings\.enabled !== false/);
   assert.match(host, /if \(enabled\) \{\s*const early = readEarly\(\);/);
   assert.match(host, /const workspaceView = enabled \? readWorkspaceView\(\)\.view : null/);
+});
+await test('Sidebar panel entries share one icon and one registrar', () => {
+  assert.doesNotMatch(source, /FairySessionManagerNavIcon|FairyTodoNavIcon/);
+  assert.match(source, /function FairyNavIcon\(\{ kind, size \} = \{\}\)/);
+  assert.match(source, /const FAIRY_NAV_ICON_SHAPES = \{/);
+  assert.match(source, /const registerPanelEntry = \(\{ id, label, order, icon, page \}\) => \{/);
+  assert.match(source, /registerPanelEntry\(\{ id: 'session-manager', label: '会话与工作区', order: 24, icon: 'sessions'/);
+  assert.match(source, /registerPanelEntry\(\{ id: 'fairy-todos', label: '待办', order: 26, icon: 'todos'/);
+  // Both main pages keep their old keys.
+  assert.match(source, /register\('main', page, \{ key: id \}\)/);
+});
+await test('Balance lists available providers; no off slot, tooltip or persistence', () => {
+  assert.doesNotMatch(source, /BALANCE_CYCLE|BALANCE_KEY|balanceProvider|balanceTitle|readBalanceProvider/);
+  // Startup asks the host which credentials exist, with no provider argument.
+  assert.match(source, /window\.fetch\('\/fairy-skin\/balance', \{ credentials: 'same-origin', cache: 'no-store' \}\)/);
+  assert.match(source, /data\.ok === true && Array\.isArray\(data\.providers\)/);
+  assert.match(source, /entry\.id === id && entry\.available === true/);
+  // One provider is fixed; two providers only switch when clicked.
+  assert.match(source, /const switchable = providers\.length > 1/);
+  assert.match(source, /if \(!switchable\) return/);
+  // Loading and failure are distinguishable; failure never paints dots.
+  assert.match(source, /failed \? '—' : \(loading \|\| !value\) \? '···'/);
+  // No hover title remains in the balance button, and its text no longer
+  // depends on a footer-label setting.
+  const balance = between('    function FairyBalanceAction()', '    function FairyFooterBalanceAction');
+  assert.doesNotMatch(balance, /title:|footerLabel/);
 });
 await test('Compact tablet uses the native send, not the 232px wing proxy', () => {
   const block = between('      const updateRunningFlag =', '      const syncComposerStructure =');
@@ -499,7 +541,7 @@ await test('Composer boot gate is idempotent: no one-shot deadline can leave it 
   // any fixed deadline (slow phone load, restored session, route change), and
   // when it did the gate never opened: invisible composer, no STOP button.
   assert.match(source, /const revealGate = \(\) => \{\s*if \(ROOT\.hasAttribute\('data-fairy-ready'\)\) return true;/);
-  assert.match(source, /const gatePolls = \[[^\]]+\]\.map\(\(delay\) => window\.setTimeout\(revealGate, delay\)\)/);
+  assert.match(source, /      revealGate\(\);\n      let gateObserver = null;/);
   assert.match(source, /new MutationObserver\(\(\) => \{ if \(revealGate\(\)\) dropGateObserver\(\); \}\)/);
   assert.match(source, /if \(left\.isConnected && right\.isConnected\) revealGate\(\);/);
   assert.doesNotMatch(source, /const gateFallback = window\.setTimeout\(revealGate, /);
@@ -786,6 +828,28 @@ await test('Touch focus permission is scoped to editor intent and revoked after 
   assert.match(queue, /writeComposerText\(''\);\s*suppressFocusAfterSend\(\);/);
   for (const fn of cleanups) fn();
 });
+await test('Recall offers remove only while the prompt is still a pending occurrence', () => {
+  // The Host's inbox projection has two pending seats: next-turn (queued) and
+  // next-step (steering). A recall that watches only next-turn misses every
+  // steering prompt, which is the common case on this profile.
+  assert.match(source, /value\['next-turn'\]/);
+  assert.match(source, /value\['next-step'\]/);
+  assert.match(source, /binding\.session\.updateQueue\(item\.id, \{ kind: 'remove' \}\)/);
+  // The row disappearing is the only deadline: a steering prompt can wait
+  // through a long tool call, so a fixed 6s timeout must not remove the offer.
+  assert.doesNotMatch(source, /setTimeout\(hideRecall, 6000\)/);
+  assert.match(source, /const fresh = rows\.filter\(/);
+  // The affordance anchors to the gutter left of the sent bubble, not a fixed
+  // strip above the composer; the bubble is the only reliable anchor.
+  assert.match(source, /querySelectorAll\('\[data-chat-flow-kind="user"\]'\)/);
+  assert.match(source, /rect\.left - size\.width - 8/);
+  // Sending while a turn runs puts the native primary into STOP; that click
+  // must not arm a recall.
+  assert.match(source, /!ROOT\.hasAttribute\('data-fairy-running'\)/);
+  // A successful recall restores the text only into an empty composer.
+  assert.match(source, /item\.text && !readComposerText\(\)\.trim\(\)/);
+  assert.match(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'), /\.fairy-recall\b/);
+});
 await test('Optimizer writes through host setDraft: no focus, works before any editor tap', async () => {
   // The optimizer must write into Lexical via the slot's inputActions.setDraft,
   // not via input.focus() + execCommand. The DOM path pops the IME and is
@@ -835,6 +899,11 @@ await test('Fairy map engine stays host-owned, credential-safe and free-form', (
   assert.match(source, /type: 'password', value,/);
   assert.match(source, /keyRow\('高德 Web 服务 Key', amapKey/);
   assert.match(source, /keyRow\('腾讯位置服务 Key', tencentKey/);
+  // The Host compiles tool schemas at definition time and rejects any object
+  // without an explicit additionalProperties, which would silently unregister
+  // all four fairy_map_* tools instead of failing loudly.
+  const mapTools = fs.readFileSync(path.join(root, 'lib/map-engine/tools/consolidated.js'), 'utf8');
+  assert.match(mapTools, /data: \{ type: 'object', additionalProperties: true \}/);
   assert.match(source, /body\[provider === 'tencent' \? 'clearTencentKey' : 'clearAmapKey'\] = true/);
   assert.doesNotMatch(source, /localStorage\.setItem\(SETTINGS_KEY, JSON\.stringify\(\{[^}]*amapKey/);
   const skill = fs.readFileSync(path.join(root, 'lib/fairy-map-skill.md'), 'utf8');
@@ -862,6 +931,10 @@ await test('GenUI host is vendored and panel contract is inline-only', () => {
   assert.match(genuiBridgeSource, /from '\.\/genui-host\.js'/);
   assert.match(genuiBuildSource, /panelRenderOld/);
   assert.match(genuiBuildSource, /sidechatPanelSkipOld/);
+  // React 19 Host (DSH 0.2.3-alpha.3): the vendored react-dom 18 must never be
+  // instantiated, or the whole GenUI module fails to materialise.
+  assert.match(genuiBuildSource, /reactDomModuleOld/);
+  assert.match(builtClientSource, /ps=u\(\(t=>\{t\.exports=e\("react-dom"\);return;/);
   assert.match(builtClientSource, /function dS\(e,t,n\)\{let r=lS\(e,n\);return r===null\?null:uS\(t,n,r\)\}/);
   assert.doesNotMatch(builtClientSource, /if\(l===null\|\|l\.panel===!0\)continue;/);
   const skill = fs.readFileSync(path.join(root, 'vendor/genui/SKILL.md'), 'utf8');
@@ -882,7 +955,7 @@ await test('Composer card is opaque and typed text is capped inside its scroll b
 await test('Todo projects come from real workspaces before legacy stored names', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
   const context = vm.createContext({ Date });
-  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyProjectTodos, fairyBoardProjects, fairyValidDate };', context);
+  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyProjectTodos, fairyValidDate };', context);
   const data = {
     workspaces: [
       { id: 'w-a', title: '自定义标题', path: '/work/alpha', project: 'alpha' },
@@ -901,10 +974,10 @@ await test('Todo projects come from real workspaces before legacy stored names',
   assert.equal(context.fns.fairyValidDate('2026-02-30'), false);
 });
 
-await test('Home project board keeps real projects; 0%/100% follow the todo list', () => {
+await test('Home project board renders only projects that own todo rows', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
   const context = vm.createContext({ Date });
-  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyBoardProjects };', context);
+  vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects };', context);
   const data = {
     workspaces: [
       { id: 'zero', project: 'zero', path: '/work/zero' },
@@ -918,14 +991,95 @@ await test('Home project board keeps real projects; 0%/100% follow the todo list
       { project: 'invalid', percent: 'NaN' },
     ],
   };
-  // The helper no longer filters by percentage: a 0% or 100% project still has
-  // a todo list, and the panel draws that list's own 0/100%.
-  assert.deepEqual(Array.from(context.fns.fairyBoardProjects(data), (item) => item.project), ['zero', 'active', 'done', 'invalid']);
+  // The panel is driven by todo rows, not by percentage: 0%/100% both count.
   assert.deepEqual(Array.from(context.fns.fairyTodoProjects(data), (item) => item.project), ['zero', 'active', 'done', 'invalid']);
-  assert.match(source, /fairyBoardProjects\(data\)\s*\n\s*\.filter\(\(info\) => Number\(info\.todosTotal\) > 0/);
+  // Only projects that own a todo line earn a panel; the session column then
+  // spans the full row when no project panel exists.
+  assert.match(source, /const ongoingProjects = projectsInfo/);
+  assert.match(source, /\.filter\(\(info\) => info\.todosTotal > 0\)/);
   assert.match(source, /const pane = ongoingProjects\.find/);
-  // No todo row means no task bar — never a borrowed session percentage.
-  assert.match(source, /无任务条/);
+  assert.match(source, /item\.origin === 'agent'/);
+  assert.match(source, /className: 'fairy-home-agent'/);
+});
+
+await test('Home never drops a running/unread live Session behind the scan cache', () => {
+  // A new conversation can be created and finish inside the 5-minute scan
+  // window; the cached rows alone would omit it.
+  assert.match(homeSource, /async function overlayLiveSessions/);
+  assert.match(homeSource, /await overlayLiveSessions\(ctx, scan\)/);
+  assert.match(homeSource, /if \(!running && !recent\) continue/);
+  // Appended bytes are the unread signal; a touched but unmodified log is not.
+  assert.match(homeSource, /return logSize > cursorSize/);
+  assert.match(homeSource, /cursorSize <= 0/);
+  // The client acknowledges the conversation it is watching, so it cannot
+  // resurface as unread after the owner leaves Home.
+  assert.match(source, /const ackLiveRead = \(force = false\) =>/);
+  assert.match(source, /session-version\?id=/);
+  assert.match(source, /op: 'seen', sessionId, version/);
+  assert.match(source, /ackLiveRead\(\)/);
+  assert.match(source, /ackLiveRead\(true\)/);
+});
+
+await test('Home marks a stale scan and exposes retry instead of pretending it is fresh', () => {
+  assert.match(homeSource, /function scanStale\(\)/);
+  assert.match(homeSource, /lastScanFailedAt > scanCache\.at/);
+  assert.match(homeSource, /data\.stale = scanStale\(\)/);
+  assert.match(source, /next\.stale === true/);
+  assert.match(source, /className: 'fairy-home-stale'/);
+  assert.match(source, /fairy-home-stale-retry/);
+  assert.match(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'), /\.fairy-home-stale/);
+});
+
+await test('Home rows follow v2 rank, tree and no-tree progress rules', () => {
+  const code = between('function fairyPathBasename', '/**\n     * One composer');
+  const context = vm.createContext({ Date, Number, String, Math });
+  vm.runInContext(code + '\nglobalThis.f = { fairyRowRunning, fairyRowHasTree, fairyRowPercent, fairyCompareRows };', context);
+  const f = context.f;
+  assert.equal(f.fairyRowRunning({ phase: 'running' }), true);
+  assert.equal(f.fairyRowRunning({ running: true }), true);
+  assert.equal(f.fairyRowRunning({ phase: 'finished', running: true }), false);
+  assert.equal(f.fairyRowHasTree({ hasTree: true, parts: null }), true);
+  assert.equal(f.fairyRowHasTree({ hasTree: false, progress: 42 }), false);
+  assert.equal(f.fairyRowHasTree({ progress: null }), false);
+  assert.equal(f.fairyRowHasTree({ parts: { done: 1 } }), true);
+  assert.equal(f.fairyRowPercent({ hasTree: true, percent: 42, progress: 42.4 }), 42);
+  assert.equal(f.fairyRowPercent({ hasTree: false, phase: 'running', percent: 0 }), 0);
+  assert.equal(f.fairyRowPercent({ hasTree: false, phase: 'finished', percent: 100 }), 100);
+  // Fallback order: finished-and-unread (newest finish first) → running →
+  // everything else, each by newest log when no finishedAt is known.
+  const rows = [
+    { id: 'run', phase: 'running', log: { ms: 900 } },
+    { id: 'old', phase: 'finished', unread: true, finishedAt: 100, log: { ms: 500 } },
+    { id: 'new', phase: 'finished', unread: true, finishedAt: 300, log: { ms: 400 } },
+    { id: 'rest', phase: 'finished', log: { ms: 50 } },
+  ];
+  assert.deepEqual(rows.slice().sort(f.fairyCompareRows).map((row) => row.id), ['new', 'old', 'run', 'rest']);
+  const ranked = [{ id: 'b', rank: 1 }, { id: 'a', rank: 0 }];
+  assert.deepEqual(ranked.slice().sort(f.fairyCompareRows).map((row) => row.id), ['a', 'b']);
+  const style = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.doesNotMatch(style, /fairy-home-finish/);
+  assert.match(style, /fairy-home-bar\.is-flat/);
+  assert.match(source, /className: 'fairy-home-notree'/);
+});
+
+await test('Home board polls by run state, acknowledges reads optimistically and hides empty boards', () => {
+  assert.match(source, /const HOME_RUNNING_REFRESH_MS = 10000/);
+  assert.match(source, /sort\(fairyCompareRows\)/);
+  assert.match(source, /event\.key === 'Enter' \|\| event\.key === ' '/);
+  assert.match(source, /tabIndex: 0/);
+  assert.match(source, /anyRunning \? HOME_RUNNING_REFRESH_MS : HOME_REFRESH_MS/);
+  assert.match(source, /seenFloor\.current\.set\(row\.id, version\)/);
+  assert.match(source, /fairyHomeAct\(\{ op: 'seen', sessionId: row\.id, version \}\)/);
+  assert.match(source, /标记已读失败，请重试/);
+  assert.match(source, /sessions: \[\.\.\.\(current\.sessions \|\| \[\]\), row\]/);
+  assert.match(source, /className: 'fairy-home-skel'/);
+  assert.match(source, /加载失败，重试/);
+  assert.match(source, /if \(!hasContent\) return null/);
+  assert.match(source, /const personalBuckets = \[/);
+  // The personal ring must not be dragged down by open overdue rows.
+  assert.match(source, /const personalScored = personalAll\.filter\(\(item\) => item\.due === today \|\| item\.due === personalTomorrow\)/);
+  assert.match(source, /filter\(\(item\) => !item\.done && item\.due\)/);
+  assert.doesNotMatch(source, /homeCache/);
 });
 
 await test('Every todo add entry point shares one accessible portal composer', () => {
@@ -941,8 +1095,16 @@ await test('Every todo add entry point shares one accessible portal composer', (
   assert.match(dialog, /op: 'batch'/);
   assert.match(dialog, /草稿已保留/);
   assert.equal((source.match(/h\(FairyTodoDialog/g) || []).length, 2, 'home and todo page share the same component');
-  assert.equal((source.match(/className: 'fairy-home-addentry'/g) || []).length, 3, 'home personal, project and empty-state entries open the composer');
-  assert.match(source, /const showPersonal = prefs\.showPersonal !== false && personal\.length > 0/);
+  assert.equal((source.match(/className: 'fairy-home-addentry'/g) || []).length, 2, 'home personal and project entries open the composer');
+  assert.match(source, /const showPersonal = prefs\.showPersonal !== false && personalCount > 0/);
+  // R6: one form, no tabs, no leading-date parsing, batched validation.
+  assert.doesNotMatch(dialog, /role: 'tablist'/);
+  assert.doesNotMatch(dialog, /批量导入/);
+  assert.doesNotMatch(dialog, /line\.match\(/);
+  assert.match(dialog, /rows,/);
+  assert.match(dialog, /const items = values\.map\(\(line\) => \(\{ text: line, due \}\)\)/);
+  assert.match(dialog, /单个待办|一行一条/);
+  assert.doesNotMatch(source, /initialMode/);
   assert.match(source, /\.filter\(\(name\) => fairyProjectTodos\(data, name\)\.length > 0\)/);
   assert.match(source, /personalAll\.length > 0 \? section\('', personalAll, null\) : null/);
   assert.match(source, /className: 'fairy-home-addtodo'/);
@@ -1125,11 +1287,12 @@ await test('Feishu calendar OAuth keeps secrets host-side and uses idempotent al
   assert.match(calendar, /remote\.status !== 'cancelled'/);
   // A deleted / cancelled Feishu event deletes the local todo; the old code
   // bumped the generation and recreated the event on the next pass.
-  assert.match(calendar, /const index = Array\.isArray\(list\) \? list\.findIndex/);
-  assert.match(calendar, /list\.splice\(index, 1\)/);
+  assert.match(calendar, /current\.personal\.findIndex/);
+  assert.match(calendar, /current\.personal\.splice\(index, 1\)/);
   assert.match(calendar, /delete events\[item\.id\]/);
   assert.match(calendar, /calendarRemoteFields\(remote, scope\)/);
-  assert.match(calendar, /writeHomeStore\(store\)/);
+  assert.match(calendar, /updateHomeStore\(/);
+  assert.doesNotMatch(calendar, /writeHomeStore/);
   assert.match(calendar, /pulled, total: wanted\.length/);
   assert.match(calendar, /const wanted = \(store\.personal \|\| \[\]\)/);
   assert.doesNotMatch(calendar, /flatten\(store\)/);

@@ -5,7 +5,23 @@ description: 读写 Fairy 首页待办（个人待办 + 按工作区归类的项
 
 # Fairy todos
 
-Todos live in one JSON file written by the Fairy skin host:
+**Prefer the `fairy_todo` tool.** It writes the same store as the UI, marks the
+entry as Agent, and never guesses the project:
+
+| action | args | effect |
+| --- | --- | --- |
+| `add` | `text` (1–200 chars), `due?` (`YYYY-MM-DD`) | append to the current workspace project, `origin: 'agent'` |
+| `complete` | `id` | set `done: true` (idempotent); only ids from the current project |
+| `list` | — | every entry of the current project |
+
+The project is derived from the Session working directory
+(`exec.agent.session.header.cwd`) through the live workspace registry — the same
+normalisation the home board uses. A cwd that is not a registered workspace is
+rejected and the result echoes the projects that are allowed; tell the user to
+open the conversation inside one of those workspace folders, and do not write
+the file by hand to work around it.
+
+Todos are stored in one JSON file written by the Fairy skin host:
 
 ```
 ~/.dsh/storages/fairy-skin/home.json
@@ -16,15 +32,15 @@ Shape:
 ```json
 {
   "personal": [
-    { "id": "uuid", "text": "≤200 chars", "done": false, "due": "", "createdAt": 1795940000000 }
+    { "id": "uuid", "text": "≤200 chars", "done": false, "due": "", "origin": "user", "createdAt": 1795940000000, "updatedAt": 1795940000000 }
   ],
   "projects": {
-    "dsh-fairy-skin": [ { "id": "uuid", "text": "…", "done": false, "due": "", "createdAt": 0 } ]
+    "dsh-fairy-skin": [ { "id": "uuid", "text": "…", "done": false, "due": "", "origin": "agent", "createdAt": 0, "updatedAt": 0 } ]
   },
   "feishuIds": ["uuid"],
   "prefs": {
     "showSessions": true, "showPersonal": true, "showProject": true,
-    "showDone": false, "sort": "due", "defaultProject": ""
+    "sort": "due", "defaultProject": ""
   }
 }
 ```
@@ -32,13 +48,18 @@ Shape:
 ## Invariants
 
 - **A project is a workspace**: the key under `projects` is the basename of the workspace directory (the session `cwd`), e.g. `/home/ubuntu/Work/my-project` → `my-project`. The UI reads the live workspace registry; never hardcode a project name.
+- `origin` is `'user'` or `'agent'`; a missing value means `user` (older files). Only the `fairy_todo` tool writes `agent`; the home board shows an「Agent」badge for those rows.
 - Keep `id` and `createdAt`; never renumber or reuse ids. Generate ids with `crypto.randomUUID()` when adding.
-- `done: true` items stay in the list, so history survives. `showDone` only controls whether the home 会话任务 board keeps conversations finished more than two days ago; the 待办 page filters finished items itself.
+- `done: true` items stay in the list, so history survives. The 待办 page filters finished items itself; the home board only shows unfinished personal items and never shows finished ones.
 - `text` is plain text, one line, ≤200 characters. No markdown.
+- `updatedAt` is the last-write millisecond timestamp used for conflict resolution with the Feishu mirror. Set it on every mutation.
 - Never touch `prefs` unless the user asked about what the home page shows.
 - Write atomically: write a temp file in the same directory, then rename over `home.json`. The host reads it on every request, so a partial write would be served.
+- `complete` is idempotent and scoped to the current project; do not complete an id from another project.
 
-## Recipes
+## Recipes (fallback: only when `fairy_todo` is unavailable)
+
+Personal todos have no tool action; use the file recipe below.
 
 Add personal:
 
@@ -47,8 +68,10 @@ python3 - <<'PY'
 import json, os, time, uuid
 p = os.path.expanduser('~/.dsh/storages/fairy-skin/home.json')
 data = json.load(open(p))
+now = int(time.time() * 1000)
 data.setdefault('personal', []).append({
-    'id': str(uuid.uuid4()), 'text': '交季度报销', 'done': False, 'due': '', 'createdAt': int(time.time() * 1000),
+    'id': str(uuid.uuid4()), 'text': '交季度报销', 'done': False, 'due': '',
+    'origin': 'user', 'createdAt': now, 'updatedAt': now,
 })
 tmp = p + '.tmp'
 json.dump(data, open(tmp, 'w'), ensure_ascii=False, indent=2)
@@ -56,9 +79,14 @@ os.replace(tmp, p)
 PY
 ```
 
-Add to the current workspace's project: same, but `data.setdefault('projects', {}).setdefault('<basename of cwd>', []).append(...)`.
+Add to the current workspace's project (same, but
+`data.setdefault('projects', {}).setdefault('<basename of cwd>', []).append(...)`
+and `origin: 'user'`). Do not invent a project key that is not a registered
+workspace.
 
-Complete an item: find by fuzzy text match inside the right list, set `done = true`.
+Complete an item: find by `id` inside the right list, set `done = true` and
+`updatedAt = now`. Prefer the tool's `complete`, which is idempotent and scoped
+to the current project.
 
 ## HTTP surface (what the UI uses)
 
@@ -68,13 +96,14 @@ the same route as `POST` with `{ op, … }`:
 
 | op | body | note |
 | --- | --- | --- |
-| `add` | `scope`, `project?`, `text`, `due?` | one item |
+| `add` | `scope`, `project?`, `text`, `due?`, `origin?` | one item; `origin:'agent'` is what the tool sends |
 | `batch` | `scope`, `project?`, `items: [{text, due}]` | a whole plan in one write |
 | `toggle` | `scope`, `project?`, `id`, `done` | |
 | `remove` | `scope`, `project?`, `id` | |
 | `due` / `edit` | `scope`, `project?`, `id`, `due` / `text` | |
 
-Prefer the file; use HTTP only when a session must drive the live board.
+Project todos: prefer the `fairy_todo` tool. Use HTTP only when a session must
+drive the live board and the tool is unavailable (e.g. personal lists).
 
 ## Long-term plan: one node at a time
 
@@ -91,9 +120,9 @@ curl -s -b "$JAR" -H 'content-type: application/json' -H "origin: $ORIGIN" \
     {"text":"节点5 飞书同步","due":"2026-12-05"}]}'
 ```
 
-In the UI: 待办 → 「新建待办」→「批量导入」, or a group's 「＋ 添加」.
-Paste lines, each optionally prefixed with `2026-12-02` or `12/2`; the year
-defaults to today's year. Home personal/project entries open the same dialog.
+In the UI: 待办 → 「新建待办」 (one form: 内容 / 归属 / 截止日期), or a group's
+「＋ 添加」. Each line in the content box becomes one node; the single date
+applies to the whole batch. Home personal/project entries open the same dialog.
 
 ## Feishu Bitable sync (two-way, last writer wins)
 

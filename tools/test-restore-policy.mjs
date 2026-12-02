@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { readClientBody } from './parts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = readFileSync(path.join(root, 'src/client/index.js'), 'utf8');
+const source = readClientBody(root);
 const start = source.indexOf('const fairyShouldRestoreSession =');
 const end = source.indexOf('/**', start);
 assert.ok(start > 0 && end > start, 'fairyShouldRestoreSession present in the client source');
