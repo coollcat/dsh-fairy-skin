@@ -389,6 +389,10 @@ await test('Compact tablet uses the native send, not the 232px wing proxy', () =
   assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \[data-fairy-composer\]\[data-fairy-send-mode="native"\] \.fairy-send \{ display: none !important; \}/);
   assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \[data-fairy-composer\]\[data-fairy-send-mode="native"\] \.uV2eYG_primary \{ display: inline-flex !important; \}/);
   assert.match(css, /\[data-fairy-send-mode="fairy"\] \.uV2eYG_primary \{ display: none !important; \}/);
+  // The proxy must occupy the native send slot, not the old fixed 232px that
+  // overlapped the right-slot button on every common wing width.
+  assert.match(css, /\[data-fairy-send-mode="fairy"\] \.fairy-send \{[\s\S]{0,600}right: calc\(var\(--fairy-wing-r\) \+ 12px\) !important;/);
+  assert.doesNotMatch(css, /\.fairy-send \{[^}]*right: 232px/);
   const compactSync = between('      const syncCompact =', '      // The sidebar and the composer seat');
   assert.match(compactSync, /if \(was !== compact\) \{\s*if \(composerCard\) updateRunningFlag\(composerCard\);/);
 });
@@ -526,9 +530,12 @@ await test('Visible primary composer wins over hidden and embedded cards', () =>
   assert.equal(c.visibleId(), '', 'sessionless hero never borrows the embedded child id');
   assert.match(source, /const optimizeSessionId = \(\) => \{\s*const fromDom = findVisibleConversationId\(\);/);
   assert.doesNotMatch(source, /const fromDom = document\.querySelector\('\[data-conversation-session\]'\)/);
-  assert.match(source, /revealGate\(\);\s*syncSurfaceFlags\(\);/);
   const structure = between('      const syncComposerStructure =', '      // Values are written only');
-  assert.ok(structure.indexOf('revealGate()') < structure.indexOf('ensureWings(card)'), 'gate releases before decoration');
+  // The column layout is decided before decoration, and the gate opens only
+  // after the card is marked, so the first visible frame is the final one.
+  assert.ok(structure.indexOf('data-fairy-compact') < structure.indexOf('ensureWings(card)'), 'compact decided before decoration');
+  assert.ok(structure.indexOf('revealGate()') > structure.indexOf('ensureWings(card)'), 'gate opens after decoration');
+  assert.match(structure, /card\.setAttribute\(COMPOSER_ATTR, ''\);\s*\n\s*revealGate\(\);/);
   assert.match(structure, /try \{\s*ensureWings\(card\);\s*\} catch \(error\) \{[\s\S]{0,180}return;/);
   assert.match(source, /if \(composerCardNode\(\) !== composerCard\) \{[\s\S]{0,320}syncComposerStructure\(\);/);
   assert.match(source, /composerCardNode\(\) !== composerCard\s*\n\s*\|\| !composerCard/);
@@ -541,10 +548,16 @@ await test('Composer boot gate is idempotent: no one-shot deadline can leave it 
   // any fixed deadline (slow phone load, restored session, route change), and
   // when it did the gate never opened: invisible composer, no STOP button.
   assert.match(source, /const revealGate = \(\) => \{\s*if \(ROOT\.hasAttribute\('data-fairy-ready'\)\) return true;/);
-  assert.match(source, /      revealGate\(\);\n      let gateObserver = null;/);
+  assert.match(source, /      revealGate\(\);\n      \/\/ Safety net only[\s\S]{0,260}const gateWatchdog/);
   assert.match(source, /new MutationObserver\(\(\) => \{ if \(revealGate\(\)\) dropGateObserver\(\); \}\)/);
   assert.match(source, /if \(left\.isConnected && right\.isConnected\) revealGate\(\);/);
   assert.doesNotMatch(source, /const gateFallback = window\.setTimeout\(revealGate, /);
+  // ...but a mounted card must never stay hidden if decoration keeps failing.
+  assert.match(source, /const gateWatchdog = window\.setTimeout\(\(\) => \{/);
+  // The probe must accept a card that is hidden only by this gate, or
+  // decoration (and the marker that opens it) can never run.
+  assert.match(source, /const bootGated = typeof node\.hasAttribute === 'function'/);
+  assert.match(source, /node\.hasAttribute\('data-composer-card'\) && !ROOT\.hasAttribute\('data-fairy-ready'\)/);
 });
 await test('Conversation phase changes re-select the composer without waiting for heartbeat', () => {
   const observerStart = source.indexOf('      const observer = new MutationObserver((records) => {\n        let structural');
@@ -607,7 +620,7 @@ await test('IME lift measures the signed composer gap to the visual viewport bot
 await test('Composer outer gutters are zero on every side and responsive state', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /@media \(min-width: 601px\) \{[\s\S]{0,260}\[data-fairy-composer-root\] \{[\s\S]{0,220}padding-left: 0 !important; padding-right: 0 !important;/);
-  assert.match(css, /@media \(max-width: 600px\) \{[\s\S]{0,260}\.wSkVaW_composerSeat \{[\s\S]{0,180}padding-left: 0 !important;\s*padding-right: 0 !important;/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.wSkVaW_composerSeat \{[\s\S]{0,120}padding-left: 0 !important; padding-right: 0 !important;/);
   assert.match(css, /html\[data-fairy-surface="hero"\] \.wSkVaW_composerStack \{ padding: 0 !important; \}/);
   assert.match(css, /html\[data-fairy-surface="hero"\] \.wSkVaW_composerSeat \{ padding: 0 !important; \}/);
   assert.match(css, /canonical bottom rule[\s\S]{0,420}\[data-fairy-composer\] \{\s*padding-bottom: 0 !important;\s*margin-bottom: 0 !important;/);
@@ -913,12 +926,15 @@ await test('Fairy map engine stays host-owned, credential-safe and free-form', (
   // Detail docs are separate skills: the core file must stay small enough to load
   // on every map task, and must route to them instead of inlining their content.
   assert.ok(skill.length < 8000, `core map skill stays slim (${skill.length} chars)`);
-  for (const detail of ['amap', 'tencent', 'export']) {
-    const file = path.join(root, 'lib', `fairy-map-${detail}.md`);
-    assert.ok(fs.existsSync(file), `detail skill ${detail} ships`);
-    assert.match(skill, new RegExp(`fairy-map-${detail}`), `core skill routes to ${detail}`);
+  // Detail docs are plain reference markdown under fairy-map/, resolved from the
+  // skill's resourceBase; travel planning routes to its own checklist document.
+  for (const detail of ['amap', 'tencent', 'export', 'util', 'travel-plan']) {
+    const file = path.join(root, 'lib', 'fairy-map', `${detail}.md`);
+    assert.ok(fs.existsSync(file), `reference doc fairy-map/${detail}.md ships`);
+    assert.match(skill, new RegExp(`fairy-map/${detail}`), `core skill routes to ${detail}`);
   }
-  assert.match(genuiBridgeSource, /FAIRY_MAP_DETAIL_SKILLS/);
+  assert.match(skill, /13 项验收单/, 'travel planning routes through the acceptance checklist');
+  assert.match(genuiBridgeSource, /travel-plan\.md/);
 });
 await test('GenUI client disposer and optional service gates are correct', () => {
   assert.match(source, /disposeGenui = genuiModule\.apply\(ctx\)/);
@@ -941,7 +957,75 @@ await test('GenUI host is vendored and panel contract is inline-only', () => {
   assert.match(skill, /通道有两条/);
   assert.match(skill, /不要设置 `panel` 或 `append`/);
   assert.match(skill, /render_ui/);
+  // `choices` must never render selectable rows without a send button: the
+  // client falls back to a default label whenever `action` exists, and the
+  // model-facing skill copy spells the pairing rule out.
+  assert.match(genuiBuildSource, /choicesButtonOld/);
+  assert.match(builtClientSource, /!c&&\(e\.submit!==void 0&&e\.submit!==``\|\|!l\)&&\(0,_\.jsx\)\(`button`/);
+  assert.match(builtClientSource, /"block\.choices\.send":`发送`/);
+  assert.match(builtClientSource, /"block\.choices\.send":`Send`/);
+  const genuiSkillPatched = fs.readFileSync(path.join(root, 'lib/genui-SKILL.md'), 'utf8');
+  assert.match(genuiSkillPatched, /`submit`（提交按钮文案）与 `action` 必须成对给出/);
+  const genuiHostPatched = fs.readFileSync(path.join(root, 'lib/genui-host.js'), 'utf8');
+  assert.match(genuiHostPatched, /resolve\(moduleDirectory, "genui-SKILL\.md"\)/);
 });
+await test('Left-slot plugin chips wear a Fairy shell without losing their state', () => {
+  // 记忆开关 / 自动回复 register into `conversation.input.left`. Their state is
+  // carried by their own colours (`data-state="on"` tint, inline dot colour), so
+  // the Fairy chip shell is applied to the occupant wrapper and the inner button
+  // is only normalised — never repainted, or the state disappears.
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.match(css, /\[data-slot="conversation\.input\.left"\] > \* \{[\s\S]{0,400}border-radius: 7px !important; border: 1px solid var\(--fairy-line-2\) !important;/);
+  const buttonRules = [...css.matchAll(/\[data-slot="conversation\.input\.left"\] > \[data-slot-item\] > button[^{]*\{([^}]*)\}/g)]
+    .map((m) => m[1])
+    // Only the chip normalisation rule — phone blocks also mention this button
+    // and must keep their own sizing declarations.
+    .filter((body) => body.includes('border: 0 !important'));
+  assert.ok(buttonRules.length > 0, 'left-slot inner button rules exist');
+  for (const body of buttonRules) {
+    assert.doesNotMatch(body, /background\s*:/, 'inner button background belongs to the plugin');
+    assert.match(body, /color: inherit !important;/, 'inner button inherits the shell colour');
+  }
+  // alpha.2+ wraps every list entry in `[data-slot-item]`; a `> div` rule now
+  // addresses that wrapper and silently strips the shell (border/fill) the
+  // chip is supposed to wear. Keep the strip off the wrapper.
+  assert.doesNotMatch(css, /data-slot="conversation\.input\.left"\] > div/);
+  // Composite widgets (armory's quick menu = chip + trigger) keep their own
+  // width; squashing the container to 28px stacked the two on top of each other.
+  assert.match(css, /\.dsh-mcp-quick \{ width: auto !important; height: 28px !important; \}/);
+  assert.doesNotMatch(css, /\.dsh-mcp-quick,\s*\nhtml\[data-fairy-skin="on"\] \.dsh-mcp-quick-trigger \{ width: 28px/);
+  // The right cluster is Fairy's own action seat, so stripping its frame stays.
+  assert.match(css, /\[data-slot="conversation\.input\.right"\] > \[data-slot-item\] > button \{\n  border: 0 !important; background: transparent !important;/);
+});
+
+await test('Host voice-input seat keeps both states and hides the tool row while recording', () => {
+  // The mic lives in `conversation.input.activity`; Fairy only places the Host
+  // seat. The Host hides the tool row and `standardControls` with `hidden`, and
+  // `display: grid !important` would defeat that, so both need an explicit rule.
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  // Fixed arithmetic anchor: no post-paint measurement may move the seat.
+  assert.doesNotMatch(source, /measureMicSeat|--fairy-actions-right/);
+  // The seat's anchor must not assume the right cluster's width: armory's quick
+  // invoke doubled that cluster (28 -> 62px) and the old `+ 84px` seat landed on
+  // top of it. Rail order is [right cluster][mic][send], so the mic is pinned at
+  // +50 and the cluster at +86; the cluster grows leftwards, away from the mic.
+  assert.match(css, /\[data-slot="conversation\.input\.right"\] \{[\s\S]{0,200}right: calc\(var\(--fairy-wing-r\) \+ 86px\) !important;/);
+  assert.match(css, /\.uV2eYG_activity \{[\s\S]{0,700}right: calc\(var\(--fairy-wing-r\) \+ 50px\) !important;/);
+  // An empty plugin wrapper must not be painted as a chip (2px border-only bar).
+  assert.match(css, /\[data-slot="conversation\.input\.left"\] > :empty,\nhtml\[data-fairy-skin="on"\] \[data-fairy-composer\] \[data-slot="conversation\.input\.right"\] > :empty \{\n  display: contents !important;/);
+  // The compact seat must not transition its geometry (it trailed every resize).
+  assert.match(css, /\.uV2eYG_activity \{\n  transition: opacity \.12s ease !important;/);
+  assert.doesNotMatch(css, /\.uV2eYG_activity,\nhtml\[data-fairy-skin="on"\] \[data-fairy-composer\] \.uV2eYG_activityExpanded \{\n  transition: right/);
+  assert.doesNotMatch(builtClientSource, /fairy-plugin-actions/);
+  // The Host's own mic seat must stay visible in both states; hiding the
+  // compact wrapper (`display:none`) is what removed voice input before.
+  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_activity \{[\s\S]{0,400}display: flex !important;/);
+  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_activityExpanded \{[\s\S]{0,400}left: calc\(var\(--fairy-wing-l\) \+ 12px\) !important;/);
+  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_tools\[hidden\]/);
+  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_standardControls\[hidden\] \{ display: none !important; \}/);
+  assert.doesNotMatch(css, /\.uV2eYG_activity \{ display: none !important; \}/);
+});
+
 await test('Composer card is opaque and typed text is capped inside its scroll box', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /background: linear-gradient\(160deg, #0c1c2e, #060e18\) !important;/);
@@ -1058,8 +1142,12 @@ await test('Home rows follow v2 rank, tree and no-tree progress rules', () => {
   assert.deepEqual(ranked.slice().sort(f.fairyCompareRows).map((row) => row.id), ['a', 'b']);
   const style = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.doesNotMatch(style, /fairy-home-finish/);
+  // A conversation without a task tree keeps a flat 0/100 bar: it still has
+  // a state, only the measurement is missing. The label says so.
   assert.match(style, /fairy-home-bar\.is-flat/);
   assert.match(source, /className: 'fairy-home-notree'/);
+  assert.match(source, /fairy-home-unread/);
+  assert.match(style, /\.fairy-home-sgroup-head\.is-unread/);
 });
 
 await test('Home board polls by run state, acknowledges reads optimistically and hides empty boards', () => {
@@ -1077,7 +1165,7 @@ await test('Home board polls by run state, acknowledges reads optimistically and
   assert.match(source, /if \(!hasContent\) return null/);
   assert.match(source, /const personalBuckets = \[/);
   // The personal ring must not be dragged down by open overdue rows.
-  assert.match(source, /const personalScored = personalAll\.filter\(\(item\) => item\.due === today \|\| item\.due === personalTomorrow\)/);
+  assert.match(source, /personalCount \+ ' 条提醒 · 近三天'/);
   assert.match(source, /filter\(\(item\) => !item\.done && item\.due\)/);
   assert.doesNotMatch(source, /homeCache/);
 });
@@ -1106,39 +1194,41 @@ await test('Every todo add entry point shares one accessible portal composer', (
   assert.match(dialog, /单个待办|一行一条/);
   assert.doesNotMatch(source, /initialMode/);
   assert.match(source, /\.filter\(\(name\) => fairyProjectTodos\(data, name\)\.length > 0\)/);
-  assert.match(source, /personalAll\.length > 0 \? section\('', personalAll, null\) : null/);
+  assert.match(source, /const personalPanel = showPersonal/);
   assert.match(source, /className: 'fairy-home-addtodo'/);
-  assert.match(source, /className: 'fairy-todos-new'/);
-  assert.match(source, /className: 'fairy-todos-groupadd'/);
+  assert.match(source, /className: 'fairy-ag-new'/);
+  assert.match(source, /className: 'fairy-ag-addstream'/);
   assert.match(source, /const workspaceOf = \(name\) => projects\.find\(\(item\) => item\.project === name\)/);
   assert.doesNotMatch(source, /fairy-todos-add|fairy-todos-batchbtn/);
 });
 
 await test('Todo page and composer keep touch actions inside the phone gutter', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
-  const start = css.indexOf('/* Todo page:');
-  const mobile = css.slice(start, css.indexOf('@media (max-width: 380px)', start));
-  assert.ok(start >= 0 && mobile.length > 0, 'mobile todo recipe exists');
-  assert.match(mobile, /safe-area-inset-bottom/);
-  assert.match(mobile, /\.fairy-todos-new \{[^}]*min-height: 46px/);
-  assert.match(mobile, /\.fairy-todo-dialog \{[^}]*max-height: 92dvh/);
-  assert.match(mobile, /\.fairy-todo-field > select,[\s\S]{0,180}min-height: 44px/);
-  assert.match(mobile, /\.fairy-todo-cancel,\s*html\[data-fairy-skin="on"\] \.fairy-todo-submit \{[^}]*min-height: 46px/);
-  assert.match(mobile, /\.fairy-todos-filters \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(mobile, /\.fairy-todos-filters button \{[^}]*min-height: 44px/);
-  assert.match(mobile, /\.fairy-todos-groupadd \{[^}]*min-height: 44px/);
-  assert.match(mobile, /\.fairy-todos-open \{[^}]*min-height: 44px/);
-  assert.match(mobile, /\.fairy-todos-del \{[^}]*width: 44px; height: 44px;[^}]*opacity: 1;/);
-  const narrow = css.slice(css.indexOf('@media (max-width: 380px)', start), css.indexOf('html[data-fairy-skin="on"] .fairy-home-readall', start));
-  assert.match(narrow, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todos-page/);
+  // The agenda page owns the phone recipe now; the old grouped-list classes
+  // (`fairy-todos-item`, `fairy-todos-filters`, …) are gone.
+  assert.match(css, /\.fairy-todos-page \{[\s\S]{0,220}safe-area-inset-bottom/);
+  assert.match(css, /\.fairy-todo-dialog \{[^}]*max-height: 92dvh/);
+  assert.match(css, /\.fairy-todo-field > select,[\s\S]{0,420}min-height: 44px/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todo-cancel, html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todo-submit \{[^}]*min-height: 46px/);
+  assert.match(css, /\.fairy-ag-filters \{ display: grid; grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.fairy-ag-filters button \{ height: 44px/);
+  assert.match(css, /\.fairy-ag-row \{ min-height: 44px/);
+  assert.match(css, /\.fairy-ag-del \{ opacity: 1; width: 44px; height: 44px/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todos-page/);
   assert.match(source, /'aria-label': '待办内容'/);
   assert.match(source, /'aria-label': '截止日期'/);
   assert.match(source, /'aria-label': '待办归属工作区'/);
   assert.match(source, /'aria-pressed': filter === key/);
   assert.match(source, /授权并同步/);
   assert.match(source, /同步项目表格/);
-  assert.match(source, /const hasMatches = \[personalAll/);
-  assert.match(source, /filter !== 'all' && !hasMatches/);
+  assert.match(source, /const foldPast = filter !== 'done'/);
+  assert.match(source, /if \(foldPast && row\.due < today\)/);
+  assert.match(source, /className: 'fairy-ag-history'/);
+  assert.match(source, /className: 'fairy-ag-year-box'/);
+  assert.match(source, /done: !!item\.done, owned: calendarOwned\(item\)/);
+  assert.match(css, /\.fairy-ag-history > summary/);
+  assert.match(css, /\.fairy-ag-owned \{/);
+  assert.match(source, /if \(filter === 'nodate'\) return !row\.due;/);
   assert.match(source, /待办状态更新失败，请重试/);
   assert.match(source, /待办删除失败，请重试/);
 });
@@ -1303,7 +1393,7 @@ await test('Feishu calendar OAuth keeps secrets host-side and uses idempotent al
   assert.deepEqual(calendarRemoteFields({ summary: '个人事项', start_time: { date: '2026-12-10' } }, '个人'), {
     text: '个人事项', due: '2026-12-10',
   });
-  assert.match(bitable, /FIELD = Object\.freeze\(\{ text: '待办', id: '节点ID', scope: '项目', done: '已完成', due: '截止日期' \}\)/);
+  assert.match(bitable, /const FIELD = Object\.freeze\(\{\s*text: '待办', id: '节点ID', scope: '项目', stream: '流水', done: '已完成', due: '截止日期', order: '排序',/);
   assert.match(bitable, /filter\(\(row\) => row\.scope !== '个人'\)/);
   // A row deleted in the table must delete the local node, not push it back.
   assert.match(bitable, /store\.feishuIds/);

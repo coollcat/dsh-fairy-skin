@@ -132,9 +132,6 @@
       fairySettings = merged;
       try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
       applyFairySettings(fairySettings);
-      // Chat width lives in its own settings field now; drop the old key so a
-      // stale pixel value cannot outvote the host on the next reload.
-      try { if (Number.isFinite(fairySettings.chatWidthPx)) window.localStorage.removeItem('dsh-fairy-chat-width'); } catch (error) { /* ignore */ }
       try { window.dispatchEvent(new Event('fairy-settings-change')); } catch (error) { /* ignore */ }
     };
     const flushHostPatch = () => {
@@ -620,7 +617,14 @@
       const rendered = (node) => {
         if (!node.isConnected || node.closest('[hidden]') || !node.getClientRects().length) return false;
         const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+        // The boot gate hides the composer with `visibility: hidden` until the
+        // skin has decorated it. Treat that one state as renderable, otherwise
+        // the probe rejects every card, decoration never runs, and the marker
+        // that opens the gate is never written — the composer stays stock.
+        const bootGated = typeof node.hasAttribute === 'function'
+          && node.hasAttribute('data-composer-card') && !ROOT.hasAttribute('data-fairy-ready');
+        if (style.display === 'none' || style.visibility === 'collapse'
+          || (style.visibility === 'hidden' && !bootGated)) return false;
         const rect = node.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0
           && rect.top < window.innerHeight && rect.left < window.innerWidth;
@@ -666,8 +670,7 @@
         return { provider: current.provider, model: current.model };
       } catch (error) { return null; }
     };
-    const optimizeRowSessionId = () => findVisibleConversationId();
-    const optimizeRowLiveModel = () => readCurrentModel(fairyCtx?.get?.('modelDirectories'), optimizeRowSessionId());
+    const optimizeRowLiveModel = () => readCurrentModel(fairyCtx?.get?.('modelDirectories'), findVisibleConversationId());
 
     // Model override for the composer prompt optimizer. Empty = follow the
     // model currently selected in the composer; a chosen pair is persisted as
@@ -704,7 +707,7 @@
           const list = [];
           try {
             const dirs = fairyCtx?.get?.('modelDirectories');
-            const sid = optimizeRowSessionId();
+            const sid = findVisibleConversationId();
             if (dirs && sid && typeof dirs.directoryFor === 'function') {
               try {
                 const directory = dirs.directoryFor(sid);
@@ -831,7 +834,6 @@
           applyView(data);
           setAmapKey('');
           setTencentKey('');
-          writeFairySettings({ mapProvider: data.provider, mapTimeoutMs: data.timeoutMs, mapMaxQps: data.maxQps }, { persist: false });
           setNote(clear ? 'Key 已清除' : '地图配置已更新');
         } catch (error) {
           setNote(error.message || '地图配置保存失败');

@@ -26,9 +26,33 @@ const results = {};
 const TARGETS = [
   ['sessionPanel', '[data-session-panel-toggle]'],
   ['bottomPanel', '[data-dsh-bottom-toggle]'],
-  ['more', '.wSkVaW_headerMenuButton'],
+  ['more', '[aria-label="更多操作"], .wSkVaW_headerMenuButton'],
   ['rightSidebar', '[data-sidebar-right-expand]'],
 ];
+
+// One row of four 28px controls, inside the header, never fixed. Shared by the
+// window-width sweep and the forced-compact check so both keep one contract.
+function assertControlRow(geometry, label) {
+  assert.ok(geometry, `${label} header must mount`);
+  assert.equal(geometry.surface, 'active', `${label} must measure an active conversation`);
+  assert.equal(geometry.row.wrap, 'nowrap', `${label} title row must not wrap`);
+  assert.equal(geometry.utilities.wrap, 'nowrap', `${label} utilities must not wrap`);
+  assert.ok(geometry.utilityOverflow <= 1, `${label} utilities must not overflow`);
+  for (const [key] of TARGETS) {
+    const button = geometry.buttons[key];
+    assert.ok(button, `${label} ${key} must exist`);
+    assert.ok(button.w >= 28 && button.h >= 28, `${label} ${key} must keep its 28px hit box`);
+    assert.ok(button.x >= geometry.header.x - 1 && button.right <= geometry.header.right + 1, `${label} ${key} must stay inside the header`);
+    assert.notEqual(button.position, 'fixed', `${label} ${key} must remain in the active header flex flow`);
+  }
+  const ordered = TARGETS.map(([key]) => geometry.buttons[key]);
+  for (let index = 0; index < ordered.length; index += 1) {
+    const button = ordered[index];
+    assert.ok(Math.abs(button.y - ordered[0].y) <= 1, `${label} all four controls must share one row`);
+    if (index > 0) assert.ok(button.x >= ordered[index - 1].right + 4, `${label} controls must not overlap`);
+  }
+  assert.ok(geometry.title.right - 20 <= ordered[0].x + 1, `${label} title content must not overlap the controls`);
+}
 
 async function openSession(page) {
   await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -74,7 +98,12 @@ async function openSessionWithRetry(page) {
   }
 }
 
-function readHeader(targets) {
+function readHeader({ targets, forceCompact = false }) {
+  // `forceCompact` flips the column attribute and measures in the same task, so
+  // no heartbeat can recompute it between the write and the read.
+  const root = document.documentElement;
+  const hadCompact = root.hasAttribute('data-fairy-compact');
+  if (forceCompact) root.setAttribute('data-fairy-compact', '');
   const header = [...document.querySelectorAll('.wSkVaW_header')]
     .find((node) => node.getBoundingClientRect().width > 0);
   if (!header) return null;
@@ -92,12 +121,15 @@ function readHeader(targets) {
   const utilities = header.querySelector('.wSkVaW_headerUtilities');
   const title = header.querySelector('.wSkVaW_titleCluster');
   const buttons = Object.fromEntries(targets.map(([key, selector]) => [key, rect(header.querySelector(selector))]));
-  return {
+  const out = {
     viewport: { w: innerWidth, h: innerHeight },
     surface: document.documentElement.getAttribute('data-fairy-surface'),
     header: rect(header), row: rect(row), utilities: rect(utilities), title: rect(title), buttons,
     utilityOverflow: utilities ? utilities.scrollWidth - utilities.clientWidth : null,
+    compact: root.hasAttribute('data-fairy-compact'),
   };
+  if (forceCompact && !hadCompact) root.removeAttribute('data-fairy-compact');
+  return out;
 }
 
 try {
@@ -119,30 +151,24 @@ try {
     for (const width of group.widths) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(350);
-      const geometry = await page.evaluate(readHeader, TARGETS);
-      assert.ok(geometry, `${width}px header must mount`);
-      assert.equal(geometry.surface, 'active', `${width}px must measure an active conversation`);
-      assert.equal(geometry.row.wrap, 'nowrap', `${width}px title row must not wrap`);
-      assert.equal(geometry.utilities.wrap, 'nowrap', `${width}px utilities must not wrap`);
-      assert.ok(geometry.utilityOverflow <= 1, `${width}px utilities must not overflow`);
-      for (const [key, selector] of TARGETS) {
-        const button = geometry.buttons[key];
-        assert.ok(button, `${width}px ${key} must exist`);
-        assert.ok(button.w >= 28 && button.h >= 28, `${width}px ${key} must keep its 28px hit box`);
-        assert.ok(button.x >= geometry.header.x - 1 && button.right <= geometry.header.right + 1, `${width}px ${key} must stay inside the header`);
-        assert.notEqual(button.position, 'fixed', `${width}px ${key} must remain in the active header flex flow`);
-      }
-      const ordered = TARGETS.map(([key]) => geometry.buttons[key]);
-      for (let index = 0; index < ordered.length; index += 1) {
-        const button = ordered[index];
-        assert.ok(Math.abs(button.y - ordered[0].y) <= 1, `${width}px all four controls must share one row`);
-        if (index > 0) assert.ok(button.x >= ordered[index - 1].right + 4, `${width}px controls must not overlap`);
-      }
-      assert.ok(geometry.title.right - 20 <= ordered[0].x + 1, `${width}px title content must not overlap the controls`);
+      const geometry = await page.evaluate(readHeader, { targets: TARGETS });
+      assertControlRow(geometry, `${width}px`);
       const header = page.locator('.wSkVaW_header').filter({ visible: true }).first();
       await header.screenshot({ path: path.join(outDir, `header-${width}.png`) });
       results[width] = geometry;
       console.log('checked', width);
+    }
+    // A wide window with a narrow chat column is the case the old build-time CSS
+    // duplication used to serve: the compact composition must keep the same row.
+    // Desktop context only, so the check runs once per run.
+    for (const width of group.mobile ? [] : [900, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(300);
+      const compact = await page.evaluate(readHeader, { targets: TARGETS, forceCompact: true });
+      assert.equal(compact.compact, true, `${width}px forced compact must take effect`);
+      assertControlRow(compact, `${width}px compact`);
+      results[`${width}-compact`] = compact;
+      console.log('checked', width, 'compact');
     }
     if (group.mobile) {
       await page.evaluate(() => {

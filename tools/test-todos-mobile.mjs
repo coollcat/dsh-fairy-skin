@@ -42,12 +42,12 @@ const HOME_FIXTURE = {
   todos: {
     personal: [
       { id: 'personal-over', text: '逾期一天待办', done: false, due: YESTERDAY, createdAt: 1 },
-      { id: 'personal-today', text: '提交移动端适配验收', done: false, due: TODAY, createdAt: 2 },
+      { id: 'cal:personal-today', text: '提交移动端适配验收', done: false, due: TODAY, createdAt: 2, imported: true },
       { id: 'personal-tomorrow', text: '准备明日验收材料', done: false, due: TOMORROW, createdAt: 3 },
       // Only yesterday's overdue reaches the home board; this older row must
-      // stay on the todo page. It still counts in the page's 「今日」 filter.
-      { id: 'personal-old', text: '更早的逾期只留待办页', done: false, due: '2026-11-20', createdAt: 4 },
-      { id: 'personal-done', text: '整理回归截图', done: true, due: '', createdAt: 5 },
+      // stay on the todo page. It still counts in the page's 「今天」 filter.
+      { id: 'personal-old', text: '更早的逾期只留待办页', done: false, due: '2026-11-24', createdAt: 4 },
+      { id: 'cal:personal-done', text: '整理回归截图', done: true, due: '', createdAt: 5, imported: true },
       { id: 'personal-agent', text: 'Agent 自动整理的待办', done: false, due: TODAY, createdAt: 6, origin: 'agent' },
     ],
     projects: {
@@ -173,10 +173,10 @@ function readPageGeometry() {
       display: s.display, opacity: s.opacity,
     };
   };
-  const page = document.querySelector('.fairy-todos-page');
-  const controls = [...document.querySelectorAll('.fairy-todos-page button, .fairy-todos-page a[href], .fairy-todos-page select, .fairy-todos-page input:not([type="checkbox"])')]
+  const page = document.querySelector('.fairy-ag');
+  const controls = [...document.querySelectorAll('.fairy-ag button, .fairy-ag a[href], .fairy-ag select, .fairy-ag input:not([type="checkbox"])')]
     .filter(visibleRect).map(rect);
-  const filters = document.querySelector('.fairy-todos-filters');
+  const filters = document.querySelector('.fairy-ag-filters');
   const parents = [];
   for (let node = page?.parentElement, depth = 0; node && depth < 4; node = node.parentElement, depth += 1) {
     const style = getComputedStyle(node);
@@ -191,19 +191,19 @@ function readPageGeometry() {
     page: rect(page),
     parents,
     pageScroll: page ? { clientWidth: page.clientWidth, scrollWidth: page.scrollWidth } : null,
-    head: rect(document.querySelector('.fairy-todos-head')),
-    newTodo: rect(document.querySelector('.fairy-todos-new')),
+    head: rect(document.querySelector('.fairy-ag-head')),
+    newTodo: rect(document.querySelector('.fairy-ag-new')),
     filters: rect(filters),
     filterButtons: [...(filters?.querySelectorAll('button') || [])].map(rect),
     // Sync actions moved into the collapsed 同步与日历 panel; they stay in the
     // DOM so the page header is about todos, not integrations.
     integrations: [...document.querySelectorAll('.fairy-todos-syncbox .fairy-todos-sync')].map(rect),
     integrationStates: [...document.querySelectorAll('.fairy-todos-syncstate')].map((node) => node.textContent.trim()),
-    groups: [...document.querySelectorAll('.fairy-todos-group')].map(rect),
-    groupAdds: [...document.querySelectorAll('.fairy-todos-groupadd')].map(rect),
+    groups: [...document.querySelectorAll('.fairy-ag-day')].map(rect),
+    groupAdds: [...document.querySelectorAll('.fairy-ag-addtodo')].map(rect),
     projectOpen: rect(document.querySelector('.fairy-todos-open')),
-    items: [...document.querySelectorAll('.fairy-todos-item')].map(rect),
-    deletes: [...document.querySelectorAll('.fairy-todos-del')].map(rect),
+    items: [...document.querySelectorAll('.fairy-ag-row')].map(rect),
+    deletes: [...document.querySelectorAll('.fairy-ag-del')].map(rect),
     controls,
   };
 }
@@ -302,13 +302,23 @@ async function openTodos(page, expectedItems = BASE_TOTAL) {
     if (debug) console.error('todo entry html', node.outerHTML);
     node.click();
   }, Boolean(process.env.DEBUG_TODOS));
-  await page.waitForSelector('.fairy-todos-page', { state: 'visible', timeout: 60000 });
-  await page.waitForFunction((count) => {
-    const page = document.querySelector('.fairy-todos-page');
-    return page && !/加载中/.test(page.textContent)
-      && document.querySelectorAll('.fairy-todos-item').length === count
-      && getComputedStyle(page).boxSizing === 'border-box';
-  }, expectedItems, { timeout: 60000 });
+  await page.waitForSelector('.fairy-ag', { state: 'visible', timeout: 60000 });
+  try {
+    await page.waitForFunction((count) => {
+      const page = document.querySelector('.fairy-ag');
+      return page && !/加载中/.test(page.textContent)
+        && document.querySelectorAll('.fairy-ag-row').length === count
+        && getComputedStyle(page).boxSizing === 'border-box';
+    }, expectedItems, { timeout: 60000 });
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.fairy-ag-row').length,
+      days: document.querySelectorAll('.fairy-ag-day').length,
+      text: (document.querySelector('.fairy-ag') || {}).textContent?.slice(0, 400),
+    })).catch(() => null);
+    console.error('[debug] fixture render', JSON.stringify(debug));
+    throw error;
+  }
   await page.waitForTimeout(350);
 }
 
@@ -386,7 +396,8 @@ function assertPageGeometry(geometry, width, mobile, expected) {
   assert.equal(geometry.groups.length, expected.groups, `${width}px must render ${expected.groups} todo groups`);
   // Four now: calendar push, calendar import, .ics export, Bitable push.
   assert.equal(geometry.integrations.length, 4, `${width}px must expose both calendar actions, ics and bitable`);
-  assert.equal(geometry.filterButtons.length, 4, `${width}px must retain all four filters`);
+  // Five now: 全部 / 今天 / 未完成 / 已完成 / 无日期 (project rows may have no date).
+  assert.equal(geometry.filterButtons.length, 5, `${width}px must retain all five filters`);
   for (const node of geometry.controls) {
     assertInside(geometry.page, node, `${width}px page control ${node.tag}`);
     if (mobile) assert.ok(node.w >= 44 && node.h >= 44,
@@ -444,7 +455,13 @@ async function verifyHomeSessionScroll(page, width, touch) {
     headerY: document.querySelector('.fairy-home-sessions-panel .fairy-home-head').getBoundingClientRect().y,
   }));
   assert.ok(after.scrollTop > before.scrollTop, `${width}px session task body must actually scroll`);
-  assert.equal(after.headerY, before.headerY, `${width}px scrolling rows must not move the panel header`);
+  // In a dual-column board the panel header stays put. A compact board is one
+  // visual column and owns the page scroll (R4), so its header may move when
+  // the inner list reaches its end and the board takes over.
+  const compact = await page.evaluate(() => document.documentElement.hasAttribute('data-fairy-compact'));
+  if (!compact) {
+    assert.equal(after.headerY, before.headerY, `${width}px scrolling rows must not move the panel header`);
+  }
 }
 
 /** R4/R6: personal home board = yesterday overdue + today + tomorrow only. */
@@ -473,7 +490,12 @@ async function verifyHomeBuckets(page) {
   const homeText = await home.innerText();
   assert.doesNotMatch(homeText, /更早的逾期只留待办页/, 'older overdue rows stay on the todo page');
   assert.doesNotMatch(homeText, /整理回归截图/, 'completed rows stay off the home board');
-  assert.match(await page.locator('.fairy-home-cal-panel .fairy-home-head').innerText(), /1\/6/, 'personal ring counts all rows');
+  // Personal rows are calendar reminders: the panel reports the today/tomorrow
+  // count and must never invent a done/total ratio.
+  assert.match(await page.locator('.fairy-home-cal-panel .fairy-home-head').innerText(), /条提醒 · 近三天$/,
+    'personal panel counts reminders, not completion');
+  assert.doesNotMatch(await page.locator('.fairy-home-cal-panel .fairy-home-head').innerText(), /\d+\/\d+/,
+    'no done/total ratio for reminders');
   assert.equal(await page.locator('.fairy-home-todo button').count(), 0, 'todo rows must complete via checkbox, not a row ✓ button');
   assert.equal(await page.getByRole('button', { name: '✓', exact: true }).count(), 0, 'the removed single-row ✓ must not return');
   assert.equal(await page.locator('.fairy-home-project .fairy-home-agent').count(), 1, 'project Agent rows show the badge too');
@@ -483,10 +505,10 @@ async function verifyHomeBuckets(page) {
 async function verifySessionBars(page) {
   const bare = page.locator('.fairy-home-sgroup').filter({ hasText: '无任务树的会话' });
   assert.equal(await bare.count(), 1, 'fixture row without a task tree must be on the board');
-  assert.equal(await bare.locator('.fairy-home-notree').innerText(), '无进度条');
+  assert.equal(await bare.locator('.fairy-home-notree').innerText(), '无任务树');
   const flat = bare.locator('.fairy-home-sgroup-bar');
   assert.match(await flat.getAttribute('class'), /is-flat/);
-  assert.equal(await flat.getAttribute('aria-label'), '无进度条，100%');
+  assert.equal(await flat.getAttribute('aria-label'), '无任务树，100%');
   assert.equal(await flat.locator('i').count(), 1, 'a no-tree row must not draw three tree segments');
   assert.equal(await bare.locator('.fairy-home-sgroup-head button').count(), 0, 'the removed row ✓ action must not return');
 
@@ -535,25 +557,28 @@ async function verifyHomeEntries(page, width, touch) {
 }
 
 async function waitForFilterCount(page, count) {
-  await page.waitForFunction((expected) => document.querySelectorAll('.fairy-todos-item').length === expected, count);
+  await page.waitForFunction((expected) => document.querySelectorAll('.fairy-ag-row').length === expected, count);
 }
 
 async function verifyFilters(page) {
-  const cases = [['全部', BASE_TOTAL, 2], ['未完成', 6, 2], ['已完成', 1, 1], ['今日', 4, 1], ['全部', BASE_TOTAL, 2]];
+  // Groups are days now (plus the 未排期 block), not projects.
+  const cases = [['全部', BASE_TOTAL, 5], ['未完成', 6, 4], ['已完成', 1, 1], ['今天', 2, 1], ['无日期', 1, 1], ['全部', BASE_TOTAL, 5]];
   for (const [name, count, groups] of cases) {
     const button = page.getByRole('button', { name, exact: true });
     await button.click();
     await waitForFilterCount(page, count);
     assert.equal(await button.getAttribute('aria-pressed'), 'true', `${name} filter state must be exposed to assistive tech`);
-    assert.equal(await page.locator('.fairy-todos-group').count(), groups,
+    assert.equal(await page.locator('.fairy-ag-day').count(), groups,
       `${name} filter must show only groups with a matching todo`);
   }
-  await page.getByRole('button', { name: '今日', exact: true }).click();
-  await waitForFilterCount(page, 4);
-  const todayText = await page.locator('.fairy-todos-item').allInnerTexts();
-  assert.ok(todayText.some((text) => /逾期一天待办/.test(text)), '今日 must include yesterday’s overdue row');
-  assert.ok(todayText.some((text) => /更早的逾期只留待办页/.test(text)), '今日 must include the older overdue tail');
-  assert.ok(!todayText.some((text) => /准备明日验收材料/.test(text)), '明日 rows must not enter 今日');
+  await page.getByRole('button', { name: '今天', exact: true }).click();
+  await waitForFilterCount(page, 2);
+  const todayText = await page.locator('.fairy-ag-row').allInnerTexts();
+  assert.ok(todayText.some((text) => /提交移动端适配验收/.test(text)), 'today must show today’s own rows');
+  assert.ok(todayText.some((text) => /Agent 自动整理的待办/.test(text)), 'today keeps Agent-authored rows');
+  assert.ok(!todayText.some((text) => /逾期一天待办|更早的逾期只留待办页/.test(text)),
+    'past rows live in 历史, not in 今天');
+  assert.ok(!todayText.some((text) => /准备明日验收材料/.test(text)), '明日 rows must not enter 今天');
   await page.getByRole('button', { name: '全部', exact: true }).click();
   await waitForFilterCount(page, BASE_TOTAL);
 }
@@ -570,7 +595,7 @@ async function captureHomeWrite(page, click) {
 }
 
 async function verifyWrites(page, failWrites) {
-  const opener = page.locator('.fairy-todos-new');
+  const opener = page.locator('.fairy-ag-new');
   let dialog = await openDialog(page, opener);
   assert.equal(await dialog.getByRole('button', { name: '个人待办', exact: true }).getAttribute('aria-pressed'), 'true',
     'todo-page new entry must default to personal scope');
@@ -601,22 +626,25 @@ async function verifyWrites(page, failWrites) {
 
   // Judge the saved state, not just the request: the new rows must be rendered
   // under the selected workspace with the selected date.
-  await page.waitForFunction((count) => document.querySelectorAll('.fairy-todos-item').length === count, BASE_TOTAL + 2);
-  assert.match(await page.locator('.fairy-todos-title').innerText(), /9 条 · 未完成 8 · 已完成 1/,
-    'header totals must include both new rows');
-  assert.equal(await page.locator('.fairy-todos-group:not(.is-project) .fairy-todos-item').count(), BASE_PERSONAL,
+  await page.waitForFunction((count) => document.querySelectorAll('.fairy-ag-row').length === count, BASE_TOTAL + 2);
+  // Header reports the two sources separately: project done/total, then reminders.
+  assert.match(await page.locator('.fairy-ag-title').innerText(), /项目 0\/3 · 今天 2 条 · 逾期 2 条 · 提醒 6/,
+    'header must count project rows and reminders apart');
+  assert.equal(await page.locator('.fairy-ag-row.is-personal').count(), BASE_PERSONAL,
     'the batch must not leak into the personal group');
-  const emptyGroup = page.locator('.fairy-todos-group.is-project').filter({ hasText: EMPTY_WORKSPACE });
+  const emptyGroup = page.locator('.fairy-ag-lane.is-project').filter({ hasText: EMPTY_WORKSPACE });
   assert.equal(await emptyGroup.count(), 1, 'the workspace with no todos must gain a project group');
-  assert.match(await emptyGroup.locator('.fairy-todos-ghead').innerText(), /0\/2/, 'new workspace group counts both rows');
-  assert.deepEqual(await emptyGroup.locator('.fairy-todos-item').evaluateAll((nodes) => nodes.map((node) => ({
-    text: node.querySelector('.fairy-todos-text').textContent.trim(),
-    due: node.querySelector('.fairy-todos-due')?.getAttribute('title') || '',
+  assert.equal(await emptyGroup.locator('.fairy-ag-pname').innerText(), EMPTY_WORKSPACE,
+    'the lane must name the workspace, not only its rows');
+  assert.deepEqual(await emptyGroup.locator('.fairy-ag-row').evaluateAll((nodes) => nodes.map((node) => ({
+    text: node.querySelector('.fairy-ag-text').textContent.trim(),
     done: node.classList.contains('is-done'),
   }))), [
-    { text: '2026-12-06 空工作区待办一', due: '2026-12-04', done: false },
-    { text: '空工作区待办二', due: '2026-12-04', done: false },
-  ], 'saved rows must keep their workspace grouping, order and due date');
+    { text: '2026-12-06 空工作区待办一', done: false },
+    { text: '空工作区待办二', done: false },
+  ], 'saved rows must keep their workspace grouping and order');
+  assert.match(await emptyGroup.locator('xpath=ancestor::section[1]').locator('.fairy-ag-date b').innerText(), /12-04/,
+    'a saved due date must place the row in its own day');
 
   // A failed save keeps the whole multiline draft and the chosen date.
   failWrites.value = true;
@@ -637,7 +665,7 @@ async function verifyWrites(page, failWrites) {
     'failed save must keep the draft due date');
   assert.equal(await dialog.getByRole('combobox', { name: '待办归属工作区' }).inputValue(), EMPTY_WORKSPACE,
     'failed save must keep the selected workspace');
-  assert.equal(await page.locator('.fairy-todos-item').count(), 9, 'a failed save must not change the list');
+  assert.equal(await page.locator('.fairy-ag-row').count(), 9, 'a failed save must not change the list');
   assert.equal(await dialog.locator('.fairy-todo-submit').isDisabled(), false, 'the draft must be editable and resubmittable');
   failWrites.value = false;
   await assertEscapeClosesAndRestoresFocus(page, dialog, opener);
@@ -646,24 +674,38 @@ async function verifyWrites(page, failWrites) {
 }
 
 async function verifyDeleteAndIntegrations(page, calendarRequests, feishuRequests) {
-  const doneRow = page.locator('.fairy-todos-item.is-done').filter({ hasText: '整理回归截图' });
-  assert.equal(await doneRow.count(), 1, 'fixture completed row must be on the page');
-  const removed = await captureHomeWrite(page, () => doneRow.locator('.fairy-todos-del').click());
-  assert.deepEqual(removed, { op: 'remove', scope: 'personal', project: '', id: 'personal-done' },
-    'delete regression must send the existing remove payload');
-  await page.waitForFunction(() => document.querySelectorAll('.fairy-todos-item').length === 8);
-  assert.match(await page.locator('.fairy-todos-title').innerText(), /8 条 · 未完成 8 · 已完成 0/);
+  // Personal reminders can be ticked locally; calendar-owned rows keep their
+  // event on Feishu and therefore offer no delete, Fairy-owned ones do.
+  const personalRows = page.locator('.fairy-ag-row.is-personal');
+  assert.equal(await personalRows.locator('input[type="checkbox"]').count(), 6,
+    'every personal reminder can be ticked locally');
+  assert.equal(await personalRows.locator('.fairy-ag-del').count(), 4,
+    'calendar-owned rows must not offer delete; the four Fairy-owned ones do');
+  assert.match(await page.locator('.fairy-ag-row.is-personal').filter({ hasText: '提交移动端适配验收' })
+    .locator('.fairy-ag-owned').innerText(), /日历/, 'imported rows carry a calendar badge');
 
-  // Empty filter state: with the only completed row removed, 已完成 has no
-  // match and the page must show one explicit empty block, not every group.
+  // Project rows keep both, and delete must still send the existing payload.
+  const projectRow = page.locator('.fairy-ag-lane.is-project .fairy-ag-row')
+    .filter({ hasText: '检查 360px 窄屏无横向溢出' });
+  assert.equal(await projectRow.count(), 1, 'fixture project row must be on the page');
+  const removed = await captureHomeWrite(page, () => projectRow.locator('.fairy-ag-del').click());
+  assert.deepEqual(removed, { op: 'remove', scope: 'project', project: 'dsh-fairy-skin', id: 'project-open' },
+    'project delete must send the existing remove payload');
+  await waitForFilterCount(page, 8);
+  assert.match(await page.locator('.fairy-ag-title').innerText(), /项目 0\/2 · 今天 2 条 · 逾期 2 条 · 提醒 6/,
+    'header must drop the deleted project row and keep the reminder count');
+
+  // 已完成 still filters; the only completed row is a calendar-owned reminder,
+  // so it renders ticked, with no delete button to remove it from Fairy.
   await page.getByRole('button', { name: '已完成', exact: true }).click();
-  await page.waitForSelector('.fairy-todos-empty');
-  assert.equal(await page.locator('.fairy-todos-item').count(), 0);
-  assert.equal(await page.locator('.fairy-todos-group').count(), 1, 'empty filter must render one empty block');
-  assert.match(await page.locator('.fairy-todos-empty').innerText(), /没有符合条件的待办/);
+  await waitForFilterCount(page, 1);
+  assert.equal(await page.locator('.fairy-ag-row .fairy-ag-del').count(), 0,
+    'a completed calendar event must stay undeletable');
   await page.getByRole('button', { name: '全部', exact: true }).click();
   await waitForFilterCount(page, 8);
-  assert.equal(await page.locator('.fairy-todos-group').count(), 3, 'two project groups plus personal after the batch');
+  // Days are the groups now: two past days in history, today, tomorrow, the
+  // batch date, and the undated block.
+  assert.equal(await page.locator('.fairy-ag-day').count(), 6, 'one block per day plus the undated block');
 
   const beforeCalendar = calendarRequests.length;
   // Sync actions live behind the collapsed 「飞书同步与日历」 summary, so the
@@ -773,11 +815,12 @@ try {
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(450);
         const pageGeometry = await page.evaluate(readPageGeometry);
-        assertPageGeometry(pageGeometry, width, group.mobile, { items: BASE_TOTAL, groups: 2 });
+        // Days, not projects: 11-24 / 11-29 / 11-30 / 12-01 plus the 未排期 block.
+        assertPageGeometry(pageGeometry, width, group.mobile, { items: BASE_TOTAL, groups: 5 });
         assert.deepEqual(errors, [], `${width}px must not raise page errors`);
         await page.screenshot({ path: path.join(outDir, `todos-${width}.png`), fullPage: true });
 
-        const opener = page.locator('.fairy-todos-new');
+        const opener = page.locator('.fairy-ag-new');
         let dialog = await openDialog(page, opener);
         assert.equal(await dialog.getByRole('button', { name: '个人待办', exact: true }).getAttribute('aria-pressed'), 'true',
           `${width}px sidebar new-todo entry must default to personal scope`);
@@ -835,7 +878,9 @@ try {
         await verifyWrites(page, failWrites);
         await verifyDeleteAndIntegrations(page, calendarRequests, feishuRequests);
         const finalGeometry = await page.evaluate(readPageGeometry);
-        assertPageGeometry(finalGeometry, currentWidth, true, { items: 8, groups: 3 });
+        // The project row was deleted, so its card is gone: personal + the workspace
+        // that received the batch remain.
+        assertPageGeometry(finalGeometry, currentWidth, true, { items: 8, groups: 6 });
         assert.deepEqual(errors, [], `${currentWidth}px writes must not raise page errors`);
         await page.screenshot({ path: path.join(outDir, `todos-after-writes-${currentWidth}.png`), fullPage: true });
         results.writes.push({ finalGeometry });

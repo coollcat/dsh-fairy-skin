@@ -1,8 +1,3 @@
----
-name: fairy-map-export
-description: "地图跳转链接规范：高德 URI（navigation / marker / 多段）与腾讯 URI（routeplan / marker，需 referer=key）、参数与坑、以及本宿主的 /fairy-skin/map-export 代理。只有需要生成或排查「高德 · 某某地点」这类跳转链接时加载。"
----
-
 # 一键跳转（按需）
 
 原则：链接指向**用户真正会去的那个点**（停车场、进站口、码头、餐厅），不是泛泛的「导航」。

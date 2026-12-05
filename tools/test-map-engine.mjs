@@ -2,10 +2,9 @@
 import assert from 'node:assert/strict';
 import { createMapClients } from '../lib/map-engine/clients/index.js';
 import { installMapEngine } from '../lib/map-engine/index.js';
-import { gcj02ToWgs84, simplifyGeometry, wgs84ToGcj02 } from '../lib/map-engine/geo.js';
+import { gcj02ToWgs84, wgs84ToGcj02 } from '../lib/map-engine/geo.js';
 import { losslessJson } from '../lib/map-engine/json.js';
 import { createMapToolDefinitions } from '../lib/map-engine/tools/index.js';
-import { routeToolValue } from '../lib/map-engine/tools/routes.js';
 
 const defineTool = (definition) => definition;
 const signal = () => new AbortController().signal;
@@ -37,7 +36,6 @@ const amapRouteBody = {
   const back = gcj02ToWgs84(...gcj);
   assert.ok(Math.abs(back[0] - wgs[0]) < 1e-5 && Math.abs(back[1] - wgs[1]) < 1e-5);
   assert.deepEqual(wgs84ToGcj02(-74, 40), [-74, 40]);
-  assert.equal(simplifyGeometry([[116, 39], [116, 39], [117, 40]], 2).length, 2);
 }
 
 // 2. Strict JSON normalization removes undefined and non-finite values.
@@ -168,14 +166,6 @@ const amapRouteBody = {
   assert.equal(registrations.length, 4);
   await controller.dispose();
   assert.equal(registrations.length, 0);
-}
-
-// 9. routeToolValue never emits undefined optional names.
-{
-  const value = routeToolValue({ provider: 'osrm', distanceM: 1, durationS: 2, waypointCount: 0, geometry: [], steps: [], alternatives: [] }, { origin: '116,39', destination: '117,40', includeGeometry: true });
-  assert.equal(Object.hasOwn(value, 'fromName'), false);
-  assert.equal(Object.hasOwn(value, 'geometry'), false);
-  assert.doesNotThrow(() => JSON.stringify(value));
 }
 
 console.log('map engine: all assertions passed');

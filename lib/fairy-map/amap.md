@@ -1,8 +1,3 @@
----
-name: fairy-map-amap
-description: "高德 Web 服务 API 细节：路径规划 v5/v3、地理/逆地理编码、POI 搜索、输入提示、行政区划、静态图、坐标转换、距离测量、错误码与限流。只有当 fairy-map 核心 skill 判定需要动高德接口、核对返回字段或排查 quota/INVALID_USER_KEY 时加载。"
----
-
 # 高德 Web 服务（按需）
 
 Base：`https://restapi.amap.com/`，所有请求带 `key`。成功判据是 `status === '1'`；

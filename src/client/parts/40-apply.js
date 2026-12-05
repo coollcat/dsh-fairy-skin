@@ -456,7 +456,7 @@
       // pops the IME before the native menu opens).
       const preventWingFocus = (event) => {
         const target = event.target && event.target.closest
-          ? event.target.closest('.fairy-wing-l, .fairy-wing-r, .fairy-chip, .fairy-wrow-model, .fairy-wrow-think, .fairy-footer-action, .fairy-balance-action, .fairy-wave, .fairy-slider')
+          ? event.target.closest('.fairy-wing-l, .fairy-wing-r, .fairy-chip, .fairy-wrow-model, .fairy-wrow-think, .fairy-balance-action, .fairy-wave, .fairy-slider')
           : null;
         if (!target) return;
         if (event.target.closest && event.target.closest('[data-composer-input]')) return;
@@ -525,13 +525,24 @@
       // card exists", never "set if the card exists right now".
       const revealGate = () => {
         if (ROOT.hasAttribute('data-fairy-ready')) return true;
-        if (!document.querySelector('[data-composer-card]')) return false;
+        // Wait for the decorated card, not just the Host's: the wings, phone
+        // rows and compact composition are already in place by then, so the
+        // first visible frame is the final one.
+        if (!document.querySelector('[data-fairy-composer]')) return false;
         ROOT.setAttribute('data-fairy-ready', 'watchdog');
         return true;
       };
       // One immediate check catches a card that mounted before this observer;
       // the observer catches every later mount, so no polling is needed.
       revealGate();
+      // Safety net only: if decoration keeps throwing, a mounted card must not
+      // stay hidden behind the gate. Long enough to never race a normal load.
+      const gateWatchdog = window.setTimeout(() => {
+        if (!ROOT.hasAttribute('data-fairy-ready') && document.querySelector('[data-composer-card]')) {
+          ROOT.setAttribute('data-fairy-ready', 'watchdog');
+        }
+      }, 4000);
+      track(() => window.clearTimeout(gateWatchdog));
       let gateObserver = null;
       let gateObserverStop = 0;
       const dropGateObserver = () => {
@@ -2083,6 +2094,9 @@
         const er = eye.getBoundingClientRect();
         const baseCenter = er.top + er.height / 2 - previousLift;
         const lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
+        // Deadband: sub-pixel rounding used to flip the lift between N and N±1
+        // on every runValues pass, which read as the hero twitching by a pixel.
+        if (Math.abs(lift - previousLift) < 2) return;
         const liftText = lift + 'px';
         if (ROOT.style.getPropertyValue('--fairy-hero-lift') !== liftText) ROOT.style.setProperty('--fairy-hero-lift', liftText);
       };
@@ -2307,7 +2321,7 @@
           clearWings();
         }
         const left = make('div', 'fairy-wing fairy-wing-l', { 'aria-hidden': 'true' });
-        const project = make('div', 'fairy-wrow fairy-wrow-project', { 'data-fairy-row': 'project' });
+        const project = make('div', 'fairy-wrow fairy-wrow-project', {});
         const folder = icon(FOLDER); folder.setAttribute('class', 'fairy-ic');
         const projectName = make('span', 'fairy-project-name');
         const projectChev = icon(CHEVRON); projectChev.setAttribute('class', 'fairy-chev');
@@ -2317,7 +2331,7 @@
           else project.setAttribute('data-static', '');
         });
 
-        const perm = make('div', 'fairy-wrow fairy-wrow-perm', { 'data-fairy-row': 'permission' });
+        const perm = make('div', 'fairy-wrow fairy-wrow-perm', {});
         const modeChip = make('div', 'fairy-chip fairy-chip-mode');
         const modeIcon = icon(MODE_ICON); modeIcon.setAttribute('class', 'fairy-ic');
         const modeName = make('span', 'fairy-mode-name');
@@ -2337,7 +2351,7 @@
         // Two separate buttons: file picker and slash commands. Same three-row
         // left wing (project / perm / tools); each chip reuses the existing
         // mobile-upload and mobile-command paths instead of inventing new ones.
-        const tools = make('div', 'fairy-wrow fairy-wrow-tools fairy-tools-split', { 'data-fairy-row': 'tools' });
+        const tools = make('div', 'fairy-wrow fairy-wrow-tools fairy-tools-split', {});
         const attach = make('div', 'fairy-chip fairy-tools-attach');
         const plus = icon('M8 3.2v9.6M3.2 8h9.6'); plus.setAttribute('class', 'fairy-ic');
         const attachName = make('span', 'fairy-tool-name'); attachName.textContent = '附件';
@@ -2358,7 +2372,7 @@
         left.append(project, perm, tools);
 
         const right = make('div', 'fairy-wing fairy-wing-r', { 'aria-hidden': 'true' });
-        const ctxRow = make('div', 'fairy-wrow fairy-wrow-ctx', { 'data-fairy-row': 'context' });
+        const ctxRow = make('div', 'fairy-wrow fairy-wrow-ctx', {});
         const ctxDot = make('span', 'fairy-ctx-dot');
         const ctxWave = make('div', 'fairy-wave');
         for (let i = 0; i < 16; i += 1) {
@@ -2514,7 +2528,7 @@
         // permission chips: the wide one selects the model, the narrow one
         // toggles agent teamwork. Each has its own handler; stock DSH's team
         // row inside the native model menu stays hidden while Fairy is on.
-        const modelRow = make('div', 'fairy-wrow fairy-wrow-model', { 'data-fairy-row': 'model' });
+        const modelRow = make('div', 'fairy-wrow fairy-wrow-model', {});
         const modelChip = make('div', 'fairy-chip fairy-model-chip');
         const modelName = make('span', 'fairy-model-name');
         const modelChev = icon(CHEVRON); modelChev.setAttribute('class', 'fairy-chev');
@@ -2673,7 +2687,7 @@
         };
         teamBtn.addEventListener('click', toggleTeam);
 
-        const thinkRow = make('div', 'fairy-wrow fairy-wrow-think', { 'data-fairy-row': 'thinking' });
+        const thinkRow = make('div', 'fairy-wrow fairy-wrow-think', {});
         const thinkBar = make('div', 'fairy-bar fairy-think-bar is-live', {
           role: 'slider', tabindex: '0', 'aria-label': '思考强度', 'aria-valuemin': '0', 'aria-valuemax': '0',
         });
@@ -3369,11 +3383,6 @@
         return fairySend;
       };
 
-      const ensureNativeMarkers = (card) => {
-        const send = card.querySelector('.uV2eYG_trailing .uV2eYG_primary');
-        if (send) setAttrIf(send, 'data-fairy-send', '');
-      };
-
       const updateRunningFlag = (card) => {
         if (!card || !card.isConnected) return;
         const primaries = nativePrimaries(card);
@@ -3389,7 +3398,6 @@
           && (((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
         const mode = tabletTouch ? 'fairy' : 'native';
         setAttrIf(card, 'data-fairy-send-mode', mode);
-        if (fairySend.style.getPropertyValue('display')) fairySend.style.removeProperty('display');
         if (!primaries.length) return;
         // The session is "running" when a native STOP button is present.
         // DSH renders STOP as a filled <rect> / stop aria-label and never sets
@@ -3407,17 +3415,49 @@
         }
         if (action && fairySend.disabled !== !!action.disabled) fairySend.disabled = !!action.disabled;
         setAttrIf(fairySend, 'data-running', running ? 'true' : '');
-        // Clear legacy inline display left by an older bundle during HMR.
-        // New bundles never write display on these nodes.
-        for (const native of primaries) {
-          if (native.style.getPropertyValue('display')) native.style.removeProperty('display');
-        }
       };
 
+      // Width of the *visible* middle column. The host's main panel keeps its
+      // full width when the right bar opens without a grid track and the bar
+      // hangs over the centre; the composer card shrinks with the real column
+      // in both modes, so use the smallest positive witness.
+      const columnWidth = () => {
+        let width = 0;
+        let found = false;
+        for (const node of [q('.pI_x6G_mainPanel'), q('[data-fairy-composer]'), q('[data-composer-seat]')]) {
+          if (!node || !node.isConnected) continue;
+          const value = node.getBoundingClientRect().width;
+          if (value > 0) {
+            found = true;
+            if (width === 0 || value < width) width = value;
+          }
+        }
+        if (!found) return window.innerWidth;
+        // A right panel can hang over the centre from a zero-width track
+        // (host track=false): the main panel, composer and seat all keep the
+        // full width, so subtract the covered part. Fullscreen panels are
+        // excluded on purpose — they own the whole frame, not the column.
+        const panel = q('[data-sidebar-right-panel="push"][data-sidebar-right-open]');
+        if (panel && width) {
+          const panelRect = panel.getBoundingClientRect();
+          const holder = q('.pI_x6G_centerCol') || q('.pI_x6G_mainPanel');
+          const holderRect = holder && holder.getBoundingClientRect();
+          if (holderRect && panelRect.width > 0) {
+            width = Math.min(width, Math.max(0, panelRect.left - holderRect.left));
+          }
+        }
+        // width === 0 means the column is fully covered: behave as compact
+        // instead of falling back to the (very wide) window.
+        return width;
+      };
+      const compactFor = (width, was) => width <= 0 || (was ? width < 732 : width < 708);
+
       const syncComposerStructure = () => {
-        // The boot gate is global. Release it before probing computed visibility,
-        // otherwise Fairy's own `visibility:hidden` would reject every card.
-        revealGate();
+        // Decide the column layout before the first decorated paint: the boot
+        // gate below only opens once the card is marked, so the phone/compact
+        // composition is in place instead of being swapped in after reveal.
+        const compactNow = ROOT.hasAttribute('data-fairy-compact');
+        toggleAttrIf(ROOT, 'data-fairy-compact', compactFor(columnWidth(), compactNow));
         syncSurfaceFlags();
         refreshChromeRoots();
         const card = composerCardNode();
@@ -3456,7 +3496,7 @@
           return;
         }
         if (!card.hasAttribute(COMPOSER_ATTR)) card.setAttribute(COMPOSER_ATTR, '');
-        ensureNativeMarkers(card);
+        revealGate();
         ensureFairySend(card);
         ensureChatResizer();
         renderTimerBar();
@@ -3465,7 +3505,7 @@
 
       // Values are written only when they actually change, so a settled page
       // performs no DOM writes and triggers no further observer callbacks.
-      const lastValues = { workspace: null, mode: null, perm: null, model: null, team: null, effort: null, wave: null, empty: null, placeholder: null, aria: null, mood: null };
+      const lastValues = { workspace: null, mode: null, perm: null, model: null, team: null, wave: null, placeholder: null, aria: null, mood: null };
       const setTextIf = (node, value) => {
         if (node && node.textContent !== value) node.textContent = value;
       };
@@ -3479,10 +3519,6 @@
         const input = card.querySelector('[data-composer-input]');
         if (!input) return;
         const rawText = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
-        const empty = rawText.trim() ? 'false' : 'true';
-        if (empty !== lastValues.empty) {
-          lastValues.empty = empty;
-        }
         if (syncHeightAffordance) syncHeightAffordance(rawText);
         if (placeInputGrip) placeInputGrip();
         return input;
@@ -3676,10 +3712,10 @@
         if (eye && ['blink', 'half'].includes(eye.getAttribute('data-lid') || '')) eye.removeAttribute('data-lid');
       };
       const restartBlink = () => {
-        stopBlink();
+        if (typeof stopBlink === 'function') stopBlink();
         if (fxLive() && fairySettings.eye !== false) scheduleBlink();
       };
-      onFxChange = () => restartBlink();
+      onFxChange = () => { if (typeof restartBlink === 'function') restartBlink(); };
       const onEyeClick = (event) => {
         const target = event.target && event.target.closest ? event.target.closest('.fairy-hero-eye, .fairy-eye') : null;
         if (!target || !canBlink()) return;
@@ -3701,7 +3737,7 @@
       track(() => document.removeEventListener('mouseover', onEyeHover, true));
       track(() => document.removeEventListener('click', onEyeClick, true));
       track(() => { window.clearTimeout(blinkTimer); window.clearTimeout(blinkClearTimer); window.clearTimeout(halfClearTimer); window.clearTimeout(glanceTimer); window.clearTimeout(glanceClearTimer); });
-      restartBlink();
+      if (typeof restartBlink === 'function') restartBlink();
 
       let composerKicked = false;
       let composerKickTimer = 0;
@@ -3733,10 +3769,11 @@
       let centerObserver = null;
       let observedCenter = null;
       const syncCompact = () => {
-        const main = q('.pI_x6G_mainPanel');
-        const width = main ? main.getBoundingClientRect().width : window.innerWidth;
-        const compact = width > 0 && width < 720;
+        const width = columnWidth();
         const was = ROOT.hasAttribute('data-fairy-compact');
+        // Hysteresis: a scrollbar or a sub-pixel width change at the edge must
+        // not flip the whole composition back and forth.
+        const compact = compactFor(width, was);
         toggleAttrIf(ROOT, 'data-fairy-compact', compact);
         if (was !== compact) {
           if (composerCard) updateRunningFlag(composerCard);
@@ -3767,6 +3804,7 @@
           if (composerObserver) composerObserver.disconnect();
           observedComposerSeat = seat;
           composerObserver = new ResizeObserver(() => {
+            syncCompact();
             if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
             if (placeInputGrip) placeInputGrip();
           });
@@ -3914,6 +3952,9 @@
         for (const record of records) {
           if (record.type === 'attributes') {
             if (record.attributeName === 'data-conversation-session') { closeFairyPopovers(); renderTimerBar(); relevant = true; }
+            // The right panel can open as an overlay without resizing the
+            // centre column; re-select compact in the same frame.
+            if (record.attributeName === 'data-sidebar-right-open') { structural = true; relevant = true; }
             // A settling conversation can become visible by phase attribute
             // alone. Re-select the composer in the same frame instead of
             // leaving the native card until the 1.5s heartbeat.
@@ -3931,8 +3972,8 @@
           else if (target === document.body) {
             const changed = [...record.addedNodes, ...record.removedNodes];
             structural = changed.some((node) => node.nodeType === 1 && (
-              node.matches?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root')
-              || node.querySelector?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root')));
+              node.matches?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root, [data-sidebar-right-panel]')
+              || node.querySelector?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root, [data-sidebar-right-panel]')));
             relevant = changed.some(inChrome);
           } else if (inChrome(target)) relevant = true;
           if (structural && relevant) break;
@@ -3953,7 +3994,7 @@
         // measurable part of the skin's startup cost. The states Fairy needs
         // (theme, phase, slots, session, aria) all arrive on their own
         // attributes; the 1.5s heartbeat covers anything else.
-        attributeFilter: ['data-ds-dark-theme', 'data-ds-light-theme', 'aria-label', 'aria-checked', 'aria-selected', 'aria-expanded', 'data-phase', 'data-content-phase', 'data-slot', 'data-conversation-session'],
+        attributeFilter: ['data-ds-dark-theme', 'data-ds-light-theme', 'aria-label', 'aria-checked', 'aria-selected', 'aria-expanded', 'data-phase', 'data-content-phase', 'data-slot', 'data-conversation-session', 'data-sidebar-right-open'],
       });
       track(() => observer.disconnect());
 
@@ -4021,17 +4062,24 @@
       track(() => window.clearInterval(heartbeatTimer));
 
       const onSettingsChange = () => {
-        queueValues(); restartBlink();
+        queueValues(); if (typeof restartBlink === 'function') restartBlink();
         if (applyPreferredChatWidth) applyPreferredChatWidth();
       };
       window.addEventListener('fairy-settings-change', onSettingsChange);
       track(() => window.removeEventListener('fairy-settings-change', onSettingsChange));
 
       const onInput = queueComposerInput;
+      // A side panel can open as an overlay without resizing the main panel.
+      // Re-read the real column shortly after any click that may have toggled
+      // one; compactFor() only writes when the answer actually changes.
+      const onDocClick = () => {
+        queueValues();
+        window.setTimeout(syncCompact, 180);
+      };
       document.addEventListener('input', onInput, true);
-      document.addEventListener('click', queueValues, true);
+      document.addEventListener('click', onDocClick, true);
       track(() => document.removeEventListener('input', onInput, true));
-      track(() => document.removeEventListener('click', queueValues, true));
+      track(() => document.removeEventListener('click', onDocClick, true));
       window.addEventListener('resize', queueValues, { passive: true });
       track(() => window.removeEventListener('resize', queueValues));
 

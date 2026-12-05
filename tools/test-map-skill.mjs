@@ -55,17 +55,39 @@ assert.ok(plugin.inject.includes('systemPrompt'), 'systemPrompt injection declar
 await plugin.apply(scope);
 // genui itself may be absent in this harness; the map skill must still land.
 assert.ok(definition, 'fairy-map skill registered independently of genui');
-assert.equal(definition.name, 'fairy-map-util', 'detail skills register after the core one');
+assert.equal(definition.name, 'fairy-map', 'map skill registers last');
 assert.deepEqual(
   registered.map((skill) => skill.name),
-  ['genui-full', 'fairy-map', 'fairy-map-amap', 'fairy-map-tencent', 'fairy-map-export', 'fairy-map-util'],
-  'core skill plus three on-demand detail skills',
+  ['genui-full', 'fairy-map'],
+  'one map skill only; vendor detail is plain reference markdown',
 );
 definition = registered[1];
 assert.equal(definition.name, 'fairy-map');
 assert.ok(definition.content.length < 8000, 'core skill stays small');
 assert.equal(definition.source, 'custom');
 assert.deepEqual(definition.invocation, { modelInvocable: true, userInvocable: true });
+assert.equal(definition.path, skillPath, 'skill reports its own file');
+assert.equal(definition.resourceBase?.kind, 'directory', 'reference files need a base directory');
+assert.equal(definition.resourceBase.path, path.join(root, 'lib'), 'base directory is lib/');
+
+for (const ref of ['amap.md', 'tencent.md', 'export.md', 'util.md', 'travel-plan.md']) {
+  const file = path.join(root, 'lib', 'fairy-map', ref);
+  assert.ok(fs.existsSync(file), `reference document exists: fairy-map/${ref}`);
+  const body = fs.readFileSync(file, 'utf8');
+  assert.ok(!body.startsWith('---\n'), `reference ${ref} is plain markdown, no skill frontmatter`);
+}
+
+// Travel planning must route to the acceptance checklist, not to a POI dump.
+const travelPlan = fs.readFileSync(path.join(root, 'lib', 'fairy-map', 'travel-plan.md'), 'utf8');
+assert.match(travelPlan, /13 项验收单/, 'checklist is the core of the travel-plan doc');
+assert.match(travelPlan, /闭环校验/, 'closed-loop verification documented');
+assert.match(travelPlan, /Plan B/, 'fallback triggers documented');
+assert.match(
+  definition.content,
+  /fairy-map\/travel-plan\.md/,
+  'core skill routes itineraries to the travel-plan doc',
+);
+
 assert.ok(definition.description.length > 10, 'routing description is informative');
 assert.ok(definition.content.trimStart().startsWith('# Fairy'), 'frontmatter stripped from body');
 assert.ok(!definition.content.includes('name: fairy-map'), 'frontmatter not leaked into body');
@@ -76,9 +98,15 @@ for (const must of [
   '默认不找实拍', '行程', '缓冲',
   'uri.amap.com/navigation', 'callnative=1',
   'grid', '自由地图卡牌', '固定 RouteCard', 'turnTail',
-  'fairy-map-amap', 'fairy-map-tencent', 'fairy-map-export', 'fairy-map-util', 'card: true',
+  'fairy-map/amap.md', 'fairy-map/tencent.md', 'fairy-map/export.md', 'fairy-map/util.md',
+  'card: true', '不是 skill',
   '绝不', '直线', 'routes',
 ]) assert.ok(definition.content.includes(must), `skill guidance contains ${must}`);
+
+for (const gone of ['fairy-map-amap', 'fairy-map-tencent', 'fairy-map-export', 'fairy-map-util']) {
+  assert.ok(!definition.content.includes(gone), `no dangling sub-skill name ${gone}`);
+  assert.ok(!definition.description.includes(gone), `description has no sub-skill name ${gone}`);
+}
 
 assert.equal(sections.length, 2, 'GenUI and map always-on reminder sections');
 const mapSection = sections.find((section) => section.name === 'fairy:map-guidance');
@@ -93,6 +121,9 @@ assert.match(mapSection.text(), /includeGeometry:true/);
 assert.match(mapSection.text(), /free GenUI compositions/);
 assert.match(mapSection.text(), /not fixed dsh-map-tools RouteCard\/turnTail cards/);
 assert.match(mapSection.text(), /Do not search for real photos unless asked/);
+assert.match(mapSection.text(), /fairy-map\/amap\.md/, 'reminder points at reference files');
+assert.match(mapSection.text(), /no separate map sub-skill/i, 'reminder forbids sub-skill loading');
+assert.doesNotMatch(mapSection.text(), /Load fairy-map-amap/, 'reminder no longer asks for sub-skills');
 assert.match(genuiSection.text(), /主动使用/);
 assert.match(genuiSection.text(), /render_ui/);
 assert.ok(effects.includes('fairy-skin: genui skills and guidance'));

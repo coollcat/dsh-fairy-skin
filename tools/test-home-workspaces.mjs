@@ -513,6 +513,49 @@ test('todo origin defaults to user and only the Agent tool writes agent', () => 
   });
 });
 
+test('calendar-owned personal rows can be ticked locally but not reshaped', () => {
+  return withTempHome('fairy-home-personal-', async () => {
+    const { writeHomeStore } = await import('../lib/home.js');
+    writeHomeStore(store({
+      personal: [
+        { id: 'cal:evt-1', text: '课程提醒', done: false, due: '2026-12-01', imported: true, createdAt: 1, updatedAt: 1 },
+        { id: 'reminder-1', text: '自己加的提醒', done: false, due: '2026-12-02', createdAt: 2, updatedAt: 2 },
+      ],
+    }));
+    const workspaces = normalizeWorkspaces([{ id: 'w-repo', title: 'repo', path: '/work/repo' }]);
+
+    assert.equal(mutateHome({ op: 'toggle', scope: 'personal', id: 'cal:evt-1', done: true }, workspaces), '');
+    assert.equal(readHomeStore().personal[0].done, true, 'a local tick is allowed on a calendar row');
+    assert.equal(mutateHome({ op: 'remove', scope: 'personal', id: 'cal:evt-1' }, workspaces), 'calendar-owned todo');
+    assert.equal(mutateHome({ op: 'edit', scope: 'personal', id: 'cal:evt-1', text: '改名' }, workspaces), 'calendar-owned todo');
+    assert.equal(mutateHome({ op: 'due', scope: 'personal', id: 'cal:evt-1', due: '2026-12-09' }, workspaces), 'calendar-owned todo');
+    assert.equal(readHomeStore().personal.length, 2, 'the calendar event must survive a rejected delete');
+
+    assert.equal(mutateHome({ op: 'toggle', scope: 'personal', id: 'reminder-1', done: true }, workspaces), '');
+    assert.equal(mutateHome({ op: 'remove', scope: 'personal', id: 'reminder-1' }, workspaces), '');
+    assert.equal(readHomeStore().personal.find((row) => row.id === 'reminder-1'), undefined,
+      'a reminder created in Fairy stays deletable');
+  });
+});
+
+test('the HTTP route cannot forge origin=agent', async () => {
+  await withTempHome('fairy-home-route-origin-', async () => {
+    let route;
+    installHome(ctxWith([{ id: 'w-repo', title: 'repo', path: '/work/repo' }]), (_ctx, value) => { route = value; });
+    const res = {
+      status: 0, headers: {}, payload: '',
+      writeHead(status, headers) { this.status = status; this.headers = headers; },
+      end(payload = '') { this.payload = payload; },
+    };
+    await route.handler({ method: 'POST' }, res, {
+      op: 'add', scope: 'project', project: 'repo', text: '伪造 Agent 行', origin: 'agent',
+    });
+    assert.equal(res.status, 200);
+    assert.equal(readHomeStore().projects.repo[0].origin, 'user',
+      'only the fairy_todo tool may stamp origin=agent');
+  });
+});
+
 test('the Agent tool only touches the current workspace project', () => {
   return withTempHome('fairy-home-tool-', async () => {
     const workspaces = normalizeWorkspaces([{ id: 'w-repo', title: 'repo', path: '/work/repo' }]);
@@ -626,4 +669,36 @@ test('concurrent overlays cannot duplicate one Session in the board response', (
   const snap = composeSnapshot(ctxWith(workspaces), { at: Date.now(), rows: [first, fresher], workspaces: [] }, store({ read: {} }));
   assert.equal(snap.sessions.length, 1, 'one row per Session id');
   assert.equal(snap.sessions[0].log.size, 2000, 'the freshest copy wins');
+});
+
+test('workspace header only scores the sessions the board shows', () => {
+  const now = Date.now();
+  const workspaces = [{ id: 'w-repo', title: 'repo', path: '/work/repo' }];
+  const scan = {
+    at: now,
+    rows: [
+      // Unread: on the board, its tree is fully done.
+      row('board', '/work/repo', {
+        log: { ms: now, size: 10 }, baseParts: { done: 100, active: 0, pending: 0 },
+        baseLeaves: { done: 2, total: 2, work: 2 }, baseProgress: 100,
+      }),
+      // Read and finished: history, and its leftover leaf used to hold the
+      // header at 7/8 forever.
+      row('old', '/work/repo', {
+        log: { ms: now - 9e6, size: 10 }, baseParts: { done: 83, active: 0, pending: 17 },
+        baseLeaves: { done: 5, total: 6, work: 5 }, baseProgress: 83,
+      }),
+    ],
+    workspaces: [],
+  };
+  // A manual todo belongs to the project panel, not this percentage.
+  const state = store({
+    read: { old: { ms: now, size: 999 } },
+    projects: { repo: [{ id: 't1', text: '手工待办', done: false, createdAt: 1, updatedAt: 1 }] },
+  });
+  const info = composeSnapshot(ctxWith(workspaces), scan, state).projectsInfo.find((item) => item.project === 'repo');
+  assert.equal(info.boardSessions, 1, 'only the unread row is on the board');
+  assert.equal(info.treeSessions, 1, 'it carries a measured tree');
+  assert.equal(info.percent, 100, 'a read conversation cannot drag the header down');
+  assert.equal(info.todosTotal, 1, 'todos still count on the project panel');
 });

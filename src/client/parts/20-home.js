@@ -489,6 +489,16 @@
       React.useLayoutEffect(() => {
         const root = homeRef.current;
         if (!root) return undefined;
+        // Write only when the number really changed. fit() used to assign the
+        // same maxHeight on every DOM mutation, so a settled board still paid
+        // a style recalc and could paint 1px off while the composer animated.
+        const writeStyle = (node, prop, value) => {
+          if (!node) return;
+          if (node.style[prop] !== value) node.style[prop] = value;
+        };
+        const clearStyle = (node, prop) => {
+          if (node && node.style[prop]) node.style[prop] = '';
+        };
         const fit = () => {
           // Read the ref on every call: the slot host can re-create the board
           // DOM without re-running this effect, and a captured node would then
@@ -507,49 +517,68 @@
           // tablet window 120px pushed the board back under the composer.
           const height = Math.max(0, Math.floor(limit - top - 14));
           const grid = node.querySelector('.fairy-home-grid');
-          const single = !grid || grid.classList.contains('single');
+          // `.single` means one panel; a two-panel board stacked by compact is
+          // also one visual column. In that case the board itself scrolls, so
+          // the project panel below the fold stays reachable.
+          const columns = grid && grid.isConnected
+            ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+            : 1;
+          const single = !grid || grid.classList.contains('single') || columns <= 1;
           if (single) {
             // One stacked column: the board itself scrolls.
-            node.style.maxHeight = height + 'px';
-            node.style.overflowY = 'auto';
+            writeStyle(node, 'maxHeight', height + 'px');
+            writeStyle(node, 'overflowY', 'auto');
             for (const column of node.querySelectorAll('.fairy-home-col')) {
-              column.style.maxHeight = '';
-              column.style.overflowY = '';
+              clearStyle(column, 'maxHeight');
+              clearStyle(column, 'overflowY');
             }
           } else {
             // Two columns: cap the right column, and cap the session body
             // itself on the left. Capping the left column made a wheel over the
             // list scroll the whole panel (the header moved); the body is the
             // only element allowed to scroll there.
-            node.style.maxHeight = '';
-            node.style.overflowY = '';
+            clearStyle(node, 'maxHeight');
+            clearStyle(node, 'overflowY');
             const left = node.querySelector('.fairy-home-col-left');
             const right = node.querySelector('.fairy-home-col-right');
-            if (left) { left.style.maxHeight = ''; left.style.overflowY = ''; }
-            if (right) { right.style.maxHeight = height + 'px'; right.style.overflowY = 'auto'; }
+            clearStyle(left, 'maxHeight');
+            clearStyle(left, 'overflowY');
+            if (right) {
+              // In compact the columns stack, so the right column starts below
+              // the left panel. Capping it by the board's full height pushed
+              // its bottom buttons under the composer.
+              const rightHeight = Math.max(0, Math.floor(limit - right.getBoundingClientRect().top - 14));
+              writeStyle(right, 'maxHeight', rightHeight + 'px');
+              writeStyle(right, 'overflowY', 'auto');
+            }
             const head = left && left.querySelector('.fairy-home-head');
             const body = left && left.querySelector('.fairy-home-sessions');
             if (body) {
               const headHeight = head ? head.getBoundingClientRect().height : 0;
-              body.style.maxHeight = Math.max(0, Math.floor(height - headHeight - 8)) + 'px';
-              body.style.overflowY = 'auto';
+              writeStyle(body, 'maxHeight', Math.max(0, Math.floor(height - headHeight - 8)) + 'px');
+              writeStyle(body, 'overflowY', 'auto');
             }
           }
         };
         let frame = 0;
+        let settleA = 0;
+        let settleB = 0;
         const schedule = () => {
           if (frame) return;
           frame = window.requestAnimationFrame(() => { frame = 0; fit(); });
         };
         schedule();
+        // The composer mounts and settles after the board; a ResizeObserver
+        // only fires on size changes, not when it slides up. Two one-shot
+        // settle passes (no polling) keep the measured cap honest.
+        settleA = window.setTimeout(schedule, 160);
+        settleB = window.setTimeout(schedule, 700);
         const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
         if (observer) observer.observe(root);
-        // The composer mounts/moves after the board, and the board itself can
-        // be re-created by the slot host; both lose the measured cap unless we
-        // refit when the DOM changes.
-        const mutations = typeof MutationObserver === 'function'
-          ? new MutationObserver(schedule) : null;
-        if (mutations) mutations.observe(document.body, { childList: true, subtree: true });
+        // The composer mounts/moves after the board. Do NOT watch document.body:
+        // any toast, spinner or streamed token used to schedule a layout read +
+        // style write, which is what made settled elements twitch. A slot-host
+        // re-creation re-runs this effect (the dependency below is the snapshot).
         const composerNode = document.querySelector('[data-fairy-composer]');
         const composerObserver = typeof ResizeObserver === 'function' && composerNode
           ? new ResizeObserver(schedule) : null;
@@ -557,8 +586,9 @@
         window.addEventListener('resize', schedule);
         return () => {
           if (frame) window.cancelAnimationFrame(frame);
+          window.clearTimeout(settleA);
+          window.clearTimeout(settleB);
           if (observer) observer.disconnect();
-          if (mutations) mutations.disconnect();
           if (composerObserver) composerObserver.disconnect();
           window.removeEventListener('resize', schedule);
         };
@@ -637,13 +667,7 @@
       const prefs = (data && data.prefs) || {};
       const today = (data && data.today) || '';
       const personalAll = (data && data.todos && data.todos.personal) || [];
-      // The ring only covers today and tomorrow. Past rows are warnings and
-      // later rows are not actionable yet, so neither belongs in the ratio;
-      // the calendar below still lists only the three home buckets.
       const personalTomorrow = fairyDateOffset(today, 1);
-      const personalScored = personalAll.filter((item) => item.due === today || item.due === personalTomorrow);
-      const personalDone = personalScored.filter((item) => item.done).length;
-      const personalPercent = personalScored.length ? Math.round(personalDone / personalScored.length * 100) : 0;
       const stored = prefs.defaultProject || '';
       const project = stored || ((data && data.projects && data.projects[0]) || '');
       const infoByProject = new Map(((data && data.projectsInfo) || []).map((item) => [item.project, item]));
@@ -715,7 +739,12 @@
       const act = (body) => fairyHomeAct(body).then(accept);
       const openTodo = (scope, projectName = '') => setTodoDialog({ scope, project: projectName });
       const saveTodo = (next) => { accept(next); setTodoDialog(null); };
-      const toggleTodo = (scope, projectName, item) => act({ op: 'toggle', scope, project: projectName, id: item.id, done: !item.done });
+      const toggleTodo = (scope, projectName, item) => act({ op: 'toggle', scope, project: projectName, id: item.id, done: !item.done })
+        .then((result) => {
+          // Older hosts reject every personal mutation; say so instead of
+          // letting the checkbox bounce back with no explanation.
+          if (!result || result.ok !== true) notifyFairy('待办状态更新失败，请重试');
+        });
       const todoRow = (scope, projectName = '') => (item, isNext) => h('label', {
         key: item.id,
         className: 'fairy-home-todo' + (item.done ? ' is-done' : '') + (isNext ? ' is-next' : ''),
@@ -780,12 +809,15 @@
         const hasTree = fairyRowHasTree(row);
         const percent = fairyRowPercent(row);
         const parts = fairyRowParts(row, percent);
-        return h('div', { key: row.id, className: 'fairy-home-sgroup' },
+        // Unread has to be visible on the row itself: the header count alone
+        // left the owner guessing which conversation it meant.
+        const unread = row.unread === true;
+        return h('div', { key: row.id, className: 'fairy-home-sgroup' + (unread ? ' is-unread' : '') },
           h('div', {
-            className: 'fairy-home-sgroup-head',
+            className: 'fairy-home-sgroup-head' + (unread ? ' is-unread' : ''),
             role: 'button',
             tabIndex: 0,
-            title: '打开会话',
+            title: unread ? '未读 · 打开会话' : '打开会话',
             onClick: () => openRow(row),
             onKeyDown: (event) => {
               if (event.key === 'Enter' || event.key === ' ') {
@@ -794,18 +826,25 @@
               }
             },
           },
+            unread ? h('span', { className: 'fairy-home-unread', role: 'img', 'aria-label': '未读' }) : null,
             h('span', { className: 'fairy-home-sgroup-title' }, row.title),
             hasTree
               ? h('span', { className: 'fairy-home-bar fairy-home-sgroup-bar', role: 'img', 'aria-label': '任务树进度 ' + percent + '%' },
                 h('i', { className: 'done', style: { width: parts.done + '%' } }),
                 h('i', { className: 'active', style: { width: parts.active + '%' } }),
                 h('i', { className: 'pending', style: { width: parts.pending + '%' } }))
-              : h('span', { className: 'fairy-home-bar fairy-home-sgroup-bar is-flat' + (running ? ' is-running' : ' is-finished'), role: 'img', 'aria-label': '无进度条，' + percent + '%' },
-                h('i', { style: { width: percent + '%' } })),
-            hasTree ? null : h('span', { className: 'fairy-home-notree' }, '无进度条'),
+              // No task tree, but the row still has a state: running 0%,
+              // finished 100%. The bar paints that state and the label says
+              // there is nothing measured.
+              : h('span', {
+                className: 'fairy-home-bar fairy-home-sgroup-bar is-flat' + (running ? ' is-running' : ' is-finished'),
+                role: 'img',
+                'aria-label': '无任务树，' + percent + '%',
+              }, h('i', { style: { width: percent + '%' } })),
+            hasTree ? null : h('span', { className: 'fairy-home-notree' }, '无任务树'),
             running ? h('span', { className: 'fairy-home-running', title: 'Agent 正在这个对话里工作' }, '在跑') : null,
             h('span', {
-              className: 'fairy-home-sgroup-pct',
+              className: 'fairy-home-sgroup-pct' + (hasTree ? '' : ' is-none'),
               title: hasTree ? '任务树实测进度' : '这个对话没有任务树',
             }, percent + '%'),
           ),
@@ -842,7 +881,13 @@
           sessionGroups.map((group) => h('div', { key: group.info.project, className: 'fairy-home-wsgroup' },
             h('div', { className: 'fairy-home-wshead' },
               h('b', null, group.info.project),
-              h('span', null, group.info.percent + '%'),
+              // The workspace number only describes rows that are actually on
+              // the board; without a measured tree it says so instead of 0%.
+              // A pre-restart host sends no `treeSessions`: fall back to the
+              // old number rather than claiming every group has no tree.
+              h('span', null, Number.isFinite(Number(group.info.treeSessions))
+                ? (Number(group.info.treeSessions) > 0 ? group.info.percent + '%' : '无任务树')
+                : group.info.percent + '%'),
               h('button', {
                 className: 'fairy-home-newchat',
                 disabled: !workspaceIdOf(group.info.project),
@@ -874,9 +919,10 @@
       const personalPanel = showPersonal
         ? h('section', { className: 'fairy-home-panel fairy-home-cal-panel' },
           h('div', { className: 'fairy-home-head' },
-            ring(personalPercent, personalPercent + '%'),
-            h('b', null, '个人待办'),
-            h('span', null, personalDone + '/' + personalScored.length),
+            // No ring: personal rows are calendar reminders, so there is no
+            // "done" to score. A percentage here would be a lie.
+            h('b', null, '个人 · 飞书日历'),
+            h('span', null, personalCount + ' 条提醒 · 近三天'),
           ),
           personalCalendar,
           h('button', { type: 'button', className: 'fairy-home-addentry', onClick: () => openTodo('personal') },
@@ -966,6 +1012,8 @@
       const [calendarBusy, setCalendarBusy] = React.useState(false);
       const [bitableBusy, setBitableBusy] = React.useState(false);
       const [calendar, setCalendar] = React.useState(null);
+      // Which project's 「＋ 流水」 composer is open, and what has been typed.
+      const [streamDraft, setStreamDraft] = React.useState(null);
 
       const accept = (next) => {
         if (!next || !next.ok) return;
@@ -993,6 +1041,14 @@
       const projects = fairyTodoProjects(data);
       const workspaceOf = (name) => projects.find((item) => item.project === name) || null;
       const today = (data && data.today) || '';
+      const streamsOf = (name) => (((data && data.todos && data.todos.streams) || {})[name] || []);
+      /** Create one pipeline on a project; the input stays open until it lands. */
+      const addStream = (projectName, name) => {
+        const value = String(name || '').trim().slice(0, 40);
+        if (!value) { setStreamDraft(null); return; }
+        run({ op: 'stream-add', scope: 'project', project: projectName, name: value }, '流水创建失败，请重试')
+          .then((ok) => { if (ok) setStreamDraft(null); });
+      };
 
       const run = (body, failure) => fairyHomeAct(body).then((next) => {
         if (next) { accept(next); return true; }
@@ -1071,7 +1127,9 @@
         op: 'remove', scope: project ? 'project' : 'personal', project, id: item.id,
       }, '待办删除失败，请重试');
 
-      if (!data) return h('div', { className: 'fairy-todos-page' }, h('div', { className: 'fairy-todos-empty' }, '加载中…'));
+      // Same outer box as the ready page: a different max-width/padding here
+      // made the whole agenda jump when the first snapshot landed.
+      if (!data) return h('div', { className: 'fairy-ag' }, h('div', { className: 'fairy-ag-empty' }, '加载中…'));
 
       const personalAll = (data.todos && data.todos.personal) || [];
       // Every workspace project keeps a card, including one with no todo row:
@@ -1083,66 +1141,201 @@
       // with none stay in the sidebar. Their empty state is 「无任务条」 on the
       // home project panel, where the owner picks a project.
       const projectGroups = groups.filter((name) => fairyProjectTodos(data, name).length > 0);
-      const total = personalAll.length + groups.reduce((sum, name) => sum + fairyProjectTodos(data, name).length, 0);
-      const doneCount = personalAll.filter((item) => item.done).length
-        + groups.reduce((sum, name) => sum + fairyProjectTodos(data, name).filter((item) => item.done).length, 0);
+      // Two counts that never mix: personal rows are reminders (no progress),
+      // project rows carry done/total per pipeline.
+      const projectAll = projectGroups.flatMap((name) => fairyProjectTodos(data, name));
+      const projectDone = projectAll.filter((item) => item.done).length;
+      const reminderCount = personalAll.length;
+      // Calendar-synced rows keep the event on Feishu; a local tick only marks
+      // it done here, which the sync layer preserves instead of reviving it.
+      const calendarOwned = (item) => item.imported === true || String(item.id || '').startsWith('cal:');
+      const overduePersonal = personalAll.filter((item) => !item.done && item.due && item.due < today).length;
+      const dueToday = personalAll.filter((item) => !item.done && item.due === today).length
+        + projectAll.filter((item) => !item.done && item.due === today).length;
 
-      const keep = (item) => {
-        // 「今日」 means what still needs attention today, so it includes the
-        // overdue tail instead of hiding the most urgent rows.
-        if (filter === 'today') return Boolean(item.due) && item.due <= today;
-        if (filter === 'open') return !item.done;
-        if (filter === 'done') return item.done;
+      // ── agenda ─────────────────────────────────────────────────────────
+      // One row = one todo of either origin. Both can be ticked: calendar rows
+      // only toggle their local state, project rows belong to a pipeline. Days
+      // with one origin render one lane, days with both render two.
+      const projectRows = projectGroups.flatMap((name) => fairyProjectTodos(data, name).map((item) => ({
+        key: 't:' + item.id, kind: 'project', item, project: name,
+        stream: item.stream || '', due: item.due || '', done: !!item.done,
+      })));
+      const personalRows = personalAll.map((item) => ({
+        key: 'p:' + item.id, kind: 'personal', item, due: item.due || '',
+        done: !!item.done, owned: calendarOwned(item),
+      }));
+      const allRows = [
+        ...personalRows,
+        ...projectRows,
+      ];
+      const keepRow = (row) => {
+        if (filter === 'today') return row.due === today;
+        if (filter === 'open') return !row.done;
+        if (filter === 'done') return row.done;
+        if (filter === 'nodate') return !row.due;
         return true;
       };
-      const hasMatches = [personalAll, ...projectGroups.map((name) => fairyProjectTodos(data, name))]
-        .some((list) => list.some(keep));
+      const shownRows = allRows.filter(keepRow);
+      const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const weekOf = (date) => WEEK[new Date(date + 'T00:00:00+08:00').getDay()];
+      const byDay = new Map();
+      const pastDays = new Map();
+      const undatedRows = [];
+      // Everything before today folds into one expandable history block, so a
+      // calendar with weeks of recurring classes opens on today, not on last
+      // week. The 「已完成」 filter keeps its flat chronological list.
+      const foldPast = filter !== 'done';
+      for (const row of shownRows) {
+        if (!row.due) { undatedRows.push(row); continue; }
+        if (foldPast && row.due < today) {
+          if (!pastDays.has(row.due)) pastDays.set(row.due, []);
+          pastDays.get(row.due).push(row);
+          continue;
+        }
+        if (!byDay.has(row.due)) byDay.set(row.due, []);
+        byDay.get(row.due).push(row);
+      }
+      const dayList = [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      const historyDays = [...pastDays.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+      const pastCount = historyDays.reduce((sum, [, rows]) => sum + rows.length, 0);
 
-      const itemRow = (item, project) => h('label', { key: item.id, className: 'fairy-todos-item' + (item.done ? ' is-done' : '') },
-        h('input', { type: 'checkbox', checked: item.done, onChange: () => toggle(item, project) }),
-        h('span', { className: 'fairy-todos-text' }, item.text),
-        item.due ? h('span', {
-          className: 'fairy-todos-due' + (!item.done && item.due < today ? ' is-over' : ''),
-          title: item.due,
-        }, fairyDueLabel(item.due, today)) : null,
-        h('button', {
-          className: 'fairy-todos-del',
-          'aria-label': '删除待办',
-          onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(item, project); },
-        }, '×'),
-      );
+      const rowNode = (row) => (row.kind === 'personal'
+        ? h('label', { key: row.key, className: 'fairy-ag-row is-personal' + (row.done ? ' is-done' : '') },
+          h('input', {
+            type: 'checkbox',
+            checked: row.done,
+            title: row.owned ? '勾选只在本机标记完成，不删除飞书日历事件' : undefined,
+            onChange: () => toggle(row.item, ''),
+          }),
+          h('span', { className: 'fairy-ag-text' }, row.item.text),
+          row.owned ? h('span', { className: 'fairy-ag-owned', title: '来自飞书日历，事件本身不会被删除' }, '日历') : null,
+          row.due && row.due < today && !row.done ? h('span', { className: 'fairy-ag-bad' }, '逾期') : null,
+          row.owned ? null : h('button', {
+            className: 'fairy-ag-del',
+            'aria-label': '删除提醒',
+            onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(row.item, ''); },
+          }, '×'))
+        : h('label', { key: row.key, className: 'fairy-ag-row is-project' + (row.done ? ' is-done' : '') },
+          h('input', { type: 'checkbox', checked: row.done, onChange: () => toggle(row.item, row.project) }),
+          h('span', { className: 'fairy-ag-text' }, row.item.text),
+          row.stream ? h('span', { className: 'fairy-ag-stream' }, row.stream) : null,
+          h('button', {
+            className: 'fairy-ag-del',
+            'aria-label': '删除待办',
+            onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(row.item, row.project); },
+          }, '×')));
 
-      const section = (name, list, workspace) => {
-        const shown = list.filter(keep).slice().sort((a, b) => {
-          if (!!a.done !== !!b.done) return a.done ? 1 : -1;
-          if (a.due !== b.due) {
-            if (!a.due) return 1;
-            if (!b.due) return -1;
-            return a.due < b.due ? -1 : 1;
-          }
-          return (a.createdAt || 0) - (b.createdAt || 0);
-        });
-        if (filter !== 'all' && shown.length === 0) return null;
-        return h('section', { key: name || 'personal', className: 'fairy-todos-group' + (name ? ' is-project' : '') },
-          h('div', { className: 'fairy-todos-ghead' },
-            h('b', null, name || '个人待办'),
-            h('span', null, list.length ? list.filter((item) => item.done).length + '/' + list.length : '无任务条'),
-            h('button', {
-              type: 'button', className: 'fairy-todos-groupadd', 'aria-label': '给' + (name || '个人待办') + '添加待办',
-              onClick: () => openTodo(name ? 'project' : 'personal', name),
-            }, '＋ 添加'),
-            workspace ? h('button', {
-              type: 'button', className: 'fairy-todos-open',
-              onClick: () => fairyOpenWorkspaceNew(workspace.id),
-            }, '＋ 新对话') : null,
+      const dayBlock = ([date, rows]) => {
+        const personal = rows.filter((row) => row.kind === 'personal');
+        const project = rows.filter((row) => row.kind === 'project');
+        // Keep the workspace on screen: a day can hold rows from several
+        // projects, and a bare row never told the owner which pipeline it
+        // belongs to.
+        const projectByName = new Map();
+        for (const row of project) {
+          if (!projectByName.has(row.project)) projectByName.set(row.project, []);
+          projectByName.get(row.project).push(row);
+        }
+        const dual = personal.length > 0 && project.length > 0;
+        return h('section', { key: date, className: 'fairy-ag-day' + (date === today ? ' is-today' : '') },
+          h('div', { className: 'fairy-ag-date' },
+            h('b', null, date.slice(5)),
+            h('span', null, weekOf(date) + (date === today ? ' · 今天' : '')),
+            h('i', null, dual ? '日历 ' + personal.length + ' · 项目 ' + project.length
+              : (personal.length ? '个人提醒' : '项目待办')),
           ),
-          shown.length ? shown.map((item) => itemRow(item, name))
-            : h('div', { className: 'fairy-todos-empty' },
-              filter === 'all' && !list.length ? '无任务条' : '没有符合条件的待办'),
+          h('div', { className: 'fairy-ag-lanes' + (dual ? ' is-dual' : '') },
+            personal.length
+              ? h('div', { className: 'fairy-ag-lane' },
+                dual ? h('div', { className: 'fairy-ag-cap' }, '个人 · 飞书日历', h('em', null, '可勾选')) : null,
+                personal.map(rowNode))
+              : null,
+            project.length
+              ? h('div', { className: 'fairy-ag-lane is-project' },
+                dual ? h('div', { className: 'fairy-ag-cap is-project' }, '项目 · 多维表格', h('em', null, '可编辑')) : null,
+                [...projectByName.entries()].map(([name, list]) => h('div', { key: name, className: 'fairy-ag-pgroup' },
+                  h('div', { className: 'fairy-ag-pname' }, name),
+                  list.map(rowNode))))
+              : null,
+          ),
         );
       };
 
-      const pending = total - doneCount;
+      // Year strip: how busy each month of this year is. Counted from the rows
+      // the page already has, so it costs no request.
+      const yearOf = Number((today || '').slice(0, 4)) || new Date().getFullYear();
+      const perDate = new Map();
+      for (const row of allRows) {
+        if (!row.due) continue;
+        perDate.set(row.due, (perDate.get(row.due) || 0) + 1);
+      }
+      const yearTotal = [...perDate.values()].reduce((sum, count) => sum + count, 0);
+      const yearStrip = h('details', { className: 'fairy-ag-year-box' },
+        h('summary', null,
+          h('b', null, '全年节奏'),
+          h('span', null, yearOf + ' · ' + yearTotal + ' 条'),
+          h('em', null, '按月查看')),
+        h('section', { className: 'fairy-ag-year' },
+          h('div', { className: 'fairy-ag-months' }, Array.from({ length: 12 }, (_, index) => {
+          const month = index + 1;
+          const days = new Date(Date.UTC(yearOf, month, 0)).getUTCDate();
+          const key = String(month).padStart(2, '0');
+          const m = String(month);
+          let total = 0;
+          const bars = Array.from({ length: days }, (_, day) => {
+            const date = yearOf + '-' + key + '-' + String(day + 1).padStart(2, '0');
+            const count = perDate.get(date) || 0;
+            total += count;
+            return h('s', { key: date, 'data-n': Math.min(3, count), title: date + ' · ' + count + ' 条' });
+          });
+          return h('div', {
+            key: m,
+            className: 'fairy-ag-month' + (today.slice(0, 7) === yearOf + '-' + key ? ' is-now' : ''),
+          },
+          h('div', { className: 'fairy-ag-mlabel' }, h('b', null, m), h('i', null, total || '')),
+          h('div', { className: 'fairy-ag-bars' }, bars));
+        }))));
+
+      // Pipelines double as a legend: every project, its lanes, their counts.
+      const pipelineStrip = projectGroups.length
+        ? h('section', { className: 'fairy-ag-pipes' }, projectGroups.map((name) => {
+          const rows = projectRows.filter((row) => row.project === name);
+          const streams = streamsOf(name);
+          return h('div', { key: name, className: 'fairy-ag-pipe' },
+            h('b', null, name),
+            streams.map((stream) => h('span', { key: stream.id, className: 'fairy-ag-chip', 'data-color': stream.color },
+              stream.name,
+              h('i', null, rows.filter((row) => row.stream === stream.name).length))),
+            rows.some((row) => !row.stream) ? h('span', { className: 'fairy-ag-chip is-loose' }, '未归类') : null,
+            streamDraft && streamDraft.project === name
+              ? h('form', {
+                className: 'fairy-ag-newstream',
+                onSubmit: (event) => { event.preventDefault(); addStream(name, streamDraft.value); },
+              },
+              h('input', {
+                autoFocus: true,
+                value: streamDraft.value,
+                placeholder: '流水名',
+                'aria-label': '新流水名',
+                onChange: (event) => setStreamDraft({ project: name, value: event.target.value }),
+                onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault(); setStreamDraft(null); } },
+              }),
+              h('button', { type: 'submit' }, '建'))
+              : h('button', {
+                type: 'button', className: 'fairy-ag-addstream',
+                'aria-label': '给' + name + '新建流水',
+                onClick: () => setStreamDraft({ project: name, value: '' }),
+              }, '＋ 流水'),
+            h('button', {
+              type: 'button', className: 'fairy-ag-addtodo',
+              'aria-label': '给' + name + '添加待办',
+              onClick: () => openTodo('project', name),
+            }, '＋ 待办'),
+          );
+        }))
+        : null;
+
       const syncButton = (label, title, onClick, extra) => h('button', {
         className: 'fairy-todos-sync', type: 'button', title, onClick, ...(extra || {}),
       }, label);
@@ -1152,33 +1345,53 @@
       }, text);
 
       return h(React.Fragment, null,
-        h('div', { className: 'fairy-todos-page' },
-          h('header', { className: 'fairy-todos-head' },
-            h('div', { className: 'fairy-todos-title' },
+        h('div', { className: 'fairy-ag' },
+          h('header', { className: 'fairy-ag-head' },
+            h('div', { className: 'fairy-ag-title' },
               h('h1', null, '待办'),
-              h('span', null, total + ' 条 · 未完成 ' + pending + ' · 已完成 ' + doneCount)),
-            h('button', { type: 'button', className: 'fairy-todos-new', onClick: () => openTodo('personal') },
-              h('span', { 'aria-hidden': 'true' }, '＋'), '新建待办')),
-          h('div', { className: 'fairy-todos-filters' },
-            [['all', '全部'], ['today', '今日'], ['open', '未完成'], ['done', '已完成']].map(([key, label]) => h('button', {
-              key,
-              type: 'button',
-              className: filter === key ? 'on' : '',
-              'aria-pressed': filter === key,
-              onClick: () => setFilter(key),
-            }, label))),
-          filter !== 'all' && !hasMatches
-            ? h('div', { className: 'fairy-todos-group' }, h('div', { className: 'fairy-todos-empty' }, '没有符合条件的待办'))
-            : null,
-          total === 0 ? h('div', { className: 'fairy-todos-group' }, h('div', { className: 'fairy-todos-empty' }, '还没有待办')) : null,
-          personalAll.length > 0 ? section('', personalAll, null) : null,
-          projectGroups.length
-            ? h('div', { className: 'fairy-todos-projects' },
-              h('div', { className: 'fairy-todos-sechead' },
-                h('b', null, '项目待办'),
-                h('span', null, projectGroups.length + ' 个项目 · 按工作区')),
-              projectGroups.map((name) => section(name, fairyProjectTodos(data, name), workspaceOf(name))))
-            : null,
+              h('span', null, (today || '').replace(/-/g, '.') + ' · 项目 ' + projectDone + '/' + projectAll.length
+                + ' · 今天 ' + dueToday + ' 条'
+                + (overduePersonal ? ' · 逾期 ' + overduePersonal + ' 条' : '')
+                + ' · 提醒 ' + reminderCount)),
+            h('button', { type: 'button', className: 'fairy-ag-new', onClick: () => openTodo('personal') },
+              h('span', { 'aria-hidden': 'true' }, '＋'), '新建提醒'),
+          ),
+          yearStrip,
+          pipelineStrip,
+          h('div', { className: 'fairy-ag-filters' },
+            [['all', '全部'], ['today', '今天'], ['open', '未完成'], ['done', '已完成'], ['nodate', '无日期']]
+              .map(([key, label]) => h('button', {
+                key,
+                type: 'button',
+                className: filter === key ? 'on' : '',
+                'aria-pressed': filter === key,
+                onClick: () => setFilter(key),
+              }, label))),
+          h('div', { className: 'fairy-ag-days' },
+            dayList.map(dayBlock),
+            undatedRows.length
+              ? h('section', { className: 'fairy-ag-day is-undated' },
+                h('div', { className: 'fairy-ag-date' },
+                  h('b', null, '未排期'),
+                  h('span', null, '没有日期'),
+                  h('i', null, undatedRows.length + ' 条'),
+                ),
+                h('div', { className: 'fairy-ag-lanes' },
+                  h('div', { className: 'fairy-ag-lane is-project' }, undatedRows.map(rowNode))),
+              )
+              : null,
+            pastCount
+              ? h('details', { className: 'fairy-ag-history' },
+                h('summary', null,
+                  h('b', null, '历史'),
+                  h('span', null, pastCount + ' 条'),
+                  h('em', null, '过去的提醒与逾期项 · 展开查看')),
+                h('div', { className: 'fairy-ag-history-body' }, historyDays.map(dayBlock)))
+              : null,
+            shownRows.length === 0
+              ? h('div', { className: 'fairy-ag-empty' }, '没有符合条件的待办')
+              : null,
+          ),
           h('details', { className: 'fairy-todos-syncbox' },
             h('summary', null,
               h('span', null, '飞书同步与日历'),
@@ -1186,7 +1399,7 @@
                 /失败|未授权|重新授权/.test(calendarState))),
             h('div', { className: 'fairy-todos-syncbody' },
               h('p', { className: 'fairy-todos-integrations' },
-                '飞书日历：把全部日程（含课程）导入个人待办；同步时只回写已有映射的日程。多维表格：只镜像项目待办，手动双向同步。删除以飞书为准，不会重建。'),
+                '飞书日历：把全部日程（含课程）导入个人提醒，可在本地勾选完成、不删除日历事件；多维表格：只镜像项目待办，手动双向同步。'),
               h('div', { className: 'fairy-todos-syncrow' },
                 syncButton(calendarBusy ? '处理中…' : calendar && calendar.authorized ? '同步个人日历' : calendar && calendar.reauthRequired ? '重新授权' : '授权并同步',
                   '只把个人待办同步为私密全天日程；项目节点留在多维表格',
@@ -1279,4 +1492,3 @@
         h(FairyHome, null),
       );
     }
-

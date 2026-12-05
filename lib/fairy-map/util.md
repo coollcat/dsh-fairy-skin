@@ -1,8 +1,3 @@
----
-name: fairy-map-util
-description: "低频地图能力用法：fairy_map_util 的 matrix（批量比远近）、range（等时圈）、district（行政区划）、traffic（路况）、convert（坐标转换）、static（静态图）。只有真的要算一批距离、画可达圈、查行政区划/路况、转坐标系或出静态图时才加载；日常路线/地址/POI 不需要它。"
----
-
 # fairy_map_util（低频能力）
 
 一个工具六个 action。**没有对应需求就别调**——它存在的意义是让工具列表只剩四个，

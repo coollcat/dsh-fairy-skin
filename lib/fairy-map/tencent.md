@@ -1,8 +1,3 @@
----
-name: fairy-map-tencent
-description: "腾讯位置服务 WebService 细节：路线规划（驾车/步行/骑行/公交/货车/新能源）、距离矩阵、等时圈、未来 ETA、地理编码与智能地址解析、地点搜索与输入提示、行政区划、路况、坐标转换、WMTS 瓦片；含腾讯特有坑（lat,lng 顺序、路线级 polyline 与 polyline_idx、分段无用时、121/190/301 状态码）。只有需要动腾讯接口时加载。"
----
-
 # 腾讯位置服务 WebService（按需）
 
 Base：`https://apis.map.qq.com/`，请求带 `key`。成功判据 `status === 0`（不是 HTTP 码）。

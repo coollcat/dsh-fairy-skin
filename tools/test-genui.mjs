@@ -121,6 +121,9 @@ const genuiSkill = await provider.get();
 assert.equal(genuiSkill.name, 'genui');
 assert.match(genuiSkill.content, /通道有两条/);
 assert.doesNotMatch(genuiSkill.content, /### Panel/);
+// A `choices` card is only usable when the model sends both halves: `action`
+// without `submit` used to render rows with no send button at all.
+assert.match(genuiSkill.content, /`submit`（提交按钮文案）与 `action` 必须成对给出/);
 
 const webInjection = injects.find((entry) => entry.names.includes('webServer'));
 assert.ok(webInjection, 'asset route dependency fiber registered');

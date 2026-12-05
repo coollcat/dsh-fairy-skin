@@ -76,86 +76,6 @@ if (fs.existsSync(smInstalledClient)) {
 let css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
 let body = readClientBody(root);
 
-// ── compact composition ──────────────────────────────────────────────────
-// A wide window with both sidebars open can leave the chat column narrower
-// than a phone. Duplicate every @media (max-width:600px) block under
-// html[data-fairy-compact] so the same phone composition is available when
-// the *column* is narrow, without touching the phone media queries.
-function splitSelectorList(selector) {
-  const out = [];
-  let current = '';
-  let depth = 0;
-  let quote = null;
-  for (const ch of selector) {
-    if (quote) {
-      current += ch;
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") { quote = ch; current += ch; continue; }
-    if (ch === '(' || ch === '[') depth += 1;
-    if (ch === ')' || ch === ']') depth -= 1;
-    if (ch === ',' && depth === 0) { out.push(current.trim()); current = ''; continue; }
-    current += ch;
-  }
-  if (current.trim()) out.push(current.trim());
-  return out;
-}
-function compactSelector(selector) {
-  return splitSelectorList(selector.replace(/\/\*[\s\S]*?\*\//g, '').trim())
-    .map((part) => {
-      const sel = part.trim();
-      if (!sel) return sel;
-      if (sel.startsWith('html')) return sel.replace(/^html/, 'html[data-fairy-compact]');
-      return 'html[data-fairy-compact] ' + sel;
-    })
-    .filter(Boolean)
-    .join(', ');
-}
-function compactifyBlock(inner) {
-  let out = '';
-  let i = 0;
-  while (i < inner.length) {
-    const brace = inner.indexOf('{', i);
-    if (brace < 0) break;
-    const selector = inner.slice(i, brace).trim();
-    let depth = 1;
-    let j = brace + 1;
-    while (j < inner.length && depth > 0) {
-      if (inner[j] === '{') depth += 1;
-      else if (inner[j] === '}') depth -= 1;
-      j += 1;
-    }
-    const declarations = inner.slice(brace + 1, j - 1);
-    if (selector && !selector.startsWith('@')) {
-      const prefixed = compactSelector(selector);
-      if (prefixed) out += prefixed + ' {' + declarations + '}\n';
-    }
-    i = j;
-  }
-  return out;
-}
-function buildCompactCss(source) {
-  let out = '';
-  const marker = '@media (max-width: 600px)';
-  let index = 0;
-  while (true) {
-    const start = source.indexOf(marker, index);
-    if (start < 0) break;
-    const brace = source.indexOf('{', start);
-    if (brace < 0) break;
-    let depth = 1;
-    let i = brace + 1;
-    while (i < source.length && depth > 0) {
-      if (source[i] === '{') depth += 1;
-      else if (source[i] === '}') depth -= 1;
-      i += 1;
-    }
-    out += compactifyBlock(source.slice(brace + 1, i - 1));
-    index = i;
-  }
-  return out;
-}
 function minifyCss(source) {
   let out = '';
   let quote = null;
@@ -184,8 +104,6 @@ function minifyCss(source) {
   }
   return out;
 }
-if (!css.includes('/* __FAIRY_COMPACT_CSS__ */')) throw new Error('compact CSS marker missing');
-css = css.replace('/* __FAIRY_COMPACT_CSS__ */', '/* compact duplicates of @media (max-width:600px) */\n' + buildCompactCss(css));
 css = minifyCss(css);
 
 // Content hash of the shipped sheet. The client bundle compares it with the
@@ -269,7 +187,10 @@ const hostImageValidateOld = '\t\tcase "image":\n\t\tcase "audio":\n\t\tcase "vi
 const hostImageValidateNew = '\t\tcase "image":\n\t\t\tif (typeof v.src !== "string" && typeof v.svg !== "string" && typeof v.html !== "string") errors.push(`${at}: type \'image\' requires one of src, svg, or html (string)`);\n\t\t\tisStr("src");\n\t\t\tisStr("svg");\n\t\t\tisStr("html");\n\t\t\tisStr("alt");\n\t\t\tbreak;\n\t\tcase "audio":\n\t\tcase "video":\n\t\t\tif (typeof v.src !== "string") errors.push(`${at}: type \'${type}\' requires src (string)`);\n\t\t\tisStr("src");\n\t\t\tisStr("alt");\n\t\t\tif (type === "video") isStr("poster");\n\t\t\tbreak;';
 // The generated copy lives in lib/, one level shallower than vendor/genui/lib/.
 const hostSkillPathOld = 'resolve(moduleDirectory, "../SKILL.md")';
-const hostSkillPathNew = 'resolve(moduleDirectory, "../vendor/genui/SKILL.md")';
+// Read the build-generated skill copy (below) instead of the hash-locked vendor
+// file, so Fairy can strengthen the model-facing `choices` contract without
+// forking upstream.
+const hostSkillPathNew = 'resolve(moduleDirectory, "genui-SKILL.md")';
 const hostAssetPathOld = 'new URL("./assets/", import.meta.url)';
 const hostAssetPathNew = 'new URL("../vendor/genui/lib/assets/", import.meta.url)';
 // DSH 0.2.3-alpha.3 removed `ctx.tools.schemas()`; the tool view is now
@@ -293,6 +214,19 @@ for (const [oldText, newText, label] of [
   genuiHost = genuiHost.replace(oldText, newText);
 }
 fs.writeFileSync(path.join(root, 'lib/genui-host.js'), genuiHost);
+// The vendored SKILL.md is sha256-locked, so teach the model the `choices`
+// submit rule in a generated copy next to the patched host. Upstream drift still
+// fails loudly: the anchor must match exactly once.
+const genuiSkillSource = fs.readFileSync(path.join(root, 'vendor/genui/SKILL.md'), 'utf8');
+const genuiSkillChoicesOld = '- `choices`: title, prompt?, mode(single|multi), max?, items:[{label,hint?,meta?,recommended?,disabled?,reason?}], submit?, action?；≤8 项。要读者做决定时用，每项带代价 hint。';
+const genuiSkillChoicesNew = '- `choices`: title, prompt?, mode(single|multi), max?, items:[{label,hint?,meta?,recommended?,disabled?,reason?}], submit?, action?；≤8 项。要读者做决定时用，每项带代价 hint。**要模型收到选择并推进对话，`submit`（提交按钮文案）与 `action` 必须成对给出**：只写 `action` 不写 `submit` 时卡片没有提交入口，选择只留在本地；只写 `submit` 不写 `action` 会被校验拒绝。';
+if (genuiSkillSource.split(genuiSkillChoicesOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI SKILL.md choices section changed; update the asserted skill patch before shipping.']);
+}
+fs.writeFileSync(
+  path.join(root, 'lib/genui-SKILL.md'),
+  genuiSkillSource.replace(genuiSkillChoicesOld, genuiSkillChoicesNew),
+);
 for (const [relative, expected] of Object.entries(genuiUpstream.files || {})) {
   const file = path.join(root, relative);
   if (!fs.existsSync(file)) failBuild([`[build] vendor drift: missing ${relative}`]);
@@ -408,6 +342,33 @@ for (const [oldText, newText] of imagePatchPairs) {
   }
   genuiClient = genuiClient.replace(oldText, newText);
 }
+
+// 5) `choices` used to render a submit button only when the spec carried
+//    `submit`; a model that set `action` but forgot the button label produced a
+//    card with selectable rows and no way to send them, and the pick stayed
+//    local with no hint at all. Render a default send button whenever an action
+//    exists, so a missing label can never strand the card again; an explicit
+//    `submit` still wins as the label. Group mode stays with its submit node.
+const choicesButtonOld = '!c&&e.submit!==void 0&&e.submit!==``&&(0,_.jsx)(`button`,{type:`button`,className:Tp.submit,disabled:C.length===0||l,onClick:T,children:e.submit})';
+const choicesButtonNew = '!c&&(e.submit!==void 0&&e.submit!==``||!l)&&(0,_.jsx)(`button`,{type:`button`,className:Tp.submit,disabled:C.length===0||l,onClick:T,children:e.submit!==void 0&&e.submit!==``?e.submit:r(`block.choices.send`)})';
+const choicesLabelOld = {
+  en: '"block.choices.sent":`Sent · you can still change it`,',
+  zh: '"block.choices.sent":`已发送 · 仍可修改`,',
+};
+const choicesLabelNew = {
+  en: `${choicesLabelOld.en}"block.choices.send":\`Send\`,`,
+  zh: `${choicesLabelOld.zh}"block.choices.send":\`发送\`,`,
+};
+if (genuiClient.split(choicesButtonOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI choices submit-button patch target changed; update the asserted patch.']);
+}
+for (const [locale, oldText] of Object.entries(choicesLabelOld)) {
+  if (genuiClient.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] GenUI choices label anchor changed (${locale}); update the asserted patch.`]);
+  }
+  genuiClient = genuiClient.replace(oldText, choicesLabelNew[locale]);
+}
+genuiClient = genuiClient.replace(choicesButtonOld, choicesButtonNew);
 genuiClient = genuiClient.replace(/\s*$/, '') + '\n';
 
 const bundle = `window.__ModuleLoader__.load({
@@ -419,7 +380,16 @@ const bundle = `window.__ModuleLoader__.load({
     return module.exports;
   }
 });
-${genuiClient}`
+// Newer hosts ship GenUI as a first-party module; loading our vendored copy
+// then throws "duplicate factory registration" inside ModuleLoader, which
+// aborts activation and blanks the whole skin. Keep the vendored copy for
+// older hosts, and swallow only that one duplicate case.
+try {
+${genuiClient}
+} catch (error) {
+  if (!/duplicate factory registration/.test(String(error && error.message))) throw error;
+  console.warn('[fairy-skin] host already provides GenUI; vendored copy skipped');
+}`
 
 fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib/client.js'), bundle);

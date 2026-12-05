@@ -1,12 +1,13 @@
 ---
 name: fairy-map
-description: "Fairy 原生地图与出行编排（核心）：驾车/公交/步行/骑行、地理编码、POI、高德或腾讯或 OSM、真实 GCJ-02 折线、自由 GenUI 地图卡牌、高德/腾讯一键跳转。涉及路线、导航、出行安排、地点选择或地图卡片时先加载本 skill；需要接口细节再按需加载 fairy-map-amap / fairy-map-tencent / fairy-map-export。"
+description: "Fairy 地图与出行编排的唯一入口：驾车/公交/步行/骑行、地理编码、POI、高德或腾讯或 OSM、真实 GCJ-02 折线、自由 GenUI 地图卡牌、一键跳转。涉及路线、导航、出行安排、地点选择或地图卡片时加载本 skill；接口字段、错误码、跳转参数等细节按第 6 节读随附子文档。"
 ---
 
-# Fairy 地图与出行编排（核心）
+# Fairy 地图与出行编排
 
-先读完本文件就能干活。**接口字段、错误码、跳转参数**这些细节不要一次全灌进来：
-按第 6 节的对照表，真正需要时再 load 对应的子 skill。
+本 skill 是地图的唯一入口：读完这一份就能干活。**接口字段、错误码、跳转参数**这些细节不要一次全灌进来，
+它们放在本 skill 随附的子文档里（`fairy-map/*.md`），真正需要时按第 6 节读。
+**旅游规划是多日行程时，先读 `fairy-map/travel-plan.md` 再动笔。**
 
 ## 0. 硬边界
 
@@ -26,7 +27,7 @@ description: "Fairy 原生地图与出行编排（核心）：驾车/公交/步�
 | `fairy_map_route` | 路线：`mode` = driving / transit / walking / bicycling / ebicycling，支持途经点、备选、真实折线 |
 | `fairy_map_geocode` | 地址 → 坐标；给 `location` 就是坐标 → 地址 |
 | `fairy_map_poi` | 搜地点；给 `location` 就是周边搜索 |
-| `fairy_map_util` | 低频：matrix / range / district / traffic / convert / static（用法见 `fairy-map-util`） |
+| `fairy_map_util` | 低频：matrix / range / district / traffic / convert / static（参数见 `fairy-map/util.md`） |
 
 `fairy_map_route` 传 `card: true` 时，工具块自己就是成品行程摘要（结论 + 合并分段 + 折线点数），
 你不必再把数字抄一遍到正文；只在需要取舍时补一两句话。
@@ -63,6 +64,9 @@ description: "Fairy 原生地图与出行编排（核心）：驾车/公交/步�
 
 ## 4. 行程编排
 
+**做旅游规划先读 `fairy-map/travel-plan.md`**：13 项验收单 + 闭环校验 + Plan B 触发条件。
+只堆景点、不跑校验的稿子不算规划；缺项就补，补不了就标「待确认」。
+
 日期/时区、起终点、同行人、预算、节奏、必去、禁忌先定；再排时间轴：到达 → 活动 → 路段 →
 用餐 → 休息 → 缓冲。时间校验：下一段出发 ≥ 上一段到达 + 活动时长 + 缓冲。
 
@@ -73,16 +77,20 @@ description: "Fairy 原生地图与出行编排（核心）：驾车/公交/步�
 - 跳转链接写**具体地点**：「高德 · P10 停车库」这种，不要「高德导航」泛按钮；放在 `map` 之后，
   宿主会把同围栏里的高德/腾讯链接自动收进卡片控件行。
 - 高德可直接写 `uri.amap.com/navigation?...&callnative=1`（无需 key）；腾讯 URI 要 key 作
-  referer，只能由宿主生成。完整参数见 `fairy-map-export`。
+  referer，只能由宿主生成。完整参数见 `fairy-map/export.md`。
 - 组件语义：有时刻用 `timeline`；`steps` 不设 `current` 会被读成「全部已完成」；区间值别塞 `stat`。
 
-## 6. 按需加载（需要细节时才 load）
+## 6. 子文档：什么时候读哪一份
 
-| 你要做的事 | 加载 |
+子文档**不是 skill**，不要用 `skill` 工具加载；需要时用 read 读
+`<本 skill 的 base directory>/fairy-map/<文件>`，读完继续干活。
+
+| 你要做的事 | 读这份 |
 | --- | --- |
-| 调高德接口、看返回结构、错误码、限流、配额 | `fairy-map-amap` |
-| 调腾讯接口、折线/分段字段怪癖、121/190 这类状态码 | `fairy-map-tencent` |
-| 生成导航/定位跳转链接、高德与腾讯 URI 参数 | `fairy-map-export` |
-| 用 `fairy_map_util` 做矩阵/等时圈/行政区划/路况/转换/静态图 | `fairy-map-util` |
+| 调高德接口、看返回结构、错误码、限流、配额 | `fairy-map/amap.md` |
+| 调腾讯接口、折线/分段字段怪癖、121/190 这类状态码 | `fairy-map/tencent.md` |
+| 生成导航/定位跳转链接、高德与腾讯 URI 参数 | `fairy-map/export.md` |
+| 用 `fairy_map_util` 做矩阵/等时圈/行政区划/路况/转换/静态图 | `fairy-map/util.md` |
+| 做多日旅游规划、出可打印行程单、验收规划是否完整 | `fairy-map/travel-plan.md` |
 
-没有对应需求就别加载，避免把无关文档塞进上下文。
+没有对应需求就别读，避免把无关文档塞进上下文。多数任务只需要本文件。
