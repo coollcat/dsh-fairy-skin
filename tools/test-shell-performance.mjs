@@ -1,0 +1,371 @@
+// Executes the real shell functions with deterministic DOM/event clocks.
+// node tools/test-shell-performance.mjs
+// node tools/test-shell-performance.mjs --baseline  (HEAD; expected to fail)
+// No live Host, authentication, builds, network or decorative paints required.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const baseline = process.argv.includes('--baseline');
+const source = baseline
+  ? execFileSync('git', ['show', 'HEAD:src/client/parts/40-apply.js'], { cwd: repo, encoding: 'utf8' })
+  : fs.readFileSync(new URL('../src/client/parts/40-apply.js', import.meta.url), 'utf8');
+const slice = (start, end) => {
+  const a = source.indexOf(start), b = source.indexOf(end, a);
+  assert.ok(a >= 0 && b > a, `source boundaries: ${start} -> ${end}`);
+  return source.slice(a, b);
+};
+const metrics = {}, passed = [], failed = [];
+const flushAsync = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const test = async (name, run) => {
+  try { await run(); passed.push(name); }
+  catch (error) { failed.push({ name, error: error.message }); }
+};
+function clock() {
+  let id = 0;
+  const frames = new Map(), timers = new Map(), intervals = new Map();
+  return {
+    frames, timers, intervals,
+    requestAnimationFrame(fn) { const n = ++id; frames.set(n, fn); return n; },
+    cancelAnimationFrame(n) { frames.delete(n); },
+    setTimeout(fn) { const n = ++id; timers.set(n, fn); return n; },
+    clearTimeout(n) { timers.delete(n); },
+    setInterval(fn) { const n = ++id; intervals.set(n, fn); return n; },
+    clearInterval(n) { intervals.delete(n); },
+    flush() { for (const [n, fn] of [...frames]) { frames.delete(n); fn(); } },
+  };
+}
+class Node {
+  constructor({ cls = '', attrs = {}, parent = null, text = '', tag = 'DIV' } = {}) {
+    this.nodeType = 1; this.className = cls; this.attrs = new Map(Object.entries(attrs));
+    this.parentElement = parent; this.children = []; this.isConnected = true;
+    this.textContent = text; this.tagName = tag; this.value = text; this.dataset = {};
+    this.listeners = new Map(); this.styles = new Map();
+    this.style = { getPropertyValue: (k) => this.styles.get(k) || '', setProperty: (k, v) => this.styles.set(k, v), removeProperty: (k) => this.styles.delete(k) };
+    this.classList = { contains: (s) => this.className.split(/\s+/).includes(s) };
+    if (parent) parent.children.push(this);
+  }
+  matches(selector) {
+    return selector.split(',').some((part) => {
+      const s = part.trim();
+      if (s.startsWith('.')) return this.classList.contains(s.slice(1));
+      if (s.startsWith('#')) return this.getAttribute('id') === s.slice(1);
+      const m = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(s);
+      return m ? this.hasAttribute(m[1]) && (m[2] === undefined || this.getAttribute(m[1]) === m[2]) : this.tagName.toLowerCase() === s;
+    });
+  }
+  closest(s) { for (let p = this; p; p = p.parentElement) if (p.matches(s)) return p; return null; }
+  contains(n) { for (let p = n; p; p = p.parentElement) if (p === this) return true; return false; }
+  querySelectorAll(s) { return this.children.flatMap((n) => [...(n.matches(s) ? [n] : []), ...n.querySelectorAll(s)]); }
+  querySelector(s) { return this.querySelectorAll(s)[0] || null; }
+  getAttribute(k) { return this.attrs.get(k) ?? null; }
+  setAttribute(k, v) { this.attrs.set(k, v); }
+  removeAttribute(k) { this.attrs.delete(k); }
+  hasAttribute(k) { return this.attrs.has(k); }
+  getClientRects() { return this.isConnected ? [this.getBoundingClientRect()] : []; }
+  getBoundingClientRect() { return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 }; }
+  get clientWidth() { return 1000; }
+  addEventListener(k, fn) { if (!this.listeners.has(k)) this.listeners.set(k, new Set()); this.listeners.get(k).add(fn); }
+  removeEventListener(k, fn) { this.listeners.get(k)?.delete(fn); }
+  emit(k, event = { target: this }) { for (const fn of this.listeners.get(k) || []) fn(event); }
+  remove() { this.isConnected = false; this.parentElement?.children.splice(this.parentElement.children.indexOf(this), 1); }
+}
+const textNode = (parentElement) => ({ nodeType: 3, parentElement });
+const mutation = (target, addedNodes = [], removedNodes = []) => ({ type: 'childList', target, addedNodes, removedNodes });
+function shellObserver() {
+  const t = clock(), root = new Node(), body = new Node({ parent: root });
+  const main = new Node({ cls: 'pI_x6G_mainPanel', parent: body });
+  const seat = new Node({ attrs: { 'data-composer-seat': '' }, parent: main });
+  const card = new Node({ attrs: { 'data-composer-card': '' }, parent: seat });
+  const input = new Node({ attrs: { 'data-composer-input': '' }, parent: card });
+  const send = new Node({ cls: 'fairy-send', parent: card });
+  const left = new Node({ cls: 'fairy-wing', parent: card }), right = new Node({ cls: 'fairy-wing', parent: card });
+  const label = new Node({ parent: left });
+  const flow = new Node({ attrs: { 'data-chat-flow': '' }, parent: main });
+  const message = new Node({ parent: flow });
+  const counts = { structure: 0, values: 0, input: 0 };
+  let observe;
+  const c = vm.createContext({
+    window: t, ROOT: root, document: { body }, composerCard: card, wings: { left, right }, timersDisposed: false, pendingValues: false,
+    inChrome: (n) => seat.contains(n),
+    queueValues: () => counts.values++, queueComposerInput: () => counts.input++,
+    syncComposerStructure: () => counts.structure++, closeFairyPopovers() {}, renderTimerBar() {},
+    MutationObserver: class { constructor(fn) { observe = fn; } },
+  });
+  vm.runInContext(slice('      let structureFrame = 0;', '      observer.observe(document.body'), c);
+  return { t, c, counts, body, main, seat, card, input, send, left, right, label, message, observe };
+}
+await test('100 editor commits do zero structural/value passes', () => {
+  const s = shellObserver();
+  for (let i = 0; i < 100; i++) { s.observe([mutation(s.input, [textNode(s.input)])]); s.t.flush(); }
+  metrics.editorCommits = { ...s.counts };
+  assert.equal(s.counts.structure, 0); assert.equal(s.counts.values, 0); assert.equal(s.counts.input, 100);
+});
+await test('100 Fairy label commits never feed their own decoration loop', () => {
+  const s = shellObserver();
+  for (let i = 0; i < 100; i++) { s.observe([mutation(s.label, [textNode(s.label)])]); s.t.flush(); }
+  metrics.fairyLabelCommits = { ...s.counts };
+  assert.equal(s.counts.structure, 0); assert.equal(s.counts.values, 0);
+});
+await test('100 unrelated commits on a page without a composer do no shell work', () => {
+  const s = shellObserver(); s.c.composerCard = null;
+  for (let i = 0; i < 100; i++) { s.observe([mutation(s.message, [new Node()])]); s.t.flush(); }
+  metrics.noComposerCommits = { ...s.counts };
+  assert.equal(s.counts.structure, 0); assert.equal(s.counts.values, 0);
+});
+await test('Message phases stay local; conversation host phases reselect immediately', () => {
+  const s = shellObserver();
+  for (let i = 0; i < 100; i++) { s.observe([{ type: 'attributes', target: s.message, attributeName: 'data-phase' }]); s.t.flush(); }
+  metrics.messagePhases = { ...s.counts };
+  assert.equal(s.counts.structure, 0);
+  for (const target of [s.main, s.seat, new Node({ attrs: { 'data-conversation-session': 'A' }, parent: s.main })]) {
+    s.observe([{ type: 'attributes', target, attributeName: 'data-phase' }]); s.t.flush();
+  }
+  assert.equal(s.counts.structure, 3);
+});
+await test('Native label/Send/STOP changes update values without rebuilding shell', () => {
+  const s = shellObserver(), native = new Node({ parent: s.card });
+  s.observe([mutation(native, [new Node({ parent: native })])]); s.t.flush();
+  assert.equal(s.counts.structure, 0); assert.equal(s.counts.values, 1);
+  s.observe([{ type: 'attributes', target: native, attributeName: 'aria-label' }]); s.t.flush();
+  assert.equal(s.counts.values, 2);
+});
+await test('Nested composer mounts, removals, session switches and damaged wings still repair', () => {
+  const s = shellObserver(), holder = new Node();
+  new Node({ attrs: { 'data-composer-card': '' }, parent: holder });
+  s.observe([mutation(s.main, [holder])]); s.t.flush();
+  s.observe([mutation(s.main, [], [holder])]); s.t.flush();
+  s.observe([{ type: 'attributes', target: s.main, attributeName: 'data-conversation-session' }]); s.t.flush();
+  s.left.isConnected = false; s.observe([mutation(s.card, [], [s.left])]); s.t.flush();
+  assert.equal(s.counts.structure, 4);
+  s.c.timersDisposed = true;
+  s.observe([mutation(s.main, [holder])]); s.t.flush();
+  assert.equal(s.counts.structure, 4, 'disposed generation never queues new frames');
+});
+await test('100 unrelated clicks schedule no values or layout timers; layout fallback disposes', () => {
+  const t = clock(), doc = new Node(), cleanups = []; let values = 0, compact = 0;
+  const win = Object.assign(t, { addEventListener() {}, removeEventListener() {} });
+  const c = vm.createContext({ document: doc, window: win, track: (fn) => cleanups.push(fn), timersDisposed: false,
+    queueComposerInput() {}, queueValues: () => values++, syncCompact: () => compact++ });
+  vm.runInContext(slice('      const onInput = queueComposerInput;', '      const ensureSettingsBack ='), c);
+  for (let i = 0; i < 100; i++) doc.emit('click', { target: new Node() });
+  metrics.unrelatedClicks = { values, layoutTimers: t.timers.size };
+  assert.equal(values, 0); assert.equal(t.timers.size, 0);
+  for (let i = 0; i < 10; i++) doc.emit('click', { target: new Node({ attrs: { 'data-sidebar-right-expand': '' } }) });
+  assert.equal(t.timers.size, 1, 'burst of layout clicks shares one fallback');
+  cleanups.forEach((fn) => fn()); assert.equal(t.timers.size, 0); assert.equal(compact, 0);
+});
+await test('100 equal model-mode paints write localStorage once; a changed mode writes once', () => {
+  let writes = 0;
+  const label = new Node({ cls: 'cubgiG_seatLabel', text: 'Standard mode' });
+  const seat = new Node(); label.parentElement = seat; seat.children.push(label);
+  const c = vm.createContext({ document: { querySelectorAll: () => [seat] }, text: (n) => n?.textContent || '',
+    displayLabel: (s) => s, cachedModeLabel: '', localStorage: { setItem: () => writes++ },
+    lastValues: { mode: null }, inputs: {}, setTextIf() {} });
+  const run = new vm.Script(`{ ${slice('        const modeSeats =', '        const perm =')} }`);
+  for (let i = 0; i < 100; i++) run.runInContext(c);
+  metrics.modeStorageWrites = writes; assert.equal(writes, 1);
+  label.textContent = 'Agent team'; vm.runInContext(`{ ${slice('        const modeSeats =', '        const perm =')} }`, c);
+  assert.equal(writes, 2);
+});
+await test('Restore hook installs once when ready and retries only while unavailable', () => {
+  const run = (wait) => {
+    const t = clock(); let calls = 0;
+    vm.runInNewContext(slice('      let restoreTimer = 0;', '      const cleanups = [];'), {
+      installRestorePolicy: () => ++calls > wait, ctx: { effect() {} }, setInterval: t.setInterval,
+      clearInterval: t.clearInterval,
+    });
+    for (let i = 0; i < wait + 1; i++) for (const fn of [...t.intervals.values()]) fn();
+    return { calls, timers: t.intervals.size };
+  };
+  metrics.restoreImmediate = run(0); assert.deepEqual(metrics.restoreImmediate, { calls: 1, timers: 0 });
+  assert.deepEqual(run(2), { calls: 3, timers: 0 });
+});
+await test('100 width reconciliation passes share one ResizeObserver', () => {
+  const root = new Node(), body = new Node({ attrs: { 'data-conversation-content': '' }, parent: root });
+  const col = new Node({ cls: 'EvIC1a_column', parent: body });
+  let created = 0, disconnected = 0;
+  const ResizeObserver = class { constructor() { created++; } observe() {} disconnect() { disconnected++; } };
+  const c = vm.createContext({ ROOT: root, window: { innerWidth: 500, innerHeight: 900, ResizeObserver, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }, ResizeObserver,
+    document: { body: root, querySelectorAll: (s) => s === '.EvIC1a_column' ? [col] : [] },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    activeSessionId: () => null, composerCardNode: () => null,
+    fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
+  });
+  vm.runInContext(slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
+  for (let i = 0; i < 100; i++) c.ensure();
+  metrics.widthObservers = { created, disconnected }; assert.equal(created, 1); assert.equal(disconnected, 0);
+});
+await test('The subagent page never owns the width column or its grips', () => {
+  const root = new Node();
+  const mainBody = new Node({ attrs: { 'data-conversation-content': '', 'data-conversation-variant': 'main' }, parent: root });
+  const mainCol = new Node({ cls: 'EvIC1a_column', parent: mainBody });
+  const sidebar = new Node({ attrs: { 'data-sidebar-chat': '' }, parent: root });
+  const embeddedBody = new Node({ attrs: { 'data-conversation-content': '', 'data-conversation-variant': 'embedded' }, parent: sidebar });
+  const embeddedCol = new Node({ cls: 'EvIC1a_column', parent: embeddedBody });
+  for (const node of [mainBody, embeddedBody]) Object.defineProperty(node, 'clientWidth', { get: () => 1000 });
+  for (const node of [mainCol, embeddedCol]) {
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 });
+    node.appendChild = (child) => { child.isConnected = true; node.children.push(child); };
+  }
+  const make = (tag, cls) => new Node({ tag, cls });
+  const run = () => {
+    const c = vm.createContext({
+      ROOT: root, make,
+      window: { innerWidth: 1400, innerHeight: 900, matchMedia: () => ({ matches: false }),
+        getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
+      document: { body: root, querySelectorAll: (s) => (s === '.EvIC1a_column' ? [mainCol, embeddedCol] : []) },
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+      activeSessionId: () => null, composerCardNode: () => null,
+      fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
+    });
+    vm.runInContext(slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
+    c.ensure();
+  };
+  run();
+  assert.equal(mainCol.hasAttribute('data-fairy-chat-column'), true, 'the centre conversation owns the width column');
+  assert.equal(embeddedCol.hasAttribute('data-fairy-chat-column'), false, 'the subagent page never owns it');
+  assert.equal(embeddedCol.querySelectorAll('.fairy-chat-resizer').length, 0, 'no grips inside the sidebar chat');
+  assert.equal(embeddedBody.hasAttribute('data-fairy-chat-width'), false, 'no width override inside the sidebar chat');
+  // A centre page or hero leaves the embedded column as the only candidate.
+  mainCol.isConnected = false;
+  mainBody.isConnected = false;
+  run();
+  assert.equal(embeddedCol.hasAttribute('data-fairy-chat-column'), false, 'still not owned when it is the only column');
+  assert.equal(embeddedCol.querySelectorAll('.fairy-chat-resizer').length, 0, 'no grips when it is the only column');
+  assert.equal(embeddedBody.hasAttribute('data-fairy-chat-width'), false, 'still no width override');
+});
+await test('Width grips need the host edge budget around the dialog', () => {
+  const root = new Node(), body = new Node({ attrs: { 'data-conversation-content': '' }, parent: root });
+  const col = new Node({ cls: 'EvIC1a_column', parent: body });
+  Object.defineProperty(body, 'clientWidth', { get: () => 1200 });
+  let colWidth = 900;
+  col.getBoundingClientRect = () => ({ left: 0, top: 0, right: colWidth, bottom: 600, width: colWidth, height: 600 });
+  const c = vm.createContext({
+    ROOT: root,
+    window: { innerWidth: 1200, matchMedia: () => ({ matches: false }) },
+    document: { querySelectorAll: () => [] },
+  });
+  vm.runInContext(slice('      let chatWidthColumn = null;', '      const dropChatGrips =')
+    + '\nglobalThis.allowed = chatWidthGripsAllowed;'
+    + '\nglobalThis.setNodes = (col, body) => { chatWidthColumn = col; chatWidthBody = body; };', c);
+  c.setNodes(col, body);
+  assert.equal(c.allowed(), true, 'roomy split keeps the grips');
+  colWidth = 1050;
+  assert.equal(c.allowed(), false, 'less than the host edge budget drops them');
+  colWidth = 1024;
+  assert.equal(c.allowed(), true, 'exactly the budget still counts');
+  root.setAttribute('data-fairy-compact', '');
+  assert.equal(c.allowed(), false, 'compact phone layout never gets grips');
+});
+await test('Lazy popovers and send proxy are removed when the composer is cleared', () => {
+  const card = new Node(), left = new Node({ parent: card }), right = new Node({ parent: card });
+  const send = new Node({ cls: 'fairy-send', parent: card });
+  const c = vm.createContext({ card, left, right, ctxPop: null, modelPop: null, mobileThinkPop: null,
+    document: { querySelectorAll: () => [] }, closeFairyPopovers() {}, reasoningUnsubscribe: null, reasoningDirectory: null,
+    COMPOSER_ATTR: 'data-fairy-composer', inputs: {}, placeInputGrip: () => {}, placeHeightChip: () => {}, syncHeightAffordance: () => {},
+  });
+  const start = source.indexOf('        wings = { card, left, right,');
+  vm.runInContext(source.slice(start, source.indexOf('\n', start)) + slice('      const clearWings =', '      // marker + value sync') + '\nglobalThis.clear = clearWings;', c);
+  c.ctxPop = new Node(); c.modelPop = new Node(); c.clear();
+  assert.equal(c.ctxPop.isConnected, false); assert.equal(c.modelPop.isConnected, false); assert.equal(send.isConnected, false);
+});
+await test('Undo watches its own editor without polling or a global input listener', () => {
+  const t = clock(), doc = new Node(), card = new Node({ attrs: { 'data-composer-card': '' } }), input = new Node({ attrs: { 'data-composer-input': '' }, parent: card, text: 'aaaaaaaa' });
+  const button = new Node({ parent: card }); let cleared = 0, cleanup, localObserver;
+  const begin = source.indexOf('        React.useEffect(() => {', source.indexOf('      function FairyOptimizeButton'));
+  const end = source.indexOf('        }, [undo]);', begin) + '        }, [undo]);'.length;
+  const c = vm.createContext({ React: { useEffect: (fn) => { cleanup = fn(); } }, undo: { optimized: 'aaaaaaaa' },
+    buttonRef: { current: button }, setUndo: () => cleared++, readComposerText: () => 'bbbbbbbb', optimizeDiverged: (a, b) => a !== b,
+    document: doc, window: t, MutationObserver: class { constructor(fn) { localObserver = fn; } observe() {} disconnect() {} },
+  });
+  vm.runInContext(source.slice(begin, end), c);
+  metrics.undo = { pollingTimers: t.intervals.size, globalInputListeners: doc.listeners.get('input')?.size || 0 };
+  assert.equal(t.intervals.size, 0); assert.equal(doc.listeners.get('input')?.size || 0, 0);
+  doc.emit('input'); t.flush(); assert.equal(cleared, 0, 'another editor cannot clear this Undo');
+  input.textContent = 'bbbbbbbb'; card.emit('input', { target: input });
+  localObserver([mutation(input, [textNode(input)])]); t.flush();
+  assert.equal(cleared, 1, 'own real edit clears Undo once even with both signals');
+  cleanup(); assert.equal(t.frames.size, 0); assert.equal(card.listeners.get('input').size, 0);
+});
+function liveReads() {
+  let active = 'A', requests = 0, acks = [], failAck = false, fetchGate = null;
+  let version = { ms: 1, size: 10 }; const cleanups = [];
+  const c = vm.createContext({ Date, Number, AbortController, timersDisposed: false,
+    document: { hidden: false }, ROOT: { getAttribute: () => 'active' },
+    activeSessionId: () => active, visibleSessionId: () => active,
+    window: { fetch: async () => { requests++; if (fetchGate) await fetchGate; return { ok: true, json: async () => ({ ok: true, version }) }; } },
+    fairyHomeAct: async (body) => { acks.push(body); return failAck ? null : { ok: true }; },
+    track: (fn) => cleanups.push(fn),
+  });
+  vm.runInContext(slice("      let liveReadKey = '';", '      const heartbeat =') + '\nglobalThis.ack = ackLiveRead;', c);
+  return { c, acks, get requests() { return requests; }, set active(s) { active = s; }, set fail(v) { failAck = v; },
+    set version(v) { version = v; }, set gate(v) { fetchGate = v; }, dispose() { c.timersDisposed = true; cleanups.forEach((fn) => fn()); } };
+}
+await test('Read acknowledgement is lightweight and caches only successfully acknowledged log sizes', async () => {
+  const s = liveReads(); s.fail = true; await s.c.ack(true); await flushAsync(); s.fail = false; await s.c.ack(true); await flushAsync();
+  metrics.readAckAfterRetry = s.acks.length; assert.equal(s.acks.length, 2, 'failed ACK must be retried');
+  assert.equal(s.acks[0].reply, 'ack'); await s.c.ack(true); await flushAsync(); assert.equal(s.acks.length, 2);
+  s.version = { ms: 2, size: 10 }; await s.c.ack(true); await flushAsync(); assert.equal(s.acks.length, 2, 'new observation time alone never rewrites the read file');
+  s.version = { ms: 3, size: 11 }; await s.c.ack(true); await flushAsync(); assert.equal(s.acks.length, 3, 'new log bytes require another ACK');
+});
+await test('Read acknowledgement never overlaps, commits after navigation or survives disposal', async () => {
+  const s = liveReads(); let release; s.gate = new Promise((r) => { release = r; });
+  const first = s.c.ack(true); const second = s.c.ack(true); metrics.readConcurrentGets = s.requests;
+  s.active = 'B'; release(); await first; await second; await flushAsync();
+  assert.equal(s.requests, 1); assert.equal(s.acks.length, 0, 'late response cannot mark a session after navigation');
+  const next = liveReads(); let finish; next.gate = new Promise((r) => { finish = r; });
+  const pending = next.c.ack(true); next.dispose(); finish(); await pending; await flushAsync();
+  assert.equal(next.acks.length, 0, 'disposed plugin generation cannot acknowledge late responses');
+});
+await test('Projection signals subscribe once, update values only and release the old Session', () => {
+  const t = clock(), cleanups = [], keys = ['contextPressure', 'contextBreakdown', 'tokenUsage', 'sessionStats', 'agentTeam', 'inbox'];
+  let active = 'A', values = 0, recall = 0, pending = 0;
+  const face = () => { const listeners = new Set(); return { listeners, getSnapshot: () => undefined,
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }, emit() { for (const fn of listeners) fn(); } }; };
+  const session = () => { const base = face(), faces = Object.fromEntries(keys.map((key) => [key, face()]));
+    return Object.assign(base, { faces, projections: { faceOf: (key) => faces[key] } }); };
+  const A = session(), B = session();
+  const c = vm.createContext({ ctx: { get: () => ({ binding: (id) => ({ session: id === 'A' ? A : B }) }) },
+    visibleSessionId: () => active, timersDisposed: false,
+    queueValues: () => { if (!pending) pending = t.requestAnimationFrame(() => { pending = 0; values++; }); },
+    reconcileRecall: () => recall++, track: (fn) => cleanups.push(fn),
+  });
+  vm.runInContext(slice('      let signalSession = null;', '      const setWave =') + '\nglobalThis.sync = syncSessionSignals;', c);
+  for (let i = 0; i < 100; i++) c.sync();
+  const subscriptions = (s) => s.listeners.size + Object.values(s.faces).reduce((sum, f) => sum + f.listeners.size, 0);
+  metrics.sessionSubscriptions = subscriptions(A); assert.equal(subscriptions(A), 7, 'one lifecycle + six exact-key faces, no duplicate subscriptions');
+  for (const key of keys) A.faces[key].emit(); A.emit(); t.flush();
+  assert.equal(values, 1, 'all projection notifications in one frame share one value pass'); assert.equal(recall, 1);
+  active = 'B'; c.sync(); assert.equal(subscriptions(A), 0); assert.equal(subscriptions(B), 7);
+  A.emit(); A.faces.contextPressure.emit(); t.flush(); assert.equal(values, 1, 'old Session cannot invalidate visible chrome');
+  c.timersDisposed = true; cleanups.forEach((fn) => fn()); assert.equal(subscriptions(B), 0);
+});
+await test('Session-manager HMR remounts its child fiber and ignores late script callbacks', async () => {
+  const win = {}, scripts = []; let mounts = 0, releases = 0;
+  const makeLoader = () => {
+    const cleanups = [];
+    const c = vm.createContext({ window: win, require() {}, React: {}, console,
+      document: { createElement: () => ({ remove() { this.removed = true; } }), head: { appendChild: (node) => scripts.push(node) } },
+      ctx: { plugin: () => { mounts++; return { dispose: () => releases++ }; } }, track: (fn) => cleanups.push(fn),
+    });
+    vm.runInContext(slice('      let smLoading = null;', '      // Round 3 (#5):') + '\nglobalThis.ensure = ensureSessionManager;', c);
+    return { c, dispose: () => cleanups.splice(0).forEach((fn) => fn()) };
+  };
+  const old = makeLoader(), pending = old.c.ensure(), late = scripts[0].onload;
+  let settled = false, settledValue;
+  pending.then((result) => { settled = true; settledValue = result; });
+  old.dispose(); await flushAsync();
+  assert.equal(settled, true, 'dispose settles a loader that never completed'); assert.equal(settledValue, false);
+  win.__fairySessionManagerFactory = () => ({ apply() {} }); late(); await flushAsync();
+  assert.equal(mounts, 0); assert.equal(win.__fairySessionManagerLoaded, undefined);
+  const current = makeLoader(); assert.equal(await current.c.ensure(), true); assert.equal(mounts, 1);
+  assert.equal(await current.c.ensure(), true); assert.equal(mounts, 1, 'same generation only mounts once');
+  current.dispose(); assert.equal(win.__fairySessionManager, undefined); assert.equal(win.__fairySessionManagerLoaded, undefined); assert.equal(releases, 1);
+  const next = makeLoader(); assert.equal(await next.c.ensure(), true); assert.equal(mounts, 2, 'HMR reuses code but remounts the child fiber'); next.dispose();
+});
+console.log(JSON.stringify({ source: baseline ? 'HEAD baseline' : 'working source', metrics, passed: passed.length, failed }, null, 2));
+if (failed.length) process.exitCode = 1;

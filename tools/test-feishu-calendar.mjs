@@ -14,12 +14,15 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  BEIJING_OFFSET_MS,
   CALENDAR_SKEW_MS,
+  calendarEventClock,
   calendarFingerprint,
   calendarRemoteFields,
   eventCreatedAt,
   eventUpdatedAt,
   installFeishuCalendar,
+  isRecurringEvent,
   isMissingEventError,
   repairImportedFlags,
   resolveCalendarConflict,
@@ -230,6 +233,32 @@ test('calendarRemoteFields strips the project prefix and rejects timed events', 
   });
 });
 
+test('calendarEventClock keeps the wall clock of a timed event', () => {
+  assert.equal(BEIJING_OFFSET_MS, 8 * 3600 * 1000);
+  // 2026-12-07 08:10 Asia/Shanghai == 2026-12-07T00:10Z
+  const seconds = Math.floor(Date.UTC(2026, 11, 7, 0, 10) / 1000);
+  assert.deepEqual(calendarEventClock({ timestamp: String(seconds), timezone: 'Asia/Shanghai' }), {
+    due: '2026-12-07', at: '08:10',
+  });
+  // Millisecond timestamps are normalized, not read as a 1970 date.
+  assert.deepEqual(calendarEventClock({ timestamp: String(seconds * 1000) }), { due: '2026-12-07', at: '08:10' });
+  // An all-day event has no clock.
+  assert.deepEqual(calendarEventClock({ date: '2026-12-07' }), { due: '2026-12-07', at: '' });
+  assert.deepEqual(calendarEventClock({ timestamp: '0' }), { due: '', at: '' });
+  assert.deepEqual(calendarEventClock(null), { due: '', at: '' });
+});
+
+test('isRecurringEvent only flags series masters', () => {
+  assert.equal(isRecurringEvent({ recurrence: 'FREQ=WEEKLY;INTERVAL=1;COUNT=3' }), true);
+  assert.equal(isRecurringEvent({ recurrence: ['FREQ=DAILY;INTERVAL=1'] }), true);
+  assert.equal(isRecurringEvent({ recurrence: '' }), false);
+  assert.equal(isRecurringEvent({ recurrence: [''] }), false);
+  assert.equal(isRecurringEvent({}), false);
+  assert.equal(isRecurringEvent(null), false);
+  // An edited single occurrence is a concrete event, not a series.
+  assert.equal(isRecurringEvent({ recurrence: 'FREQ=WEEKLY', is_exception: true }), false);
+});
+
 // ------------------------------------------------------------ explicit-sync audit
 test('no timer/automatic push exists in the calendar module', () => {
   assert.doesNotMatch(source, /setInterval|setTimeout/, 'calendar module must not schedule itself');
@@ -256,11 +285,12 @@ test('imported rows are only minted by the pull path, never by sync', () => {
 });
 
 // --------------------------------------------------------------- route-level run
-function feishuMock(seed = []) {
+function feishuMock(seed = [], instances = {}) {
   const state = new Map(seed.map((event) => [event.event_id, event]));
   const calls = [];
   let created = 0;
   let hook = null;
+  let truncated = false;
   globalThis.fetch = async (url, init = {}) => {
     const href = String(url);
     const method = String(init.method || 'GET').toUpperCase();
@@ -275,7 +305,18 @@ function feishuMock(seed = []) {
       return { json: async () => ({ code: 0, data: { calendar_list: [{ calendar_id: 'cal-1' }] } }) };
     }
     if (method === 'GET' && /\/calendars\/[^/]+\/events\?/.test(href)) {
+      // The start_time/end_time form cannot paginate: a cut-off listing comes
+      // back as `has_more` with no cursor. It must never read as "all deleted".
+      if (truncated) return { json: async () => ({ code: 0, data: { items: [], has_more: true } }) };
       return { json: async () => ({ code: 0, data: { items: [...state.values()] } }) };
+    }
+    // /events/:event_id/instances?start_time=…&end_time=…
+    const instancePath = href.match(/\/events\/([^/?]+)\/instances\?/);
+    if (method === 'GET' && instancePath) {
+      const id = decodeURIComponent(instancePath[1]);
+      const list = instances[id];
+      if (!list) return { json: async () => ({ code: 193001, msg: 'event not found' }) };
+      return { json: async () => ({ code: 0, data: { items: list } }) };
     }
     const eventPath = href.match(/\/events\/([^/?]+)$/);
     if (method === 'GET' && eventPath) {
@@ -309,7 +350,12 @@ function feishuMock(seed = []) {
     }
     throw new Error(`unexpected calendar call ${method} ${href}`);
   };
-  return { state, calls, created: () => created, setHook: (fn) => { hook = fn; } };
+  // `instances` is live: a test can add a series after the mock was built.
+  return {
+    state, calls, instances, created: () => created,
+    setHook: (fn) => { hook = fn; },
+    setTruncated: (value) => { truncated = value === true; },
+  };
 }
 
 const credentials = (grant) => {
@@ -520,4 +566,246 @@ await runRouteTest();
 passed += 1;
 
 console.log(`ok ${passed} - route: explicit sync creates once, dedups, pulls, deletes and rebuilds once`);
+
+// ------------------------------------------------- pull: defects 1-3, real route
+const beijingDate = (offsetDays) => new Date(Date.now() + offsetDays * 86400000 + BEIJING_OFFSET_MS)
+  .toISOString().slice(0, 10);
+const atSeconds = (offsetDays, hour, minute) => {
+  const [year, month, day] = beijingDate(offsetDays).split('-').map(Number);
+  return String(Math.floor(Date.UTC(year, month - 1, day, hour - 8, minute) / 1000));
+};
+const timedEvent = (id, offsetDays, hour, minute, extra = {}) => ({
+  event_id: id,
+  status: 'confirmed',
+  summary: '授课 · 综合实训',
+  start_time: { timestamp: atSeconds(offsetDays, hour, minute), timezone: 'Asia/Shanghai' },
+  end_time: { timestamp: atSeconds(offsetDays, hour, minute + 40), timezone: 'Asia/Shanghai' },
+  ...extra,
+});
+const allDayEvent = (id, due, summary, extra = {}) => ({
+  event_id: id,
+  status: 'confirmed',
+  summary,
+  start_time: { date: due },
+  end_time: { date: due },
+  ...extra,
+});
+
+async function runPullTest() {
+  await withTempHome('fairy-calendar-pull-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    const homeFile = path.join(dir, 'home.json');
+    const configFile = path.join(dir, 'feishu.json');
+    const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+    const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const t0 = Date.now() - 120_000;
+
+    const keptDue = beijingDate(3);
+    const ghostDue = beijingDate(4);
+    const staleButAlive = '2035-01-01';
+    const masterDue = beijingDate(10);
+    write(homeFile, {
+      personal: [
+        { id: 'cal:evt-a', text: '已导入的日程', done: false, due: keptDue, createdAt: t0, updatedAt: t0 },
+        { id: 'cal:evt-ghost', text: '飞书已删的日程', done: false, due: ghostDue, createdAt: t0, updatedAt: t0 },
+        { id: 'cal:evt-old', text: '窗口外的旧行', done: false, due: staleButAlive, createdAt: t0, updatedAt: t0 },
+      ],
+    });
+    const importedMapping = (eventId, due) => ({
+      eventId, calendarId: 'cal-1', fingerprint: 'old', due, pushedAt: t0, generation: 0, imported: true,
+    });
+    write(configFile, {
+      calendarId: 'cal-1',
+      calendarEvents: {
+        'cal:evt-a': importedMapping('evt-a', keptDue),
+        'cal:evt-ghost': importedMapping('evt-ghost', ghostDue),
+        'cal:evt-old': importedMapping('evt-old', staleButAlive),
+      },
+    });
+
+    const mock = feishuMock([allDayEvent('evt-a', keptDue, '已导入的日程')]);
+    const routes = [];
+    const ctx = createHostCtx({
+      services: {
+        credentials: credentials({
+          appId: 'cli-test',
+          domain: 'feishu',
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          expiresAt: Date.now() + 3600_000,
+          refreshExpiresAt: Date.now() + 86400_000,
+          scope: 'calendar',
+        }),
+      },
+    });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const pullRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar/pull');
+    const syncRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar');
+    assert.ok(pullRoute, 'pull route registered');
+    const pull = async () => JSON.parse((await callRoute(pullRoute, { method: 'POST' })).payload);
+    const sync = async () => JSON.parse((await callRoute(syncRoute, { method: 'POST' })).payload);
+    const callsSince = (at) => mock.calls.slice(at);
+    const count = (calls, method, match = '') => calls
+      .filter((call) => call.method === method && call.href.includes(match)).length;
+    const rows = () => read(homeFile).personal;
+    const mappings = () => read(configFile).calendarEvents;
+
+    // 1. An imported row whose event is gone from Feishu is removed; a row
+    //    outside the pull window is not touched, and a second pull is a no-op.
+    let mark = mock.calls.length;
+    let result = await pull();
+    assert.equal(result.ok, true);
+    assert.equal(result.created, 0);
+    assert.equal(result.updated, 0);
+    assert.equal(result.removed, 1, 'deleted Feishu event removes its imported row');
+    assert.equal(result.cleaned, 1, 'the stale mapping is dropped with the row');
+    assert.equal(rows().some((row) => row.id === 'cal:evt-ghost'), false);
+    assert.equal(mappings()['cal:evt-ghost'], undefined);
+    assert.ok(rows().some((row) => row.id === 'cal:evt-a'), 'a live event keeps its row');
+    assert.ok(rows().some((row) => row.id === 'cal:evt-old'), 'rows outside [-365d,+730d] are never cleaned');
+    assert.ok(mappings()['cal:evt-old'], 'out-of-window mapping survives');
+    assert.equal(count(callsSince(mark), 'GET', '/instances?'), 0, 'no series → no instances call');
+
+    mark = mock.calls.length;
+    result = await pull();
+    assert.equal(result.created, 0);
+    assert.equal(result.updated, 0);
+    assert.equal(result.removed, 0, 'pull is idempotent');
+    assert.equal(count(callsSince(mark), 'GET', '/calendars/cal-1/events?'), 1, 'one listing per calendar');
+
+    // 2. `status: cancelled` is the same retirement, not a live event.
+    const cancelledDue = beijingDate(2);
+    mock.state.set('evt-cancelled', allDayEvent('evt-cancelled', cancelledDue, '被改期掉的旧实例', { status: 'cancelled' }));
+    write(homeFile, {
+      personal: [...rows(), { id: 'cal:evt-cancelled', text: '被改期掉的旧实例', done: false, due: cancelledDue, createdAt: t0, updatedAt: t0 }],
+    });
+    write(configFile, {
+      calendarId: 'cal-1',
+      calendarEvents: { ...mappings(), 'cal:evt-cancelled': importedMapping('evt-cancelled', cancelledDue) },
+    });
+    result = await pull();
+    assert.equal(result.removed, 1, 'a cancelled instance is cleaned up too');
+    assert.equal(rows().some((row) => row.id === 'cal:evt-cancelled'), false);
+    assert.equal(mappings()['cal:evt-cancelled'], undefined);
+
+    // 3. A recurring event is listed once but happens three times: only the
+    //    instances become rows (one per occurrence), never the series master.
+    const firstOccurrence = atSeconds(10, 8, 10);
+    const secondOccurrence = atSeconds(17, 8, 10);
+    const master = {
+      event_id: 'evt-weekly',
+      status: 'confirmed',
+      summary: '授课 · 综合实训',
+      recurrence: 'FREQ=WEEKLY;INTERVAL=1;COUNT=3',
+      start_time: { timestamp: firstOccurrence, timezone: 'Asia/Shanghai' },
+      end_time: { timestamp: atSeconds(10, 11, 50), timezone: 'Asia/Shanghai' },
+    };
+    mock.state.set('evt-weekly', master);
+    mock.instances['evt-weekly'] = [
+      timedEvent('evt-weekly_' + firstOccurrence, 10, 8, 10),
+      timedEvent('evt-weekly_' + secondOccurrence, 17, 8, 10),
+    ];
+    // The old pull imported the master itself; that row must give way to the
+    // real occurrences instead of duplicating the first one forever.
+    write(homeFile, {
+      personal: [...rows(), { id: 'cal:evt-weekly', text: '授课 · 综合实训', done: false, due: masterDue, createdAt: t0, updatedAt: t0 }],
+    });
+    write(configFile, {
+      calendarId: 'cal-1',
+      calendarEvents: { ...mappings(), 'cal:evt-weekly': importedMapping('evt-weekly', masterDue) },
+    });
+    mark = mock.calls.length;
+    result = await pull();
+    assert.equal(result.recurring, 1, 'one series was expanded');
+    assert.equal(result.created, 2, 'each occurrence becomes its own row');
+    assert.equal(result.removed, 1, 'the master row is retired');
+    assert.equal(rows().some((row) => row.id === 'cal:evt-weekly'), false, 'master is never imported as a row');
+    const firstRow = rows().find((row) => row.id === `cal:evt-weekly_${firstOccurrence}`);
+    const secondRow = rows().find((row) => row.id === `cal:evt-weekly_${secondOccurrence}`);
+    assert.ok(firstRow, 'first occurrence imported');
+    assert.ok(secondRow, 'second occurrence imported');
+    assert.equal(firstRow.due, beijingDate(10));
+    assert.equal(secondRow.due, beijingDate(17));
+    assert.equal(firstRow.at, '08:10');
+    assert.equal(secondRow.at, '08:10');
+    assert.equal(mappings()[`cal:evt-weekly_${firstOccurrence}`].imported, true);
+    assert.equal(mappings()[`cal:evt-weekly_${firstOccurrence}`].calendarId, 'cal-1');
+    const windows = callsSince(mark).filter((call) => call.href.includes('/instances?'))
+      .map((call) => new URLSearchParams(call.href.split('?')[1]));
+    assert.equal(windows.length, 2, 'the ±1/2-year window is read in ≤700-day segments');
+    for (const window of windows) {
+      const span = Number(window.get('end_time')) - Number(window.get('start_time'));
+      assert.ok(span > 0 && span <= 700 * 86400, `instance range ${span}s stays under Feishu's 2-year cap`);
+      const size = Number(window.get('page_size'));
+      assert.ok(size >= 10 && size <= 500, 'instances page_size is inside 10…500');
+    }
+    assert.equal(windows[1].get('start_time'), windows[0].get('end_time'), 'segments are contiguous');
+    assert.ok(Number(windows[0].get('start_time')) <= Math.floor((Date.now() - 360 * 86400000) / 1000));
+    assert.ok(Number(windows[1].get('end_time')) >= Math.floor((Date.now() + 729 * 86400000) / 1000));
+
+    // 4. A timed event keeps its clock; an all-day event has none.
+    mock.state.set('evt-class', timedEvent('evt-class', 5, 8, 10));
+    mock.state.set('evt-allday', allDayEvent('evt-allday', beijingDate(6), '全天日程'));
+    result = await pull();
+    assert.equal(result.created, 2);
+    const classRow = rows().find((row) => row.id === 'cal:evt-class');
+    const allDayRow = rows().find((row) => row.id === 'cal:evt-allday');
+    assert.equal(classRow.at, '08:10', 'the start clock survives the import');
+    assert.equal(classRow.due, beijingDate(5));
+    assert.equal(allDayRow.due, beijingDate(6));
+    assert.equal('at' in allDayRow, false, 'all-day events carry no clock');
+
+    // 5. Moving 08:10 → 10:00 in Feishu reaches the local row.
+    mark = mock.calls.length;
+    mock.state.set('evt-class', timedEvent('evt-class', 5, 10, 0, { summary: '授课 · 综合实训' }));
+    result = await pull();
+    assert.equal(result.updated, 1, 'a clock-only change is a real update');
+    assert.equal(result.created, 0);
+    assert.equal(result.skipped, 4, 'the untouched rows stay untouched');
+    const movedRow = rows().find((row) => row.id === 'cal:evt-class');
+    assert.equal(movedRow.at, '10:00');
+    assert.equal(movedRow.due, beijingDate(5));
+    assert.equal(count(callsSince(mark), 'PATCH'), 0, 'pull never writes to Feishu');
+
+    // 5b. The stored clock is stable: a repeat pull must change nothing, or
+    //     every sync would keep reporting "更新 N" forever.
+    result = await pull();
+    assert.equal(result.updated, 0, 'the clock round-trips: a repeat pull is a no-op');
+    assert.equal(result.created, 0);
+    assert.equal(result.skipped, 5, 'every live row is unchanged');
+    assert.equal(rows().find((row) => row.id === 'cal:evt-class').at, '10:00');
+
+    // 6. The imported rows are calendar-owned: the sync push phase must leave
+    //    them alone, and a pull inside sync must not rewrite them either.
+    mark = mock.calls.length;
+    const before = JSON.stringify(rows().filter((row) => row.id.startsWith('cal:')));
+    result = await sync();
+    assert.equal(count(callsSince(mark), 'POST'), 0, 'no event is created for an imported row');
+    assert.equal(count(callsSince(mark), 'PATCH'), 0, 'no event is updated for an imported row');
+    assert.equal(count(callsSince(mark), 'DELETE'), 0, 'no event is deleted for an imported row');
+    assert.equal(result.importRemoved, 0);
+    assert.equal(
+      JSON.stringify(rows().filter((row) => row.id.startsWith('cal:'))),
+      before,
+      'imported text/due/at are untouched by the push phase',
+    );
+
+    // 7. A listing that was cut off must never be read as "everything was
+    //    deleted": without a complete listing the delete pass does nothing.
+    mark = mock.calls.length;
+    mock.setTruncated(true);
+    result = await pull();
+    mock.setTruncated(false);
+    assert.equal(result.incomplete, true, 'a truncated listing is reported');
+    assert.equal(result.removed, 0, 'no row is deleted on an unverified listing');
+    assert.ok(rows().some((row) => row.id === 'cal:evt-a'), 'imported rows survive an incomplete pull');
+    assert.equal(count(callsSince(mark), 'GET', '/calendars/cal-1/events?'), 1);
+  });
+}
+
+await runPullTest();
+passed += 1;
+console.log(`ok ${passed} - route: pull retires deleted events, expands series, keeps the clock, leaves imported rows alone`);
+
 console.log(`\n${passed} checks passed`);

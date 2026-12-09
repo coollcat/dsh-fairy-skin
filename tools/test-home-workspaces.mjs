@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  capBoardRows,
   collectSessions,
   composeSnapshot,
   createFairyTodoTool,
@@ -380,9 +381,13 @@ test('one busy workspace cannot crowd every other workspace off the board', asyn
     values,
   });
   const rows = await collectSessions(ctx, {});
-  const alpha = rows.filter((row) => row.project === 'alpha');
-  const beta = rows.filter((row) => row.project === 'beta');
-  assert.equal(alpha.length, 4, 'a busy workspace is capped per group');
+  // The scan is the data source: it keeps every candidate so the board can
+  // still see a conversation that finished after the previous scan.
+  assert.equal(rows.length, 10, 'the scan collects every recent row');
+  const view = composeSnapshot(ctx, { at: now, rows, workspaces: [] }, store());
+  const alpha = view.sessions.filter((row) => row.project === 'alpha');
+  const beta = view.sessions.filter((row) => row.project === 'beta');
+  assert.equal(alpha.length, 4, 'the board caps a busy workspace per group');
   assert.equal(beta.length, 1, 'the quiet workspace still shows up');
 });
 
@@ -701,4 +706,94 @@ test('workspace header only scores the sessions the board shows', () => {
   assert.equal(info.treeSessions, 1, 'it carries a measured tree');
   assert.equal(info.percent, 100, 'a read conversation cannot drag the header down');
   assert.equal(info.todosTotal, 1, 'todos still count on the project panel');
+});
+
+test('the board cap trims the ranked tail, never the row that just finished', () => {
+  const now = Date.now();
+  const workspaces = [{ id: 'w-repo', title: 'repo', path: '/work/repo' }];
+  const scan = {
+    at: now,
+    rows: [
+      // The conversation the owner is waiting to see: finished a minute ago.
+      row('just-finished', '/work/repo', {
+        log: { ms: now - 60_000, size: 900 }, baseStatus: 'done', baseProgress: 100,
+      }),
+      // Four older conversations of the same project that are not done yet.
+      ...Array.from({ length: 4 }, (_, index) => row(`older-${index}`, '/work/repo', {
+        log: { ms: now - 3_600_000 * (index + 1), size: 500 },
+      })),
+    ],
+    workspaces: [],
+  };
+  const snap = composeSnapshot(ctxWith(workspaces), scan, store());
+  assert.equal(snap.sessions.length, 4, 'per-project display cap still applies');
+  assert.ok(snap.sessions.some((item) => item.id === 'just-finished'),
+    'a finished conversation is not pushed off the board by older unfinished rows');
+  assert.equal(snap.sessions[0].id, 'just-finished', 'finished-and-unread ranks first');
+});
+
+test('the scan keeps recent rows instead of dropping whatever finished last', async () => {
+  const now = Date.now();
+  const ids = ['just-finished', 'older-0', 'older-1', 'older-2', 'older-3'];
+  const records = ids.map((id) => ({
+    header: { id, cwd: '/work/repo', createdAt: now - 2 * 86_400_000 },
+  }));
+  const treeOf = (id, at) => ({
+    trees: [{
+      id: 'tree-1',
+      title: 'tree',
+      createdAt: at,
+      tasks: [{
+        id: 'leaf-1',
+        parent: null,
+        title: 'leaf',
+        status: id === 'just-finished' ? 'done' : 'active',
+        done: id === 'just-finished' ? [1, 1] : [1, 2],
+        timeShare: 1,
+        updatedAt: at,
+      }],
+    }],
+  });
+  const promptOf = (id) => (id === 'just-finished' ? now - 60_000 : now - 3 * 86_400_000);
+  const ctx = {
+    get(name) {
+      if (name === 'sessionQuery') return { listSessions: async () => records };
+      if (name === 'sessionProjectionCache') {
+        return {
+          cachedSnapshot: (header) => ({
+            values: {
+              timeline: treeOf(header.id, promptOf(header.id)),
+              title: header.id,
+              sessionListMetadata: { blank: false, lastPromptAt: promptOf(header.id) },
+            },
+          }),
+        };
+      }
+      if (name === 'workspaceRegistry') return { list: () => [] };
+      return undefined;
+    },
+  };
+  const rows = await collectSessions(ctx, {}, undefined);
+  assert.equal(rows.length, ids.length, 'no per-project cap inside the scan');
+  assert.ok(rows.some((item) => item.id === 'just-finished'));
+  const finished = rows.find((item) => item.id === 'just-finished');
+  assert.equal(finished.baseStatus, 'done');
+  assert.equal(rows[0].id, 'just-finished', 'scan rows are ordered by recency');
+});
+
+test('board caps stay per workspace and overall after ranking', () => {
+  const rows = [];
+  for (const project of ['a', 'b', 'c']) {
+    for (let index = 0; index < 20; index += 1) rows.push({ id: `${project}${index}`, project });
+  }
+  const capped = capBoardRows(rows);
+  assert.equal(capped.length, 12, 'four per workspace, in rank order');
+  assert.deepEqual(capped.map((item) => item.id), [
+    'a0', 'a1', 'a2', 'a3', 'b0', 'b1', 'b2', 'b3', 'c0', 'c1', 'c2', 'c3',
+  ], 'the cap drops the tail of each workspace, not its head');
+  // The overall cap only bites once many workspaces are represented.
+  const wide = Array.from({ length: 12 }, (_, index) => (
+    Array.from({ length: 4 }, (_, slot) => ({ id: `p${index}-${slot}`, project: `p${index}` }))
+  )).flat();
+  assert.equal(capBoardRows(wide).length, 36);
 });

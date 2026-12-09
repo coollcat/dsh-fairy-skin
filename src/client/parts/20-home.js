@@ -11,7 +11,7 @@
     let fairyToastSink = null;
     const notifyFairy = (text) => { if (fairyToastSink) fairyToastSink(text); };
 
-    function fairyHomeFetch(body) {
+    function fairyHomeRequest(body) {
       try {
         return window.fetch(HOME_ENDPOINT, body
           ? { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) }
@@ -21,6 +21,34 @@
       } catch (error) {
         return Promise.resolve(null);
       }
+    }
+
+    let homeReadInflight = null;
+    let homeWriteQueue = Promise.resolve();
+    let homeWriteVersion = 0;
+    function fairyHomeFetch(body) {
+      if (body) {
+        const version = ++homeWriteVersion;
+        const task = homeWriteQueue.then(() => fairyHomeRequest(body));
+        homeWriteQueue = task.then(() => {}, () => {});
+        return task.then((next) => {
+          // A later mutation owns the next visible snapshot. Old write replies
+          // follow the shared fresh read instead of reverting a newer checkbox.
+          if (body.reply !== 'ack' && version !== homeWriteVersion && next?.ok) return fairyHomeFetch();
+          return next;
+        });
+      }
+      if (homeReadInflight) return homeReadInflight;
+      const version = homeWriteVersion;
+      const task = homeWriteQueue.then(() => fairyHomeRequest()).then((next) => {
+        if (version !== homeWriteVersion) {
+          if (homeReadInflight === task) homeReadInflight = null;
+          return fairyHomeFetch();
+        }
+        return next;
+      }).finally(() => { if (homeReadInflight === task) homeReadInflight = null; });
+      homeReadInflight = task;
+      return task;
     }
 
     function fairyHomeAct(body) {
@@ -50,18 +78,29 @@
     // A row that is absent is already read — nothing to retry.
     const homeSeenRequests = new Map();
     let homeSeenBoard = null;
+    /**
+     * Moment this board (or the todo page) was opened. Only output that was
+     * already there counts as read: a background conversation that finishes
+     * while the owner is looking at the board would otherwise be acknowledged
+     * before they could click its row, and the unread row they were waiting
+     * for would never appear.
+     */
+    let homeOpenedAt = 0;
     function fairyMarkVisibleSessionSeen(data = null) {
       if (data && data.ok === true && data.pending !== true) homeSeenBoard = data;
       const current = fairyMainViewSessionId();
       if (!current) return;
       const rows = (homeSeenBoard && homeSeenBoard.sessions) || [];
       const row = rows.find((item) => item && item.id === current);
-      const version = row && row.log;
-      if (!version || !Number.isFinite(version.ms)) return;
-      if ((homeSeenRequests.get(current) ?? -1) >= version.ms) return;
-      homeSeenRequests.set(current, version.ms);
-      fairyHomeAct({ op: 'seen', sessionId: current, version }).then((result) => {
-        if (!result) homeSeenRequests.delete(current);
+      const log = row && row.log;
+      if (!log || !Number.isFinite(log.ms)) return;
+      if (!homeOpenedAt || !(log.ms < homeOpenedAt)) return;
+      const previous = homeSeenRequests.get(current);
+      if (previous && !fairyVersionNewer(log, previous)) return;
+      const version = { ...log, ms: Math.max(Date.now(), log.ms) };
+      homeSeenRequests.set(current, version);
+      fairyHomeAct({ op: 'seen', sessionId: current, version, reply: 'ack' }).then((result) => {
+        if (!result && homeSeenRequests.get(current) === version) homeSeenRequests.delete(current);
       });
     }
 
@@ -272,22 +311,20 @@
 
     /**
      * Did the log produce output at/after a version the owner just
-     * acknowledged? Mirrors the host cursor: a newer mtime wins; an equal mtime
-     * needs a bigger size, and an unknown size never hides new output.
+     * acknowledged? Mirrors the host cursor: known positive sizes decide;
+     * legacy/unknown sizes fall back to the timestamp.
      */
     function fairyVersionNewer(log, floor) {
       const ms = Number(log && log.ms) || 0;
       const base = Number(floor && floor.ms) || 0;
-      if (ms !== base) return ms > base;
-      if (!floor) return false;
-      if (!Number.isFinite(Number(log && log.size)) || !Number.isFinite(Number(floor.size))) return false;
-      return Number(log.size) > Number(floor.size);
+      if (!ms) return false;
+      if (!floor) return true;
+      const size = Number(log && log.size);
+      const floorSize = Number(floor.size);
+      if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(floorSize) || floorSize <= 0) return ms > base;
+      return size > floorSize;
     }
 
-    /**
-     * One composer for every add entry point: home panels, the todo page and
-     * each project group. It owns validation and submission, not list rendering.
-     */
     /**
      * One composer for every add entry point: home panels and the todo page.
      * One form for one batch — every non-empty line is a todo, one date covers
@@ -395,7 +432,11 @@
           return;
         }
         notifyFairy('已添加 ' + items.length + ' 条待办');
-        if (typeof props.onSaved === 'function') props.onSaved(next, { op: 'batch', items });
+        // Hand the target scope back: the todo page opens the project block it
+        // just wrote into, so a collapsed project never looks unsaved.
+        if (typeof props.onSaved === 'function') {
+          props.onSaved(next, { op: 'batch', items, scope, project: scope === 'project' ? project : '' });
+        }
       };
 
       const overlay = h('div', {
@@ -464,13 +505,91 @@
       return ReactDOM.createPortal(overlay, document.body);
     }
 
-    function FairyHome() {
-      const homeRef = React.useRef(null);
-      // The board always starts from a skeleton, never from the previous
-      // mount's rows: an old project list is not evidence about this scan.
+    /** One request lifecycle for the board, todo page and home preferences. */
+    function useFairyHomeData(prepare = null, requireScan = false) {
       const [data, setData] = React.useState(null);
       const [failed, setFailed] = React.useState(false);
-      const [stale, setStale] = React.useState(false);
+      const alive = React.useRef(true);
+      const generation = React.useRef(0);
+      const retryTimer = React.useRef(0);
+      // The Host keeps serving its last good scan while it refreshes behind
+      // the request, so an "expired" answer is a reason to ask again, not a
+      // banner the owner has to act on. Back off up to the ordinary poll
+      // interval; a fresh answer (or unmount) clears it.
+      const staleRetry = React.useRef({ timer: 0, delay: 3000 });
+      const refreshRef = React.useRef(null);
+      const scheduleStaleRetry = React.useCallback((isStale) => {
+        const state = staleRetry.current;
+        window.clearTimeout(state.timer);
+        state.timer = 0;
+        if (!isStale) { state.delay = 3000; return; }
+        state.timer = window.setTimeout(() => {
+          state.timer = 0;
+          state.delay = Math.min(state.delay * 2, HOME_REFRESH_MS);
+          // A hidden page fetches on the visibilitychange/focus path instead.
+          if (document.hidden) return;
+          if (refreshRef.current) refreshRef.current();
+        }, state.delay);
+      }, []);
+      const accept = React.useCallback((next) => {
+        if (!alive.current || !next || next.ok !== true || (requireScan && next.pending === true)) return false;
+        // An acknowledgement is not a dashboard. Keep existing data intact if
+        // a caller accidentally forwards a lightweight {ok:true} response.
+        if (!Array.isArray(next.sessions) || !Array.isArray(next.todos?.personal)
+          || !next.todos.projects || typeof next.todos.projects !== 'object' || Array.isArray(next.todos.projects)
+          || !next.prefs || typeof next.prefs !== 'object' || Array.isArray(next.prefs)
+          || !Number.isFinite(next.updatedAt)) return false;
+        generation.current += 1;
+        const clean = prepare ? prepare(next) : next;
+        fairyMarkVisibleSessionSeen(clean);
+        setData((current) => current && Number(current.updatedAt) > Number(clean.updatedAt) ? current : clean);
+        setFailed(false);
+        scheduleStaleRetry(next.stale === true);
+        if (next.pending !== true) window.clearTimeout(retryTimer.current);
+        return true;
+      }, [prepare, requireScan, scheduleStaleRetry]);
+      const refresh = React.useCallback(() => {
+        const request = ++generation.current;
+        return fairyHomeFetch().then((next) => {
+          if (!alive.current || request !== generation.current) return false;
+          window.clearTimeout(retryTimer.current);
+          if (next?.ok === true) {
+            if (next.pending === true) retryTimer.current = window.setTimeout(refresh, 3000);
+            return accept(next);
+          }
+          setFailed(true);
+          return false;
+        });
+      }, [accept]);
+      React.useEffect(() => {
+        alive.current = true;
+        refreshRef.current = refresh;
+        // Read acknowledgement compares against the moment this page opened.
+        homeOpenedAt = Date.now();
+        refresh();
+        const onVisible = () => { if (!document.hidden) refresh(); };
+        const onLocalWrite = (event) => { if (event.detail?.ok) accept(event.detail); else onVisible(); };
+        window.addEventListener('focus', onVisible);
+        window.addEventListener('fairy-home-refresh', onLocalWrite);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+          alive.current = false;
+          homeOpenedAt = 0;
+          generation.current += 1;
+          refreshRef.current = null;
+          window.clearTimeout(retryTimer.current);
+          window.clearTimeout(staleRetry.current.timer);
+          staleRetry.current.timer = 0;
+          window.removeEventListener('focus', onVisible);
+          window.removeEventListener('fairy-home-refresh', onLocalWrite);
+          document.removeEventListener('visibilitychange', onVisible);
+        };
+      }, [refresh]);
+      return { data, setData, failed, setFailed, accept, refresh };
+    }
+
+    function FairyHome() {
+      const homeRef = React.useRef(null);
       const [todoDialog, setTodoDialog] = React.useState(null);
       const closeTodo = React.useCallback(() => setTodoDialog(null), []);
       const [paneProject, setPaneProject] = React.useState('');
@@ -479,7 +598,19 @@
       // acknowledged. A poll landing before the seen POST must not flash the
       // row back; genuinely newer output clears the floor and shows again.
       const seenFloor = React.useRef(new Map());
-      const retryTimer = React.useRef(0);
+      const prepare = React.useCallback((next) => {
+        const rows = Array.isArray(next.sessions) ? next.sessions : [];
+        const sessions = rows.filter((row) => {
+          if (!row || typeof row.id !== 'string') return false;
+          const floor = seenFloor.current.get(row.id);
+          if (!floor) return true;
+          if (!fairyVersionNewer(row.log || { ms: row.updatedAt || 0 }, floor)) return false;
+          seenFloor.current.delete(row.id);
+          return true;
+        });
+        return sessions.length === rows.length ? next : { ...next, sessions };
+      }, []);
+      const { data, setData, failed, setFailed, accept, refresh } = useFairyHomeData(prepare, true);
 
       // The column heights are measured, not guessed from the viewport: a fixed
       // calc(100dvh - N) left the project panel's bottom buttons under the
@@ -594,75 +725,16 @@
         };
       }, [data]);
 
-      const accept = React.useCallback((next) => {
-        if (!next || next.ok !== true || next.pending === true) return false;
-        const rows = Array.isArray(next.sessions) ? next.sessions : [];
-        const sessions = [];
-        for (const row of rows) {
-          if (!row || typeof row.id !== 'string') continue;
-          const floor = seenFloor.current.get(row.id);
-          if (floor) {
-            const log = row.log || { ms: row.updatedAt || 0 };
-            if (!fairyVersionNewer(log, floor)) continue;
-            seenFloor.current.delete(row.id);
-          }
-          sessions.push(row);
-        }
-        const clean = sessions.length === rows.length ? next : { ...next, sessions };
-        fairyMarkVisibleSessionSeen(clean);
-        setData(clean);
-        setFailed(false);
-        setStale(next.stale === true);
-        window.clearTimeout(retryTimer.current);
-        return true;
-      }, []);
-
-      const refresh = React.useCallback(() => {
-        fairyHomeFetch().then((next) => {
-          if (next && next.ok === true && next.pending !== true) {
-            window.clearTimeout(retryTimer.current);
-            accept(next);
-            return;
-          }
-          if (next && next.ok === true) {
-            // A cold host scan answers before it can measure: retry soon
-            // instead of leaving the skeleton up for a full poll interval.
-            window.clearTimeout(retryTimer.current);
-            retryTimer.current = window.setTimeout(refresh, 3000);
-            return;
-          }
-          setFailed(true);
-        });
-      }, [accept]);
-
-      React.useEffect(() => { refresh(); }, [refresh]);
-
       // Work in flight is worth watching closely; an idle board only needs to
       // notice new output every 30s. Window focus always refreshes immediately.
       const anyRunning = Boolean(data && (data.sessions || []).some((row) => fairyRowRunning(row)));
       React.useEffect(() => {
         const tick = () => { if (!document.hidden) refresh(); };
         const timer = window.setInterval(tick, anyRunning ? HOME_RUNNING_REFRESH_MS : HOME_REFRESH_MS);
-        const onVisible = () => { if (!document.hidden) refresh(); };
-        document.addEventListener('visibilitychange', onVisible);
         return () => {
           window.clearInterval(timer);
-          document.removeEventListener('visibilitychange', onVisible);
         };
       }, [anyRunning, refresh]);
-      React.useEffect(() => {
-        const onFocus = () => refresh();
-        // The settings card writes prefs through its own request; re-read as
-        // soon as it lands so a toggled panel appears/disappears immediately.
-        const onLocalWrite = () => refresh();
-        window.addEventListener('focus', onFocus);
-        window.addEventListener('fairy-home-refresh', onLocalWrite);
-        return () => {
-          window.removeEventListener('focus', onFocus);
-          window.removeEventListener('fairy-home-refresh', onLocalWrite);
-        };
-      }, [refresh]);
-      React.useEffect(() => () => window.clearTimeout(retryTimer.current), []);
 
       const prefs = (data && data.prefs) || {};
       const today = (data && data.today) || '';
@@ -685,9 +757,11 @@
       };
       // A project earns a panel only when it owns a todo line; a bare
       // workspace is a sidebar concern. Chips and the pane share this list.
+      // A project whose todo line is entirely done is finished work, not a
+      // todo: the panel drops it instead of parking a 100% card on the board.
       const ongoingProjects = projectsInfo
-        .map((info) => ({ ...info, todosTotal: Number(info.todosTotal) || 0 }))
-        .filter((info) => info.todosTotal > 0);
+        .map((info) => ({ ...info, todosTotal: Number(info.todosTotal) || 0, todosDone: Number(info.todosDone) || 0 }))
+        .filter((info) => info.todosTotal > 0 && info.todosDone < info.todosTotal);
       const sessionGroups = projectsInfo
         .map((info) => ({ info, list: sessionsOf(info.project) }))
         .filter((group) => group.list.length > 0)
@@ -743,7 +817,7 @@
         .then((result) => {
           // Older hosts reject every personal mutation; say so instead of
           // letting the checkbox bounce back with no explanation.
-          if (!result || result.ok !== true) notifyFairy('待办状态更新失败，请重试');
+          if (!result) notifyFairy('待办状态更新失败，请重试');
         });
       const todoRow = (scope, projectName = '') => (item, isNext) => h('label', {
         key: item.id,
@@ -754,7 +828,10 @@
         h('input', { type: 'checkbox', checked: item.done, onChange: () => toggleTodo(scope, projectName, item) }),
         h('span', { className: 'fairy-home-todo-text' }, item.text),
         item.origin === 'agent' ? h('span', { className: 'fairy-home-agent', title: '由 Agent 添加' }, 'Agent') : null,
-        item.due ? h('span', { className: 'fairy-home-due' + (!item.done && item.due < today ? ' is-over' : ''), title: item.due }, fairyDueLabel(item.due, today)) : null,
+        item.due ? h('span', {
+          className: 'fairy-home-due' + (!item.done && item.due < today ? ' is-over' : ''),
+          title: item.at ? item.due + ' ' + item.at : item.due,
+        }, fairyDueLabel(item.due, today) + (item.at ? ' · ' + item.at : '')) : null,
       );
 
       const ring = (percent, label) => h('span', {
@@ -839,13 +916,12 @@
               : h('span', {
                 className: 'fairy-home-bar fairy-home-sgroup-bar is-flat' + (running ? ' is-running' : ' is-finished'),
                 role: 'img',
-                'aria-label': '无任务树，' + percent + '%',
+                'aria-label': '进度 ' + percent + '%',
               }, h('i', { style: { width: percent + '%' } })),
-            hasTree ? null : h('span', { className: 'fairy-home-notree' }, '无任务树'),
             running ? h('span', { className: 'fairy-home-running', title: 'Agent 正在这个对话里工作' }, '在跑') : null,
             h('span', {
               className: 'fairy-home-sgroup-pct' + (hasTree ? '' : ' is-none'),
-              title: hasTree ? '任务树实测进度' : '这个对话没有任务树',
+              title: hasTree ? '任务树实测进度' : '进度',
             }, percent + '%'),
           ),
           (row.tasks || []).slice(0, 3).map((task) => h('div', { key: task.id, className: 'fairy-home-leaf', 'data-status': task.status },
@@ -857,9 +933,15 @@
 
       const markRead = (rows) => {
         if (!rows.length) return;
-        Promise.all(rows.map((row) => fairyHomeAct({ op: 'seen', sessionId: row.id, version: versionOf(row) })))
-          .then(() => fairyHomeFetch())
-          .then((next) => { if (next && next.ok === true && next.pending !== true) accept(next); });
+        const items = rows.map((row) => ({ sessionId: row.id, version: versionOf(row) }));
+        for (const item of items) seenFloor.current.set(item.sessionId, item.version);
+        setData((current) => current ? { ...current, sessions: (current.sessions || []).filter((row) => !rows.some((item) => item.id === row.id)) } : current);
+        fairyHomeAct({ op: 'markAll', items }).then((next) => {
+          if (next) { accept(next); return; }
+          for (const item of items) seenFloor.current.delete(item.sessionId);
+          notifyFairy('标记已读失败，请重试');
+          refresh();
+        });
       };
       const markAllSeenAll = () => markRead(((data && data.sessions) || []).filter((row) => row.unread === true));
 
@@ -885,9 +967,9 @@
               // the board; without a measured tree it says so instead of 0%.
               // A pre-restart host sends no `treeSessions`: fall back to the
               // old number rather than claiming every group has no tree.
-              h('span', null, Number.isFinite(Number(group.info.treeSessions))
-                ? (Number(group.info.treeSessions) > 0 ? group.info.percent + '%' : '无任务树')
-                : group.info.percent + '%'),
+              Number.isFinite(Number(group.info.treeSessions)) && Number(group.info.treeSessions) === 0
+                ? null
+                : h('span', null, group.info.percent + '%'),
               h('button', {
                 className: 'fairy-home-newchat',
                 disabled: !workspaceIdOf(group.info.project),
@@ -981,10 +1063,6 @@
       const singleColumn = !(showSessions && showRight);
       return h(React.Fragment, null,
         h('div', { className: 'fairy-home', ref: homeRef },
-          stale ? h('div', { className: 'fairy-home-stale', role: 'status' },
-            h('span', null, '数据可能已过期'),
-            h('button', { type: 'button', className: 'fairy-home-stale-retry', onClick: refresh }, '重试'),
-          ) : null,
           h('div', { className: 'fairy-home-grid' + (singleColumn ? ' single' : '') },
             showSessions ? h('div', { className: 'fairy-home-col fairy-home-col-left' }, sessionPanel) : null,
             showRight ? h('div', { className: 'fairy-home-col fairy-home-col-right' }, ...rightPanels) : null,
@@ -1002,8 +1080,35 @@
       );
     }
 
+    function useFairyBitableStatus(open) {
+      const [status, setStatus] = React.useState({ label: '多维表格状态未读取', failed: false });
+      const generation = React.useRef(0);
+      React.useEffect(() => {
+        if (!open) return undefined;
+        const request = ++generation.current;
+        setStatus({ label: '读取表格配置…', failed: false });
+        window.fetch('/fairy-skin/feishu-sync', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((next) => {
+            if (request !== generation.current) return;
+            if (!next?.ok || typeof next.configured !== 'boolean') {
+              setStatus({ label: '表格配置读取失败', failed: true });
+              return;
+            }
+            setStatus({ label: next.configured ? '多维表格已配置' : '多维表格未配置', failed: false });
+          })
+          .catch(() => { if (request === generation.current) setStatus({ label: '表格配置读取失败', failed: true }); });
+        return () => { generation.current += 1; };
+      }, [open]);
+      const confirmConfigured = () => {
+        generation.current += 1;
+        setStatus({ label: '多维表格已配置', failed: false });
+      };
+      return [status, confirmConfigured];
+    }
+
     function FairyTodoPage() {
-      const [data, setData] = React.useState(null);
+      const { data, failed, accept, refresh } = useFairyHomeData();
       const [todoDialog, setTodoDialog] = React.useState(null);
       const closeTodo = React.useCallback(() => setTodoDialog(null), []);
       const [filter, setFilter] = React.useState('all');
@@ -1014,17 +1119,22 @@
       const [calendar, setCalendar] = React.useState(null);
       // Which project's 「＋ 流水」 composer is open, and what has been typed.
       const [streamDraft, setStreamDraft] = React.useState(null);
-
-      const accept = (next) => {
-        if (!next || !next.ok) return;
-        fairyMarkVisibleSessionSeen(next);
-        setData(next);
-      };
-      const refresh = React.useCallback(() => { fairyHomeFetch().then(accept); }, []);
+      const [yearOpen, setYearOpen] = React.useState(false);
+      const [historyOpen, setHistoryOpen] = React.useState(false);
+      const [syncOpen, setSyncOpen] = React.useState(false);
+      // Which project block is open, and the inline 「＋」 draft per stream.
+      const [projOpen, setProjOpen] = React.useState({});
+      const [quickDraft, setQuickDraft] = React.useState(null);
+      const [bitableStatus, confirmBitableConfigured] = useFairyBitableStatus(syncOpen);
       React.useEffect(() => {
-        refresh();
-        fairyCalendarRequest('GET').then((next) => { if (next && next.ok) setCalendar(next); });
-      }, [refresh]);
+        let alive = true;
+        fairyCalendarRequest('GET').then((next) => {
+          if (!alive) return;
+          if (next && next.ok) setCalendar(next);
+          else setCalendarState('日历状态读取失败');
+        });
+        return () => { alive = false; };
+      }, []);
       React.useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const result = params.get('feishu');
@@ -1039,7 +1149,6 @@
       }, []);
 
       const projects = fairyTodoProjects(data);
-      const workspaceOf = (name) => projects.find((item) => item.project === name) || null;
       const today = (data && data.today) || '';
       const streamsOf = (name) => (((data && data.todos && data.todos.streams) || {})[name] || []);
       /** Create one pipeline on a project; the input stays open until it lands. */
@@ -1055,8 +1164,16 @@
         notifyFairy(failure);
         return false;
       });
-      const saveTodo = (next) => { accept(next); setTodoDialog(null); };
       const openTodo = (scope, project = '') => setTodoDialog({ scope, project });
+      const saveTodo = (next, info) => {
+        // Land where the work went: a project block that just received a todo
+        // opens, otherwise a collapsed project looks like the save did nothing.
+        const savedProject = (info && info.scope === 'project' && info.project)
+          || (todoDialog && todoDialog.scope === 'project' ? todoDialog.project : '');
+        if (savedProject) setOpen(savedProject, true);
+        accept(next);
+        setTodoDialog(null);
+      };
       const authorizeCalendar = () => {
         setCalendarState('打开授权…');
         fetch('/fairy-skin/feishu-oauth/start', { credentials: 'same-origin', cache: 'no-store' })
@@ -1080,7 +1197,9 @@
             return;
           }
           setCalendar((current) => ({ ...(current || {}), authorized: true, lastSyncAt: result.at, lastResult: result }));
-          setCalendarState('日历已同步 ' + result.total + (result.imported ? ' · 导入 ' + result.imported : ''));
+          setCalendarState('日历已同步 ' + result.total
+            + (result.imported ? ' · 导入 ' + result.imported : '')
+            + (result.importRemoved ? ' · 移除 ' + result.importRemoved : ''));
           notifyFairy('飞书日历：新推 ' + result.created + ' · 更新 ' + result.updated + ' · 删除 ' + result.removed
             + (result.imported ? ' · 导入 ' + result.imported : '')
             + (result.pulled ? ' · 拉取 ' + result.pulled : '')
@@ -1101,8 +1220,13 @@
             return;
           }
           setCalendar((current) => ({ ...(current || {}), authorized: true, lastPullAt: result.at, lastPullResult: result }));
-          setCalendarState('日历导入 ' + result.created + ' 条');
-          notifyFairy('日历导入：新增 ' + result.created + ' · 更新 ' + result.updated + ' · 未变 ' + result.skipped);
+          setCalendarState('日历导入 ' + result.created + ' 条'
+            + (result.removed ? ' · 移除 ' + result.removed : '')
+            + (result.incomplete ? ' · 本轮不完整' : ''));
+          notifyFairy('日历导入：新增 ' + result.created + ' · 更新 ' + result.updated + ' · 未变 ' + result.skipped
+            + (result.removed ? ' · 已移除 ' + result.removed : '')
+            + (result.recurring ? ' · 展开重复日程 ' + result.recurring : '')
+            + (result.incomplete ? ' · 日历未读全，本次不删旧条目' : ''));
           refresh();
         }).finally(() => setCalendarBusy(false));
       };
@@ -1112,37 +1236,28 @@
         fairyFeishuSync().then((result) => {
           if (!result) { setBitableState('同步失败'); notifyFairy('飞书同步失败，请重试'); return; }
           if (!result.ok) { setBitableState('同步失败'); notifyFairy(result.error || '飞书同步未配置'); return; }
+          confirmBitableConfigured();
           setBitableState('已同步 ' + result.total);
           const detail = '推送 新增 ' + result.created + ' · 更新 ' + result.updated + ' · 删除 ' + result.removed
             + (result.remoteRemoved ? ' · 飞书已删 ' + result.remoteRemoved : '')
+            + (result.importRemoved ? ' · 日历已移除 ' + result.importRemoved : '')
             + '，拉取 ' + (result.pulled || 0);
           notifyFairy('已同步 ' + result.total + ' 条（' + detail + '）');
           refresh();
         }).finally(() => setBitableBusy(false));
       };
-      const toggle = (item, project) => run({
-        op: 'toggle', scope: project ? 'project' : 'personal', project, id: item.id, done: !item.done,
-      }, '待办状态更新失败，请重试');
-      const remove = (item, project) => run({
-        op: 'remove', scope: project ? 'project' : 'personal', project, id: item.id,
-      }, '待办删除失败，请重试');
 
       // Same outer box as the ready page: a different max-width/padding here
       // made the whole agenda jump when the first snapshot landed.
-      if (!data) return h('div', { className: 'fairy-ag' }, h('div', { className: 'fairy-ag-empty' }, '加载中…'));
+      if (!data) return h('div', { className: 'fairy-ag' }, h('div', { className: 'fairy-ag-empty' },
+        failed ? h('button', { type: 'button', onClick: refresh }, '加载失败，重试') : '加载中…'));
 
       const personalAll = (data.todos && data.todos.personal) || [];
-      // Every workspace project keeps a card, including one with no todo row:
-      // 「无任务条」 is a real state the page has to show, not an empty section
-      // to hide. Without this, a 0/0 project looked like a broken 0% bar.
+      // Projects with at least one stored line own a card; a bare workspace is
+      // a sidebar concern and stays out of the page.
       const groups = [...new Set([...projects.map((item) => item.project), ...Object.keys(data.todos.projects || {})])]
         .filter(Boolean);
-      // Only projects that actually own a todo line get a card; workspace names
-      // with none stay in the sidebar. Their empty state is 「无任务条」 on the
-      // home project panel, where the owner picks a project.
       const projectGroups = groups.filter((name) => fairyProjectTodos(data, name).length > 0);
-      // Two counts that never mix: personal rows are reminders (no progress),
-      // project rows carry done/total per pipeline.
       const projectAll = projectGroups.flatMap((name) => fairyProjectTodos(data, name));
       const projectDone = projectAll.filter((item) => item.done).length;
       const reminderCount = personalAll.length;
@@ -1153,30 +1268,258 @@
       const dueToday = personalAll.filter((item) => !item.done && item.due === today).length
         + projectAll.filter((item) => !item.done && item.due === today).length;
 
-      // ── agenda ─────────────────────────────────────────────────────────
-      // One row = one todo of either origin. Both can be ticked: calendar rows
-      // only toggle their local state, project rows belong to a pipeline. Days
-      // with one origin render one lane, days with both render two.
-      const projectRows = projectGroups.flatMap((name) => fairyProjectTodos(data, name).map((item) => ({
-        key: 't:' + item.id, kind: 'project', item, project: name,
-        stream: item.stream || '', due: item.due || '', done: !!item.done,
-      })));
+      // ── rows ───────────────────────────────────────────────────────────
+      // One filter drives both halves of the page: the project blocks on top
+      // and the personal reminder agenda below.
+      const keepItem = (item) => {
+        if (filter === 'today') return item.due === today;
+        if (filter === 'open') return !item.done;
+        if (filter === 'done') return !!item.done;
+        if (filter === 'nodate') return !item.due;
+        return true;
+      };
+      const dayDistance = (due) => {
+        if (!due || !today || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+        const left = new Date(due + 'T12:00:00+08:00').getTime();
+        const right = new Date(today + 'T12:00:00+08:00').getTime();
+        return Number.isFinite(left) && Number.isFinite(right) ? Math.round((left - right) / 86400000) : null;
+      };
+      /** A due date said the way the owner reads it: 逾期 / 今天 / 明天 / 12-09. */
+      const dueChip = (due, done) => {
+        if (!due) return h('span', { className: 'fairy-ag-due is-none' }, '未排期');
+        const days = dayDistance(due);
+        const label = days === null ? due.slice(5).replace('-', '/')
+          : days === 0 ? '今天'
+          : days === 1 ? '明天'
+          : days < 0 ? '逾期 ' + Math.abs(days) + ' 天'
+          : due.slice(5).replace('-', '/');
+        return h('span', {
+          className: 'fairy-ag-due'
+            + (days === 0 ? ' is-today' : '')
+            + (days !== null && days < 0 && !done ? ' is-over' : ''),
+          title: due,
+        }, label);
+      };
+      // Due order inside one stream: overdue, today, future, undated. Finished
+      // rows are folded separately, so they never push work down the block.
+      const byDue = (a, b) => {
+        const rank = (item) => {
+          const days = dayDistance(item.due || '');
+          if (days === null) return 3;
+          if (days < 0) return 0;
+          if (days === 0) return 1;
+          return 2;
+        };
+        // Same due date keeps the order the owner wrote them in; a locale
+        // string compare would reorder Chinese titles arbitrarily.
+        const seq = (item) => (Number(item.order) || Number(item.createdAt) || 0);
+        return rank(a) - rank(b)
+          || String(a.due || '').localeCompare(String(b.due || ''))
+          || seq(a) - seq(b)
+          || String(a.id || '').localeCompare(String(b.id || ''));
+      };
+      const toggle = (item, project) => run({
+        op: 'toggle', scope: project ? 'project' : 'personal', project, id: item.id, done: !item.done,
+      }, '待办状态更新失败，请重试');
+      const remove = (item, project) => run({
+        op: 'remove', scope: project ? 'project' : 'personal', project, id: item.id,
+      }, '待办删除失败，请重试');
+
+      const personalRow = (row) => h('label', {
+        key: row.key,
+        className: 'fairy-ag-row is-personal' + (row.done ? ' is-done' : ''),
+        title: row.owned ? '勾选只在本机标记完成，不删除飞书日历事件' : undefined,
+      },
+        h('input', { type: 'checkbox', checked: row.done, onChange: () => toggle(row.item, '') }),
+        // Calendar-synced rows keep the class time; without it a 08:10 lesson
+        // and a 14:00 lesson looked identical on the same day.
+        row.item.at ? h('span', { className: 'fairy-ag-at', title: '日程时间 ' + row.item.at }, row.item.at) : null,
+        h('span', { className: 'fairy-ag-text' }, row.item.text),
+        row.owned ? h('span', { className: 'fairy-ag-owned', title: '来自飞书日历，事件本身不会被删除' }, '日历') : null,
+        row.due && row.due < today && !row.done ? h('span', { className: 'fairy-ag-bad' }, '逾期') : null,
+        row.owned ? null : h('button', {
+          className: 'fairy-ag-del',
+          'aria-label': '删除提醒',
+          onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(row.item, ''); },
+        }, '×'));
+
+      const projectRow = (item, projectName) => h('label', {
+        key: item.id,
+        className: 'fairy-ag-row is-project' + (item.done ? ' is-done' : '') + (!item.done && item.due === today ? ' is-today' : ''),
+        title: item.text,
+      },
+        h('input', { type: 'checkbox', checked: !!item.done, onChange: () => toggle(item, projectName) }),
+        h('span', { className: 'fairy-ag-text' }, item.text),
+        item.origin === 'agent' ? h('span', { className: 'fairy-ag-agent', title: '由 Agent 添加' }, 'Agent') : null,
+        dueChip(item.due || '', !!item.done),
+        h('button', {
+          className: 'fairy-ag-del',
+          'aria-label': '删除待办',
+          onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(item, projectName); },
+        }, '×'));
+
+      // The project that needs attention first opens by default, so the page
+      // lands on the work instead of on a list of collapsed project names.
+      const firstOpenProject = projectGroups
+        .filter((name) => fairyProjectTodos(data, name).some((item) => !item.done))
+        .sort((a, b) => {
+          const next = (name) => fairyProjectTodos(data, name).filter((item) => !item.done).sort(byDue)[0];
+          return String((next(a) || {}).due || '9999-99-99').localeCompare(String((next(b) || {}).due || '9999-99-99'));
+        })[0] || projectGroups[0] || '';
+      // 已完成 is an explicit "show me the archives" mode: every block opens so
+      // the rows are visible without a second click.
+      const isOpen = (name) => (filter === 'done'
+        ? true
+        : (Object.hasOwn(projOpen, name) ? projOpen[name] : name === firstOpenProject));
+      const setOpen = (name, next) => setProjOpen((current) => ({ ...current, [name]: next }));
+
+      /** Add exactly one line into a stream, without leaving the page. */
+      const addQuick = () => {
+        if (!quickDraft) return;
+        const text = String(quickDraft.value || '').trim().slice(0, 200);
+        if (!text) { setQuickDraft(null); return; }
+        run({
+          op: 'add', scope: 'project', project: quickDraft.project,
+          ...(quickDraft.stream ? { stream: quickDraft.stream } : {}),
+          text,
+        }, '待办创建失败，请重试').then((ok) => {
+          if (!ok) return;
+          setOpen(quickDraft.project, true);
+          setQuickDraft(null);
+        });
+      };
+
+      const projBlocks = projectGroups.map((name) => {
+        const all = fairyProjectTodos(data, name);
+        const open = all.filter((item) => !item.done);
+        const rows = all.filter(keepItem);
+        // A project whose work is finished is not a todo anymore: no 100%
+        // card. It stays reachable through the 已完成 filter only.
+        if (!rows.length) return null;
+        if (filter !== 'done' && open.length === 0) return null;
+        const streams = streamsOf(name).slice().sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+        const loose = rows.filter((item) => !item.stream || !streams.some((stream) => stream.name === item.stream));
+        const buckets = [
+          ...streams.map((stream) => ({
+            key: stream.id, name: stream.name, color: stream.color || '',
+            rows: rows.filter((item) => item.stream === stream.name),
+          })),
+          { key: 'loose', name: '未归类', color: '', rows: loose },
+        // Declared streams always stay visible (that is where you file work);
+        // the 未归类 fallback only appears when something actually sits there.
+        ].filter((bucket) => bucket.key !== 'loose' || bucket.rows.length > 0);
+        const doneRows = rows.filter((item) => item.done).sort(byDue);
+        const expanded = isOpen(name);
+        const percent = all.length ? Math.round(((all.length - open.length) / all.length) * 100) : 0;
+        const todayOpen = open.filter((item) => item.due === today).length;
+        const overdue = open.filter((item) => item.due && item.due < today).length;
+        const summary = open.length === 0 ? '全部完成'
+          : [todayOpen ? '今天 ' + todayOpen : '', overdue ? '逾期 ' + overdue : ''].filter(Boolean).join(' · ')
+            || open.length + ' 项未完成';
+        return h('section', {
+          key: name,
+          className: 'fairy-ag-proj' + (expanded ? ' is-open' : '') + (!open.length ? ' is-done' : ''),
+          'data-project': name,
+        },
+          h('div', { className: 'fairy-ag-projhead' },
+            h('button', {
+              type: 'button', className: 'fairy-ag-projname', 'aria-expanded': expanded,
+              onClick: () => setOpen(name, !expanded),
+            },
+              h('i', { className: 'fairy-ag-caret', 'aria-hidden': 'true' }),
+              h('b', null, name),
+              h('span', { className: 'fairy-ag-projcount' }, (all.length - open.length) + '/' + all.length),
+            ),
+            h('span', { className: 'fairy-ag-projbar', 'aria-hidden': 'true' }, h('i', { style: { width: percent + '%' } })),
+            expanded ? null : h('span', { className: 'fairy-ag-projsum' }, summary),
+            h('button', {
+              type: 'button', className: 'fairy-ag-addstream',
+              'aria-label': '给' + name + '新建流水',
+              onClick: () => setStreamDraft({ project: name, value: '' }),
+            }, '＋ 流水'),
+            h('button', {
+              type: 'button', className: 'fairy-ag-addtodo',
+              'aria-label': '给' + name + '添加待办',
+              onClick: () => openTodo('project', name),
+            }, '＋ 待办'),
+          ),
+          expanded ? h('div', { className: 'fairy-ag-projbody' },
+            streamDraft && streamDraft.project === name
+              ? h('form', {
+                className: 'fairy-ag-newstream',
+                onSubmit: (event) => { event.preventDefault(); addStream(name, streamDraft.value); },
+              },
+                h('input', {
+                  autoFocus: true,
+                  value: streamDraft.value,
+                  placeholder: '流水名',
+                  'aria-label': '新流水名',
+                  onChange: (event) => setStreamDraft({ project: name, value: event.target.value }),
+                  onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault(); setStreamDraft(null); } },
+                }),
+                h('button', { type: 'submit' }, '建'))
+              : null,
+            buckets.map((bucket) => {
+              const bucketStream = bucket.key === 'loose' ? '' : bucket.name;
+              const drafting = quickDraft && quickDraft.project === name && quickDraft.stream === bucketStream;
+              return h('div', { key: bucket.key, className: 'fairy-ag-sgroup' + (bucket.key === 'loose' ? ' is-loose' : '') },
+                h('div', { className: 'fairy-ag-shead' },
+                  h('i', { className: 'fairy-ag-dot', 'data-color': bucket.color }),
+                  h('b', null, bucket.name),
+                  h('span', null, bucket.rows.filter((item) => !item.done).length || ''),
+                  h('button', {
+                    type: 'button', className: 'fairy-ag-sadd',
+                    'aria-label': '在 ' + bucket.name + ' 下添加待办',
+                    onClick: () => setQuickDraft({ project: name, stream: bucketStream, value: '' }),
+                  }, '＋'),
+                ),
+                bucket.rows.filter((item) => !item.done).sort(byDue).map((item) => projectRow(item, name)),
+                drafting
+                  ? h('form', {
+                    className: 'fairy-ag-quick',
+                    onSubmit: (event) => { event.preventDefault(); addQuick(); },
+                  },
+                    h('input', {
+                      autoFocus: true,
+                      value: quickDraft.value,
+                      placeholder: '加一条，回车保存',
+                      'aria-label': '待办内容',
+                      onChange: (event) => setQuickDraft({ project: name, stream: bucketStream, value: event.target.value }),
+                      onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault(); setQuickDraft(null); } },
+                    }),
+                    h('button', { type: 'submit' }, '保存'))
+                  : null,
+              );
+            }),
+            doneRows.length
+              ? h('details', {
+                className: 'fairy-ag-projdones',
+                open: filter === 'done' ? true : undefined,
+              },
+                h('summary', null, '已完成 ' + doneRows.length),
+                doneRows.map((item) => projectRow(item, name)))
+              : null,
+          ) : null,
+        );
+      }).filter(Boolean);
+      const projectsSection = projBlocks.length
+        ? h('section', { className: 'fairy-ag-projs', 'aria-label': '项目待办' }, projBlocks)
+        : null;
+
+      // ── personal reminder agenda ───────────────────────────────────────
+      // One row = one reminder. The date is the calendar day it belongs to;
+      // project work lives in the blocks above, never in this agenda.
       const personalRows = personalAll.map((item) => ({
-        key: 'p:' + item.id, kind: 'personal', item, due: item.due || '',
+        key: 'p:' + item.id, item, due: item.due || '',
         done: !!item.done, owned: calendarOwned(item),
       }));
-      const allRows = [
-        ...personalRows,
-        ...projectRows,
-      ];
-      const keepRow = (row) => {
+      const shownRows = personalRows.filter((row) => {
         if (filter === 'today') return row.due === today;
         if (filter === 'open') return !row.done;
         if (filter === 'done') return row.done;
         if (filter === 'nodate') return !row.due;
         return true;
-      };
-      const shownRows = allRows.filter(keepRow);
+      });
       const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
       const weekOf = (date) => WEEK[new Date(date + 'T00:00:00+08:00').getDay()];
       const byDay = new Map();
@@ -1200,83 +1543,32 @@
       const historyDays = [...pastDays.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
       const pastCount = historyDays.reduce((sum, [, rows]) => sum + rows.length, 0);
 
-      const rowNode = (row) => (row.kind === 'personal'
-        ? h('label', { key: row.key, className: 'fairy-ag-row is-personal' + (row.done ? ' is-done' : '') },
-          h('input', {
-            type: 'checkbox',
-            checked: row.done,
-            title: row.owned ? '勾选只在本机标记完成，不删除飞书日历事件' : undefined,
-            onChange: () => toggle(row.item, ''),
-          }),
-          h('span', { className: 'fairy-ag-text' }, row.item.text),
-          row.owned ? h('span', { className: 'fairy-ag-owned', title: '来自飞书日历，事件本身不会被删除' }, '日历') : null,
-          row.due && row.due < today && !row.done ? h('span', { className: 'fairy-ag-bad' }, '逾期') : null,
-          row.owned ? null : h('button', {
-            className: 'fairy-ag-del',
-            'aria-label': '删除提醒',
-            onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(row.item, ''); },
-          }, '×'))
-        : h('label', { key: row.key, className: 'fairy-ag-row is-project' + (row.done ? ' is-done' : '') },
-          h('input', { type: 'checkbox', checked: row.done, onChange: () => toggle(row.item, row.project) }),
-          h('span', { className: 'fairy-ag-text' }, row.item.text),
-          row.stream ? h('span', { className: 'fairy-ag-stream' }, row.stream) : null,
-          h('button', {
-            className: 'fairy-ag-del',
-            'aria-label': '删除待办',
-            onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(row.item, row.project); },
-          }, '×')));
-
-      const dayBlock = ([date, rows]) => {
-        const personal = rows.filter((row) => row.kind === 'personal');
-        const project = rows.filter((row) => row.kind === 'project');
-        // Keep the workspace on screen: a day can hold rows from several
-        // projects, and a bare row never told the owner which pipeline it
-        // belongs to.
-        const projectByName = new Map();
-        for (const row of project) {
-          if (!projectByName.has(row.project)) projectByName.set(row.project, []);
-          projectByName.get(row.project).push(row);
-        }
-        const dual = personal.length > 0 && project.length > 0;
-        return h('section', { key: date, className: 'fairy-ag-day' + (date === today ? ' is-today' : '') },
-          h('div', { className: 'fairy-ag-date' },
-            h('b', null, date.slice(5)),
-            h('span', null, weekOf(date) + (date === today ? ' · 今天' : '')),
-            h('i', null, dual ? '日历 ' + personal.length + ' · 项目 ' + project.length
-              : (personal.length ? '个人提醒' : '项目待办')),
-          ),
-          h('div', { className: 'fairy-ag-lanes' + (dual ? ' is-dual' : '') },
-            personal.length
-              ? h('div', { className: 'fairy-ag-lane' },
-                dual ? h('div', { className: 'fairy-ag-cap' }, '个人 · 飞书日历', h('em', null, '可勾选')) : null,
-                personal.map(rowNode))
-              : null,
-            project.length
-              ? h('div', { className: 'fairy-ag-lane is-project' },
-                dual ? h('div', { className: 'fairy-ag-cap is-project' }, '项目 · 多维表格', h('em', null, '可编辑')) : null,
-                [...projectByName.entries()].map(([name, list]) => h('div', { key: name, className: 'fairy-ag-pgroup' },
-                  h('div', { className: 'fairy-ag-pname' }, name),
-                  list.map(rowNode))))
-              : null,
-          ),
-        );
-      };
+      const dayBlock = ([date, rows]) => h('section', {
+        key: date,
+        className: 'fairy-ag-day' + (date === today ? ' is-today' : ''),
+      },
+        h('div', { className: 'fairy-ag-date' },
+          h('b', null, date.slice(5)),
+          h('span', null, weekOf(date) + (date === today ? ' · 今天' : '')),
+          h('i', null, rows.length + ' 条提醒')),
+        h('div', { className: 'fairy-ag-lanes' },
+          h('div', { className: 'fairy-ag-lane' }, rows.map(personalRow))));
 
       // Year strip: how busy each month of this year is. Counted from the rows
       // the page already has, so it costs no request.
       const yearOf = Number((today || '').slice(0, 4)) || new Date().getFullYear();
       const perDate = new Map();
-      for (const row of allRows) {
-        if (!row.due) continue;
-        perDate.set(row.due, (perDate.get(row.due) || 0) + 1);
+      for (const item of [...personalAll, ...projectAll]) {
+        if (!item.due || !item.due.startsWith(yearOf + '-')) continue;
+        perDate.set(item.due, (perDate.get(item.due) || 0) + 1);
       }
       const yearTotal = [...perDate.values()].reduce((sum, count) => sum + count, 0);
-      const yearStrip = h('details', { className: 'fairy-ag-year-box' },
+      const yearStrip = h('details', { className: 'fairy-ag-year-box', open: yearOpen, onToggle: (event) => setYearOpen(event.currentTarget.open) },
         h('summary', null,
           h('b', null, '全年节奏'),
           h('span', null, yearOf + ' · ' + yearTotal + ' 条'),
           h('em', null, '按月查看')),
-        h('section', { className: 'fairy-ag-year' },
+        yearOpen ? h('section', { className: 'fairy-ag-year' },
           h('div', { className: 'fairy-ag-months' }, Array.from({ length: 12 }, (_, index) => {
           const month = index + 1;
           const days = new Date(Date.UTC(yearOf, month, 0)).getUTCDate();
@@ -1295,47 +1587,9 @@
           },
           h('div', { className: 'fairy-ag-mlabel' }, h('b', null, m), h('i', null, total || '')),
           h('div', { className: 'fairy-ag-bars' }, bars));
-        }))));
+        }))) : null);
 
-      // Pipelines double as a legend: every project, its lanes, their counts.
-      const pipelineStrip = projectGroups.length
-        ? h('section', { className: 'fairy-ag-pipes' }, projectGroups.map((name) => {
-          const rows = projectRows.filter((row) => row.project === name);
-          const streams = streamsOf(name);
-          return h('div', { key: name, className: 'fairy-ag-pipe' },
-            h('b', null, name),
-            streams.map((stream) => h('span', { key: stream.id, className: 'fairy-ag-chip', 'data-color': stream.color },
-              stream.name,
-              h('i', null, rows.filter((row) => row.stream === stream.name).length))),
-            rows.some((row) => !row.stream) ? h('span', { className: 'fairy-ag-chip is-loose' }, '未归类') : null,
-            streamDraft && streamDraft.project === name
-              ? h('form', {
-                className: 'fairy-ag-newstream',
-                onSubmit: (event) => { event.preventDefault(); addStream(name, streamDraft.value); },
-              },
-              h('input', {
-                autoFocus: true,
-                value: streamDraft.value,
-                placeholder: '流水名',
-                'aria-label': '新流水名',
-                onChange: (event) => setStreamDraft({ project: name, value: event.target.value }),
-                onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault(); setStreamDraft(null); } },
-              }),
-              h('button', { type: 'submit' }, '建'))
-              : h('button', {
-                type: 'button', className: 'fairy-ag-addstream',
-                'aria-label': '给' + name + '新建流水',
-                onClick: () => setStreamDraft({ project: name, value: '' }),
-              }, '＋ 流水'),
-            h('button', {
-              type: 'button', className: 'fairy-ag-addtodo',
-              'aria-label': '给' + name + '添加待办',
-              onClick: () => openTodo('project', name),
-            }, '＋ 待办'),
-          );
-        }))
-        : null;
-
+      const calendarLabel = calendarState || (calendar ? (calendar.authorized ? '日历已授权' : '日历未授权') : '日历状态待确认');
       const syncButton = (label, title, onClick, extra) => h('button', {
         className: 'fairy-todos-sync', type: 'button', title, onClick, ...(extra || {}),
       }, label);
@@ -1357,7 +1611,6 @@
               h('span', { 'aria-hidden': 'true' }, '＋'), '新建提醒'),
           ),
           yearStrip,
-          pipelineStrip,
           h('div', { className: 'fairy-ag-filters' },
             [['all', '全部'], ['today', '今天'], ['open', '未完成'], ['done', '已完成'], ['nodate', '无日期']]
               .map(([key, label]) => h('button', {
@@ -1367,35 +1620,42 @@
                 'aria-pressed': filter === key,
                 onClick: () => setFilter(key),
               }, label))),
-          h('div', { className: 'fairy-ag-days' },
-            dayList.map(dayBlock),
-            undatedRows.length
-              ? h('section', { className: 'fairy-ag-day is-undated' },
-                h('div', { className: 'fairy-ag-date' },
-                  h('b', null, '未排期'),
-                  h('span', null, '没有日期'),
-                  h('i', null, undatedRows.length + ' 条'),
-                ),
-                h('div', { className: 'fairy-ag-lanes' },
-                  h('div', { className: 'fairy-ag-lane is-project' }, undatedRows.map(rowNode))),
-              )
-              : null,
-            pastCount
-              ? h('details', { className: 'fairy-ag-history' },
-                h('summary', null,
-                  h('b', null, '历史'),
-                  h('span', null, pastCount + ' 条'),
-                  h('em', null, '过去的提醒与逾期项 · 展开查看')),
-                h('div', { className: 'fairy-ag-history-body' }, historyDays.map(dayBlock)))
-              : null,
-            shownRows.length === 0
-              ? h('div', { className: 'fairy-ag-empty' }, '没有符合条件的待办')
-              : null,
+          projectsSection,
+          h('section', { className: 'fairy-ag-reminders', 'aria-label': '个人提醒' },
+            h('div', { className: 'fairy-ag-sechead' },
+              h('b', null, '个人提醒'),
+              h('span', null, reminderCount + ' 条 · 飞书日历' + (shownRows.length !== reminderCount ? ' · 符合 ' + shownRows.length : '')),
+            ),
+            h('div', { className: 'fairy-ag-days' },
+              dayList.map(dayBlock),
+              undatedRows.length
+                ? h('section', { className: 'fairy-ag-day is-undated' },
+                  h('div', { className: 'fairy-ag-date' },
+                    h('b', null, '未排期'),
+                    h('span', null, '没有日期'),
+                    h('i', null, undatedRows.length + ' 条'),
+                  ),
+                  h('div', { className: 'fairy-ag-lanes' },
+                    h('div', { className: 'fairy-ag-lane' }, undatedRows.map(personalRow))),
+                )
+                : null,
+              pastCount
+                ? h('details', { className: 'fairy-ag-history', open: historyOpen, onToggle: (event) => setHistoryOpen(event.currentTarget.open) },
+                  h('summary', null,
+                    h('b', null, '历史'),
+                    h('span', null, pastCount + ' 条'),
+                    h('em', null, '过去的提醒 · 展开查看')),
+                  historyOpen ? h('div', { className: 'fairy-ag-history-body' }, historyDays.map(dayBlock)) : null)
+                : null,
+              shownRows.length === 0
+                ? h('div', { className: 'fairy-ag-empty' }, '没有符合条件的待办')
+                : null,
+            ),
           ),
-          h('details', { className: 'fairy-todos-syncbox' },
+          h('details', { className: 'fairy-todos-syncbox', open: syncOpen, onToggle: (event) => setSyncOpen(event.currentTarget.open) },
             h('summary', null,
               h('span', null, '飞书同步与日历'),
-              syncState(calendarState || (calendar && calendar.authorized ? '日历已授权' : '日历未授权'),
+              syncState(calendarLabel,
                 /失败|未授权|重新授权/.test(calendarState))),
             h('div', { className: 'fairy-todos-syncbody' },
               h('p', { className: 'fairy-todos-integrations' },
@@ -1419,7 +1679,7 @@
                   'Fairy 项目待办多维表格：双向同步；个人待办只走飞书日历',
                   syncFeishu,
                   { disabled: bitableBusy, 'aria-busy': bitableBusy }),
-                syncState(bitableState || '多维表格已连接', /失败/.test(bitableState)),
+                syncState(bitableStatus.label + (bitableState ? ' · ' + bitableState : ''), bitableStatus.failed || /失败/.test(bitableState)),
               )),
           ),
         ),
@@ -1435,18 +1695,17 @@
     }
 
     function FairyHomeSettings() {
-      const [data, setData] = React.useState(null);
-      const refresh = React.useCallback(() => { fairyHomeFetch().then((next) => { if (next && next.ok) setData(next); }); }, []);
-      React.useEffect(() => { refresh(); }, [refresh]);
+      const { data, failed, accept, refresh } = useFairyHomeData();
       const prefs = (data && data.prefs) || {};
       const patch = (value) => fairyHomeAct({ op: 'prefs', patch: value }).then((next) => {
         if (!next) return;
-        setData(next);
+        if (!accept(next)) return;
         // The board is a separate component with its own fetch; tell it to
         // re-read now so the toggled panel changes without a 30s wait.
-        try { window.dispatchEvent(new Event('fairy-home-refresh')); } catch (error) { /* ignore */ }
+        try { window.dispatchEvent(new CustomEvent('fairy-home-refresh', { detail: next })); } catch (error) { /* ignore */ }
       });
-      if (!data) return h('div', { className: 'fairy-set-row' }, h('div', { className: 'fairy-set-copy' }, h('b', null, '首页'), h('span', null, '读取中…')));
+      if (!data) return h('div', { className: 'fairy-set-row' }, h('div', { className: 'fairy-set-copy' }, h('b', null, '首页'),
+        failed ? h('button', { type: 'button', onClick: refresh }, '加载失败，重试') : h('span', null, '读取中…')));
       // Three independent "show this panel" switches collapsed into ONE row of
       // chips: same state, one decision surface, no extra rows to scroll past.
       const moduleChip = (key, label) => h('button', {
@@ -1455,14 +1714,6 @@
         'data-on': prefs[key] === false ? 'false' : 'true',
         onClick: () => patch({ [key]: prefs[key] === false }),
       }, label);
-      const toggle = (key, label, hint) => h('div', { className: 'fairy-set-row' },
-        h('div', { className: 'fairy-set-copy' }, h('b', null, label), h('span', null, hint)),
-        h('button', {
-          type: 'button',
-          className: 'fairy-set-toggle',
-          'data-on': prefs[key] === false ? undefined : 'true',
-          onClick: () => patch({ [key]: prefs[key] === false }),
-        }, prefs[key] === false ? '关' : '开'));
       return h(React.Fragment, null,
         h('div', { className: 'fairy-set-row' },
           h('div', { className: 'fairy-set-copy' },

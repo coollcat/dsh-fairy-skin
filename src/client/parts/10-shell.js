@@ -118,92 +118,124 @@
     const dirtyKeys = new Set();
     let hostSyncState = 'idle';
     let hostWriteTimer = 0;
+    let hostWriteRequest = null;
+    let hostHydrateRequest = null;
+    let settingsWriteVersion = 0;
+    let settingsOwner = null;
     let pendingHostPatch = {};
     const publishHostSync = () => {
+      if (settingsOwner?.active === false) return;
       try { window.dispatchEvent(new Event('fairy-host-sync')); } catch (error) { /* ignore */ }
     };
+    const sameSetting = (left, right) => Object.is(left, right)
+      || (Array.isArray(left) && Array.isArray(right) && left.length === right.length
+        && left.every((value, index) => value === right[index]));
     const mergeHostSettings = (remote) => {
       if (!remote || typeof remote !== 'object') return;
       const merged = { ...fairySettings };
+      let changed = false;
       for (const [key, value] of Object.entries(remote)) {
         if (dirtyKeys.has(key)) continue;
-        merged[key] = key === 'hiddenPlugins' ? sanitizeHidden(value) : value;
+        const next = key === 'hiddenPlugins' ? sanitizeHidden(value) : value;
+        if (sameSetting(merged[key], next)) continue;
+        merged[key] = next;
+        changed = true;
       }
+      if (!changed) return;
       fairySettings = merged;
       try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
       applyFairySettings(fairySettings);
       try { window.dispatchEvent(new Event('fairy-settings-change')); } catch (error) { /* ignore */ }
     };
     const flushHostPatch = () => {
+      if (hostWriteTimer) window.clearTimeout(hostWriteTimer);
       hostWriteTimer = 0;
+      // The host applies patches in arrival order. Keep one request in flight
+      // so a slow earlier toggle cannot land after the user's latest choice.
+      if (hostWriteRequest) return hostWriteRequest.then((ok) => ok ? flushHostPatch() : false);
       const body = pendingHostPatch;
       pendingHostPatch = {};
       const keys = Object.keys(body);
-      if (!keys.length) return;
+      if (!keys.length) return Promise.resolve(true);
       hostSyncState = 'saving';
       publishHostSync();
-      let request;
-      try {
-        request = window.fetch(SETTINGS_ENDPOINT, {
+      let saved = false;
+      hostWriteRequest = Promise.resolve()
+        .then(() => window.fetch(SETTINGS_ENDPOINT, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           credentials: 'same-origin',
           keepalive: true,
           body: JSON.stringify(body),
-        });
-      } catch (error) {
-        hostSyncState = 'local';
-        publishHostSync();
-        return;
-      }
-      request
+        }))
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-          if (!data || !data.settings) {
-            hostSyncState = 'local';
-            publishHostSync();
-            return;
+          if (!data || !data.settings) throw new Error('settings save failed');
+          for (const key of keys) {
+            if (!Object.hasOwn(pendingHostPatch, key) && sameSetting(fairySettings[key], body[key])) dirtyKeys.delete(key);
           }
-          for (const key of keys) dirtyKeys.delete(key);
-          hostSyncState = 'synced';
+          saved = true;
+          hostSyncState = dirtyKeys.size ? 'saving' : 'synced';
           publishHostSync();
+          return true;
         })
         .catch(() => {
+          // Retry the complete unsaved patch on the next edit. A newer value
+          // wins when the same key changed while this request was in flight.
+          pendingHostPatch = { ...body, ...pendingHostPatch };
           hostSyncState = 'local';
           publishHostSync();
+          return false;
+        })
+        .finally(() => {
+          hostWriteRequest = null;
+          if (saved && settingsOwner?.active !== false && Object.keys(pendingHostPatch).length && !hostWriteTimer) {
+            hostWriteTimer = window.setTimeout(flushHostPatch, 250);
+          }
         });
+      return hostWriteRequest;
     };
     const queueHostPatch = (patch) => {
+      settingsWriteVersion += 1;
       for (const key of Object.keys(patch)) dirtyKeys.add(key);
       pendingHostPatch = { ...pendingHostPatch, ...patch };
-      if (hostWriteTimer) return;
+      if (hostWriteTimer || hostWriteRequest) return;
       hostWriteTimer = window.setTimeout(flushHostPatch, 250);
     };
     const hydrateSettingsFromHost = () => {
-      let request;
-      try {
-        request = window.fetch(SETTINGS_ENDPOINT, { credentials: 'same-origin', cache: 'no-store' });
-      } catch (error) {
-        hostSyncState = 'local';
-        publishHostSync();
-        return;
-      }
-      request
+      if (hostHydrateRequest) return hostHydrateRequest;
+      const version = settingsWriteVersion;
+      const owner = settingsOwner;
+      hostHydrateRequest = Promise.resolve()
+        .then(() => window.fetch(SETTINGS_ENDPOINT, { credentials: 'same-origin', cache: 'no-store' }))
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-          if (!data || !data.settings) {
-            hostSyncState = 'local';
-            publishHostSync();
-            return;
-          }
-          hostSyncState = 'synced';
-          mergeHostSettings(data.settings);
+          if (owner && (!owner.active || settingsOwner !== owner)) return;
+          if (!data || !data.settings) throw new Error('settings load failed');
+          // A GET started before a local write may finish after its POST. Even
+          // acknowledged keys must not be replaced by that older snapshot.
+          if (version === settingsWriteVersion) mergeHostSettings(data.settings);
+          hostSyncState = hostWriteRequest || hostWriteTimer ? 'saving' : dirtyKeys.size ? 'local' : 'synced';
           publishHostSync();
         })
         .catch(() => {
-          hostSyncState = 'local';
+          if (owner && (!owner.active || settingsOwner !== owner)) return;
+          hostSyncState = hostWriteRequest || hostWriteTimer ? 'saving' : 'local';
           publishHostSync();
-        });
+        })
+        .finally(() => { hostHydrateRequest = null; });
+      return hostHydrateRequest;
+    };
+    const installSettingsSync = (ctx) => {
+      const owner = { active: true };
+      settingsOwner = owner;
+      ctx.effect(() => () => {
+        owner.active = false;
+        if (settingsOwner !== owner) return;
+        // Finish accepted edits with keepalive, without leaving a timer or
+        // publishing late hydration into the next plugin generation.
+        void flushHostPatch();
+      });
     };
     const setAttrIf = (node, name, value) => {
       if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
@@ -267,10 +299,13 @@
       if (hiddenKey !== appliedHiddenKey) { appliedHiddenKey = hiddenKey; applyPluginVisibility(); }
     };
     const writeFairySettings = (patch, options = {}) => {
-      fairySettings = { ...fairySettings, ...patch };
+      const changes = Object.fromEntries(Object.entries(patch).filter(([key, value]) =>
+        !sameSetting(fairySettings[key], value) || dirtyKeys.has(key)));
+      if (!Object.keys(changes).length) return fairySettings;
+      fairySettings = { ...fairySettings, ...changes };
       try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
       applyFairySettings(fairySettings);
-      if (options.persist !== false) queueHostPatch(patch);
+      if (options.persist !== false) queueHostPatch(changes);
       try { window.dispatchEvent(new Event('fairy-settings-change')); } catch (error) { /* ignore */ }
       return fairySettings;
     };
@@ -399,6 +434,10 @@
         ['path', { d: 'M3 4.5h1.6M3 8h1.6M3 11.5h1.6' }],
         ['path', { d: 'M6.6 4.5h6.4M6.6 8h6.4M6.6 11.5h4.2' }],
       ],
+      map: [
+        ['path', { d: 'M2.5 4.4 6 2.7l4 1.7 3.5-1.7v9.2L10 13.6l-4-1.7-3.5 1.7z' }],
+        ['path', { d: 'M6 2.7v9.2M10 4.4v9.2' }],
+      ],
     };
 
     function FairyNavIcon({ kind, size } = {}) {
@@ -439,28 +478,29 @@
     }
 
     function FairySessionManagerPage() {
-      // The manager is loaded lazily and mounted in a child fiber, so its page
-      // component can appear a turn after the factory resolves. Probe instead
-      // of assuming the export is ready on the first paint.
+      // The loader resolves after assigning the factory's exports. Its promise
+      // is the completion signal; polling cannot recover a failed asset load.
       const [Page, setPage] = React.useState(() => window.__fairySessionManager?.SessionManagerPage || null);
+      const [failed, setFailed] = React.useState(false);
+      const [attempt, setAttempt] = React.useState(0);
       React.useEffect(() => {
         if (Page) return undefined;
         let alive = true;
-        const probe = () => {
+        Promise.resolve().then(() => window.__fairyEnsureSessionManager?.()).then(() => {
+          if (!alive) return;
           const next = window.__fairySessionManager?.SessionManagerPage;
-          if (typeof next !== 'function') return false;
-          if (alive) setPage(() => next);
-          return true;
-        };
-        if (probe()) return undefined;
-        const ensure = window.__fairyEnsureSessionManager;
-        if (typeof ensure === 'function') ensure().then(probe);
-        const timer = window.setInterval(probe, 300);
-        return () => { alive = false; window.clearInterval(timer); };
-      }, [Page]);
+          if (typeof next === 'function') setPage(() => next);
+          else setFailed(true);
+        }).catch(() => { if (alive) setFailed(true); });
+        return () => { alive = false; };
+      }, [Page, attempt]);
       if (typeof Page !== 'function') {
-        return h('div', { className: 'sm-page sm-pageLoading' },
-          h('div', { className: 'sm-workspaceNotice', role: 'status' }, '正在加载会话与工作区…'));
+        return h('div', { className: 'sm-page ' + (failed ? 'sm-pageError' : 'sm-pageLoading') },
+          h('div', { className: 'sm-workspaceNotice', role: 'status' }, failed ? '会话与工作区加载失败' : '正在加载会话与工作区…'),
+          failed ? h('button', {
+            type: 'button', className: 'fairy-set-toggle',
+            onClick: () => { setFailed(false); setAttempt((value) => value + 1); },
+          }, '重试') : null);
       }
       return h(FairyManagerRetry, null, h(Page));
     }
@@ -569,13 +609,15 @@
       const enabled = !!(props && props.enabled === true);
       const standalone = enabled ? !!(props && props.standalone) : true;
       const [busy, setBusy] = React.useState(false);
-      const flip = () => {
+      const [failed, setFailed] = React.useState(false);
+      const flip = async () => {
         if (busy) return;
         setBusy(true);
+        setFailed(false);
         writeFairySettings({ enabled: !enabled });
-        // Head assets (stylesheet + marker) are decided server-side per
-        // request, so a reload is required for them to change. The settings
-        // POST is keepalive and the 400ms window lets it leave the browser.
+        // Wait for the host to commit before requesting head assets for the
+        // new state; a fixed delay alone loses slow or queued writes on reload.
+        if (!await flushHostPatch()) { setFailed(true); setBusy(false); return; }
         window.setTimeout(() => { try { window.location.reload(); } catch (error) { /* ignore */ } }, 400);
       };
       const copy = h('div', {
@@ -605,7 +647,7 @@
         className: 'fairy-set-row fairy-master-switch',
         'data-enabled': enabled ? 'true' : 'false',
         style: standalone ? { display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 16px' } : undefined,
-      }, copy, control);
+      }, copy, control, failed ? h('span', { role: 'status' }, '保存失败，请重试') : null);
     }
 
     // The host can keep retained/embedded composers mounted at the same time.
@@ -900,7 +942,7 @@
       // hydrate that lands after this pane opened must update the visible
       // toggles, and a failed host write has to be visible, not implied.
       React.useEffect(() => {
-        const refresh = () => { setState({ ...fairySettings }); setSync(hostSyncState); };
+        const refresh = () => { setState(fairySettings); setSync(hostSyncState); };
         window.addEventListener('fairy-settings-change', refresh);
         window.addEventListener('fairy-host-sync', refresh);
         refresh();

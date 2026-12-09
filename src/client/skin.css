@@ -244,7 +244,6 @@ html[data-fairy-skin="on"] body {
   font-family: var(--fairy-sans);
 }
 html[data-fairy-skin="on"] body > #root { position: relative; z-index: 1; }
-html[data-fairy-skin="on"] { color-scheme: dark; }
 html[data-fairy-skin="on"],
 html[data-fairy-skin="on"] body {
  overflow-x: hidden !important; }
@@ -1237,7 +1236,11 @@ html[data-fairy-fx="low"] .hHd-Xa_root,
 html[data-fairy-fx="low"] .wSkVaW_header,
 html[data-fairy-fx="low"] [data-fairy-composer],
 html[data-fairy-fx="low"] [role="dialog"],
-html[data-fairy-fx="low"] [role="menu"] { backdrop-filter: none !important; }
+html[data-fairy-fx="low"] [role="menu"],
+html[data-fairy-fx="low"] [role="listbox"],
+html[data-fairy-fx="low"] .fairy-todo-overlay {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
 
 /* Performance mode is not a still image: keep one cheap, slow breath on the
    eye and short paint-only transitions, while every large-area effect stops. */
@@ -1587,6 +1590,41 @@ html[data-fairy-skin="on"] .pI_x6G_sidebarCol * {
 html[data-fairy-skin="on"] .hHd-Xa_root .bhn1Oq_fade,
 html[data-fairy-skin="on"] .hHd-Xa_root [class*="bhn1Oq_fade"] { display: none !important; }
 
+/* ── sidebar: one gesture, one scroller ─────────────────────────────────
+   The host stacks two scrollers: `.hHd-Xa_scrollArea` (panel list + the
+   workspaces region) and `.bhn1Oq_listArea` (the workspace tree). Its
+   `scroll-state(scrollable:bottom)` query also flips the inner one to
+   `overflow: hidden` while the outer can still scroll, so a touch drag
+   latches on whichever scroller received the touchstart:
+     · pulling up stopped dead as soon as the plugin bar was gone, because
+       the inner list could not take over inside the same gesture;
+     · pulling down at the top chained to the document and Chrome turned
+       it into a page reload.
+   Expanding the tree into the sidebar viewport removes the hand-off: one
+   drag now scrolls panels → workspaces → sessions continuously.
+   This holds for the expanded search too: its result list grows into the
+   same scroller instead of flipping to the bounded section the host-sized
+   for the old two-level layout. */
+html[data-fairy-skin="on"] .hHd-Xa_root:not(.hHd-Xa_collapsed) .bhn1Oq_root {
+  max-height: none !important; height: auto !important; flex: 0 0 auto !important;
+}
+html[data-fairy-skin="on"] .hHd-Xa_root:not(.hHd-Xa_collapsed) .bhn1Oq_listArea,
+html[data-fairy-skin="on"] .hHd-Xa_root:not(.hHd-Xa_collapsed) .bhn1Oq_treeBody,
+html[data-fairy-skin="on"] .hHd-Xa_root:not(.hHd-Xa_collapsed) .bhn1Oq_list {
+  overflow: visible !important;
+}
+
+/* A drag past either end must stop at the sidebar, never reload the page:
+   this is a fixed-height app shell, so document-level overscroll only ever
+   produced an accidental refresh. `contain` keeps the sidebar's own rubber
+   band; `none` on the root kills pull-to-refresh everywhere in the GUI. */
+html[data-fairy-skin="on"] .hHd-Xa_root,
+html[data-fairy-skin="on"] .hHd-Xa_scrollRegion,
+html[data-fairy-skin="on"] .hHd-Xa_scrollArea,
+html[data-fairy-skin="on"] .bhn1Oq_listArea { overscroll-behavior-y: contain; }
+html[data-fairy-skin="on"],
+html[data-fairy-skin="on"] body { overscroll-behavior-y: none; }
+
 /* ── 2026-11-13 evening iteration ───────────────────────────────────── */
 
 /* context progress: red dot + white waveform in a dark pill (project reference) */
@@ -1612,6 +1650,9 @@ html[data-fairy-skin="on"][data-fairy-running][data-fairy-fx="full"] .fairy-wrow
   animation: fairy-ctx-wave 1.05s ease-in-out infinite !important;
   animation-delay: calc(var(--i) * -.06s) !important;
 }
+/* Explicit off and backgrounded states must beat the running shorthand above. */
+html[data-fairy-skin="on"][data-fairy-wave="off"] .fairy-wrow-ctx .fairy-wave i.on { animation: none !important; }
+html[data-fairy-skin="on"][data-fairy-hidden] .fairy-wrow-ctx .fairy-wave i.on { animation-play-state: paused !important; }
 @keyframes fairy-ctx-wave { 0%, 100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }
 
 /* project-style thinking slider: gradient well + colourful sphere, smooth snap */
@@ -1645,15 +1686,6 @@ html[data-fairy-skin="on"][data-fairy-model-auto] [role="menu"] {
 
 html[data-fairy-skin="on"] [role="menu"] [role="menuitem"],
 html[data-fairy-skin="on"] [role="menu"] button { min-height: 36px !important; }
-
-/* attachment chips live above the input on desktop widths */
-@media (min-width: 721px) {
-  html[data-fairy-skin="on"] [data-fairy-composer] [data-slot="conversation.input.attachments"] {
-    position: absolute !important; left: calc(var(--fairy-wing-l) + 12px) !important;
-    bottom: calc(100% + 8px) !important; width: calc(100% - var(--fairy-wing-l) - var(--fairy-wing-r) - 24px) !important;
-    grid-column: unset !important; grid-row: unset !important; z-index: 30 !important;
-  }
-}
 
 /* Each configured reasoning effort gets one equally spaced marker. */
 html[data-fairy-skin="on"] .fairy-think-dot {
@@ -1714,11 +1746,6 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-wrow-ctx .fairy-wave
 }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-wrow-ctx .fairy-wave i { background: #1b3446 !important; }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-think-band { background: rgba(20, 80, 120, .22); }
-
-@media (max-width: 720px) {
-  html[data-fairy-skin="on"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
-  html[data-fairy-skin="on"] [data-fairy-composer] { margin-bottom: 0 !important; }
-}
 
 /* hide the native model menu while the skin switches it to the model cell */
 html[data-fairy-skin="on"][data-fairy-model-auto] [class*="KE1Ra_menu"] {
@@ -1864,10 +1891,6 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-ctx-compress { borde
     position: relative !important; left: auto !important; top: auto !important; bottom: auto !important;
   }
 }
-@media (pointer: coarse) and (min-width: 721px) {
-  html[data-fairy-skin="on"] [data-fairy-composer][data-fairy-send-mode="fairy"] .uV2eYG_primary { display: none !important; }
-}
-
 /* audit fixes 19:57 */
 html[data-fairy-skin="on"] .dsh-mcp-fab { z-index: 4 !important; }
 
@@ -1949,8 +1972,6 @@ html[data-fairy-skin="on"] [class*="BottomRow"] { display: none !important; }
 html[data-fairy-skin="on"] .wSkVaW_scrollBody::-webkit-scrollbar { width: 0 !important; height: 0 !important; }
 
 /* remove residual bottom rules/scrollbar line */
-html[data-fairy-skin="on"], html[data-fairy-skin="on"] body {
- overflow-x: hidden !important; }
 html[data-fairy-skin="on"] .wSkVaW_root,
 html[data-fairy-skin="on"] .wSkVaW_body,
 html[data-fairy-skin="on"] .wSkVaW_scrollBody,
@@ -1958,15 +1979,12 @@ html[data-fairy-skin="on"] .wSkVaW_conversation { border-bottom: 0 !important; b
 html[data-fairy-skin="on"] .wSkVaW_scrollBody::-webkit-scrollbar,
 html[data-fairy-skin="on"] .wSkVaW_conversation::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
 html[data-fairy-skin="on"] .wSkVaW_scrollBody,
-html[data-fairy-skin="on"] .wSkVaW_conversation { scrollbar-width: none !important; }
 /* stronger gray-to-white context gradient when the host exposes no percent */
 html[data-fairy-skin="on"] .fairy-wave i:not(.on) { opacity: 1 !important; }
 
 /* compact needs room for the host bottom action row (memory/MCP/send) */
 
-/* remove residual horizontal scrollbar line and pin the sidebar footer */
-html[data-fairy-skin="on"] *::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
-html[data-fairy-skin="on"] * { scrollbar-width: none !important; }
+/* pin the sidebar footer (the host keeps its own scrollbar styling) */
 html[data-fairy-skin="on"] .hHd-Xa_root { padding-bottom: 0 !important; }
 
 /* cover the host's 1-2px white gutter at the very bottom of the viewport */
@@ -2273,26 +2291,6 @@ html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye
 html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #iris-blue,
 html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #pupil { will-change: transform; }
 
-/* #52 make the input-height handle unmistakable */
-html[data-fairy-skin="on"] .fairy-input-grip {
-  height: 16px !important; border-radius: 8px !important;
-  background: rgba(90, 208, 255, .10) !important;
-  border: 1px solid var(--fairy-line-2) !important;
-}
-html[data-fairy-skin="on"] .fairy-input-grip::after {
-  top: 6px; left: 44px; right: 44px; height: 3px; opacity: .9;
-  background: var(--fairy-brand) !important;
-}
-
-html[data-fairy-skin="on"] .fairy-input-grip {
-  width: 48px !important; height: 10px !important;
-  background: transparent !important; border: 0 !important; border-radius: 0 !important;
-}
-html[data-fairy-skin="on"] .fairy-input-grip::after {
-  left: 16px !important; right: 16px !important; top: 5px !important; height: 1px !important;
-  opacity: 0 !important; background: var(--fairy-line-2) !important;
-}
-html[data-fairy-skin="on"] .fairy-input-grip:hover::after { opacity: .9 !important; background: var(--fairy-brand) !important; }
 html[data-fairy-skin="on"] .fairy-input-grip::before { font-size: var(--fairy-fs-micro); padding: 3px 6px; bottom: 12px; }
 
 /* #47f allow the measured transform: the host entrance animation otherwise wins */
@@ -2533,8 +2531,8 @@ html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerHero {
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerSeat,
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerStack,
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerHero,
-html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_scrollBody,
-html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_scrollContent {
+html[data-fairy-skin="on"][data-fairy-surface="hero"] .pI_x6G_mainPanel .wSkVaW_scrollBody,
+html[data-fairy-skin="on"][data-fairy-surface="hero"] .pI_x6G_mainPanel .wSkVaW_scrollContent {
   overflow: visible !important;
 }
   html[data-fairy-compact][data-fairy-skin="on"] { --fairy-wing-l: 0px; --fairy-wing-r: 0px; }
@@ -2806,15 +2804,6 @@ html[data-fairy-compact] [data-fairy-composer] .fairy-timer-label { font-size: v
 html[data-fairy-compact] [data-fairy-composer] .fairy-timer-meta { font-size: var(--fairy-fs-micro); }
 html[data-fairy-compact] [data-fairy-composer] .fairy-timer-actions .fairy-timer-act { padding: 0 3px; font-size: var(--fairy-fs-micro); }
 
-/* Round 2: wider input-height trigger + more visible chat width grips */
-@media (pointer: coarse) and (min-width: 721px) {
-  html[data-fairy-skin="on"] .fairy-input-grip {
-    width: min(320px, calc(100% - 24px)) !important; height: 26px !important; top: 0 !important;
-  }
-  html[data-fairy-skin="on"] .fairy-input-grip::after {
-    left: 36% !important; right: 36% !important; top: 10px !important; height: 4px !important; opacity: .55 !important;
-  }
-}
 /* ═══════════════════════════════════════════════════════════════════════
    Round 3 (#4): Fairy settings — one page, most-used first.
 
@@ -3044,19 +3033,58 @@ html[data-fairy-skin="on"] .fairy-think-dot[data-on="true"] {
 
 /* ── kernel boot page ──────────────────────────────────────────────────────
    The host serves this sheet from <head>, so the stock boot page is the first
-   thing that paints. Painting it in the Fairy palette keeps one continuous
-   surface from navigation to the mounted app: no second splash, no colour
-   jump. The page owns its own markup; only colours and the type stack are
-   taken over here. */
+   thing that paints — and the first impression of "stock DSH, then Fairy".
+   Everything visible on that page is taken over here, before any client
+   bundle runs:
+     · <html> gets the Fairy canvas, so the frames before the boot card
+       mounts are not the browser's white;
+     · the boot root gets a Fairy gradient instead of the host base fill;
+     · the host's product wordmark is replaced by FAIRY, matched structurally
+       (first child of the card) because the hashed class names change with
+       every host build;
+     · the spinner arc and the progress hint read their colours from the
+       `--dsw-alias-*` seeds declared on the root, so light/dark stay legible;
+     · the failure list is left alone and inherits those readable labels.
+   This is an early style takeover, not a second application: the host keeps
+   owning the page. */
+html[data-fairy-skin="on"] { background: #060d18; }
+html[data-fairy-skin="on"][data-fairy-theme="light"] { background: #eaf0f6; }
 html[data-fairy-skin="on"] [data-dsh-boot] {
-  background: var(--fairy-bg) !important;
-  color: var(--fairy-text-2) !important;
+  --dsw-alias-bg-base: #060d18;
+  --dsw-alias-label-primary: #e6f1fa;
+  --dsw-alias-label-secondary: #9db0c2;
+  --dsw-alias-label-tertiary: #657b90;
+  --dsw-alias-border-l2: rgba(110, 205, 255, .20);
+  --dsw-alias-brand-primary: #5ad0ff;
+  background:
+    radial-gradient(60% 40% at 50% 42%, rgba(90, 208, 255, .10), transparent 70%),
+    linear-gradient(158deg, #060d18 0%, #04090f 54%, #060d18 100%) !important;
+  color: #9db0c2 !important;
   font-family: var(--fairy-sans) !important;
   transition: none !important;
 }
 html[data-fairy-skin="on"][data-fairy-theme="light"] [data-dsh-boot] {
-  background: var(--fairy-bg) !important;
-  color: var(--fairy-text-2) !important;
+  --dsw-alias-bg-base: #eaf0f6;
+  --dsw-alias-label-primary: #16232e;
+  --dsw-alias-label-secondary: #4a5d6d;
+  --dsw-alias-label-tertiary: #7b8fa0;
+  --dsw-alias-border-l2: rgba(20, 80, 120, .12);
+  --dsw-alias-brand-primary: #0a72ab;
+  background:
+    radial-gradient(60% 40% at 50% 42%, rgba(10, 114, 171, .10), transparent 70%),
+    linear-gradient(158deg, #eef4f9 0%, #e2ecf4 54%, #eef4f9 100%) !important;
+  color: #4a5d6d !important;
+}
+html[data-fairy-skin="on"] [data-dsh-boot] > * > :first-child {
+  font-size: 0 !important; line-height: 0 !important; letter-spacing: 0 !important;
+}
+html[data-fairy-skin="on"] [data-dsh-boot] > * > :first-child::after {
+  content: 'FAIRY';
+  display: inline-block;
+  font: 600 15px/22px var(--fairy-sans) !important;
+  letter-spacing: .34em;
+  color: var(--dsw-alias-brand-primary, #5ad0ff);
+  text-shadow: 0 0 18px rgba(90, 208, 255, .35);
 }
 html[data-fairy-skin="on"] [data-dsh-boot] svg,
 html[data-fairy-skin="on"] [data-dsh-boot] img {
@@ -3352,6 +3380,323 @@ html[data-fairy-skin="on"] [data-fairy-composer] {
   background: var(--dsl-g-accent, #315fa8); color: #fff;
 }
 
+/* PC 地图：滚轮缩放由构建补丁启用，比例尺也由同一补丁注入（MapLibre 的
+   ScaleControl 在资产包里被 tree-shake 掉了，所以按实时 zoom/lat 自己算）。
+   比例尺固定在右下角，宽度由脚本按当前比例写成内联值；这里只负责外观。 */
+.fairy-map-scale {
+  position: absolute; right: 10px; bottom: 34px; z-index: 4;
+  box-sizing: border-box; min-width: 40px; max-width: 140px;
+  padding: 2px 5px 3px; border-radius: 4px;
+  background: rgba(255, 255, 255, .74);
+  color: #16222e; font: 600 9.5px/1.1 var(--fairy-mono, ui-monospace, monospace);
+  text-align: center; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .85);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .16);
+}
+.fairy-map-scale::after {
+  content: ''; display: block; height: 5px; margin-top: 2px;
+  border: 1px solid rgba(22, 34, 46, .8); border-top: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .45));
+}
+
+/* ── sidebar map page ───────────────────────────────────────────────────
+   Full-height working surface: toolbar, map, and a side panel that becomes a
+   bottom sheet on a narrow column. Everything is scoped to the skin like the
+   todo page; the marker numbering above is shared with chat cards. */
+html[data-fairy-skin="on"] .fairy-map-page {
+  box-sizing: border-box; width: 100%; height: 100%; min-height: 0;
+  display: flex; flex-direction: column;
+  color: var(--fairy-text); background: var(--fairy-bg, transparent);
+}
+html[data-fairy-skin="on"] .fairy-map-toolbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px clamp(10px, 2vw, 16px);
+  border-bottom: 1px solid var(--fairy-line-2);
+  background: var(--fairy-card);
+}
+html[data-fairy-skin="on"] .fairy-map-search { flex: 1 1 260px; min-width: 0; display: flex; gap: 8px; }
+html[data-fairy-skin="on"] .fairy-map-search input {
+  flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 10px;
+  border: 1px solid var(--fairy-line); border-radius: 8px;
+  background: var(--fairy-bar-well); color: var(--fairy-text);
+  font: 400 13px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-search input::placeholder { color: var(--fairy-text-3); }
+html[data-fairy-skin="on"] .fairy-map-search input:focus-visible,
+html[data-fairy-skin="on"] .fairy-map-route input:focus-visible {
+  outline: 2px solid var(--fairy-brand); outline-offset: 1px;
+}
+html[data-fairy-skin="on"] .fairy-map-search button,
+html[data-fairy-skin="on"] .fairy-map-tools button {
+  flex: 0 0 auto; height: 32px; min-width: 34px; padding: 0 11px;
+  border-radius: 8px; border: 1px solid var(--fairy-line);
+  background: var(--fairy-wing-fill); color: var(--fairy-text);
+  font: 500 12px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-search button:hover:not(:disabled),
+html[data-fairy-skin="on"] .fairy-map-tools button:hover {
+  background: var(--fairy-wing-hover); border-color: var(--fairy-brand);
+}
+html[data-fairy-skin="on"] .fairy-map-search button:disabled { opacity: .55; cursor: default; }
+html[data-fairy-skin="on"] .fairy-map-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+html[data-fairy-skin="on"] .fairy-map-tools .fairy-tile-select {
+  height: 32px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--fairy-line); background: var(--fairy-bar-well);
+  color: var(--fairy-text); font: 400 12px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-stage {
+  flex: 1 1 auto; min-height: 0; min-width: 0; display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+}
+html[data-fairy-skin="on"] .fairy-map-canvas-wrap {
+  position: relative; min-width: 0; min-height: 240px; display: flex;
+  background: #eef2f6;
+}
+html[data-fairy-skin="on"] .fairy-map-canvas { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; }
+html[data-fairy-skin="on"] .fairy-map-status {
+  position: absolute; left: 10px; top: 10px; z-index: 3;
+  padding: 5px 9px; border: 1px solid var(--fairy-line-2); border-radius: 7px;
+  background: var(--fairy-card); color: var(--fairy-text-2);
+  font: 400 11px var(--fairy-sans); pointer-events: none;
+}
+html[data-fairy-skin="on"] .fairy-map-aside {
+  min-width: 0; min-height: 0; overflow-y: auto; padding: 12px;
+  display: flex; flex-direction: column; gap: 12px;
+  border-left: 1px solid var(--fairy-line-2);
+  background: var(--fairy-card); scrollbar-width: thin;
+}
+html[data-fairy-skin="on"] .fairy-map-card {
+  min-width: 0; padding: 10px 12px 12px;
+  border: 1px solid var(--fairy-line-2); border-radius: 12px;
+  background: rgba(90, 208, 255, .02);
+}
+html[data-fairy-skin="on"] .fairy-map-cardhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+html[data-fairy-skin="on"] .fairy-map-cardhead b { font: 600 12.5px var(--fairy-sans); }
+html[data-fairy-skin="on"] .fairy-map-cardhead span { color: var(--fairy-text-3); font: 400 10.5px var(--fairy-mono); }
+html[data-fairy-skin="on"] .fairy-map-hint { padding: 2px 0; color: var(--fairy-text-3); font: 400 11px var(--fairy-sans); }
+html[data-fairy-skin="on"] .fairy-map-places {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;
+  max-height: 32vh; overflow-y: auto;
+}
+html[data-fairy-skin="on"] .fairy-map-places button {
+  width: 100%; min-width: 0; display: flex; align-items: flex-start; gap: 8px;
+  padding: 5px 6px; border: 0; border-radius: 7px; background: none;
+  color: var(--fairy-text-2); font: 400 12px var(--fairy-sans);
+  text-align: left; cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-places button:hover { background: var(--fairy-row-hover); }
+html[data-fairy-skin="on"] .fairy-map-places button[aria-pressed="true"] {
+  background: var(--fairy-row-active); color: var(--fairy-text);
+}
+html[data-fairy-skin="on"] .fairy-map-places i {
+  flex: 0 0 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid rgba(90, 208, 255, .45); background: rgba(90, 208, 255, .08);
+  color: var(--fairy-brand); font: 700 10px/1 var(--fairy-mono); font-style: normal;
+}
+html[data-fairy-skin="on"] .fairy-map-places span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+html[data-fairy-skin="on"] .fairy-map-places b {
+  font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-map-places em {
+  font-style: normal; color: var(--fairy-text-3); font-size: 10.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-map-route { display: flex; flex-direction: column; gap: 6px; }
+html[data-fairy-skin="on"] .fairy-map-route input {
+  min-width: 0; height: 30px; padding: 0 9px;
+  border: 1px solid var(--fairy-line); border-radius: 7px;
+  background: var(--fairy-bar-well); color: var(--fairy-text); font: 400 12px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-modes { display: flex; flex-wrap: wrap; gap: 4px; }
+html[data-fairy-skin="on"] .fairy-map-modes button {
+  height: 26px; padding: 0 9px; border-radius: 6px;
+  border: 1px solid var(--fairy-line-2); background: none;
+  color: var(--fairy-text-3); font: 400 11.5px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-modes button[aria-pressed="true"] {
+  border-color: rgba(90, 208, 255, .5); background: rgba(90, 208, 255, .12); color: var(--fairy-brand);
+}
+html[data-fairy-skin="on"] .fairy-map-go {
+  height: 30px; border-radius: 7px; border: 0; cursor: pointer;
+  background: linear-gradient(180deg, #63d6ef, #22a8dd); color: #03131f;
+  font: 600 12px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-go:disabled { opacity: .55; cursor: default; }
+html[data-fairy-skin="on"] .fairy-map-routemeta { display: flex; align-items: baseline; gap: 8px; padding: 4px 0 2px; }
+html[data-fairy-skin="on"] .fairy-map-routemeta b { color: var(--fairy-brand); font: 600 13px var(--fairy-mono); }
+html[data-fairy-skin="on"] .fairy-map-routemeta span { color: var(--fairy-text-2); font: 400 11px var(--fairy-sans); }
+html[data-fairy-skin="on"] .fairy-map-steps {
+  margin: 4px 0 0; padding-left: 18px; max-height: 24vh; overflow-y: auto;
+  color: var(--fairy-text-2); font: 400 11.5px/1.5 var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-steps li + li { margin-top: 2px; }
+@media (max-width: 900px) {
+  html[data-fairy-skin="on"] .fairy-map-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 1.4fr) minmax(120px, 1fr);
+  }
+  html[data-fairy-skin="on"] .fairy-map-aside {
+    border-left: 0; border-top: 1px solid var(--fairy-line-2);
+    padding: 10px;
+  }
+  html[data-fairy-skin="on"] .fairy-map-places { max-height: 20vh; }
+}
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-map-stage {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(180px, 1.4fr) minmax(120px, 1fr);
+}
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-map-aside {
+  border-left: 0; border-top: 1px solid var(--fairy-line-2);
+  padding: 10px;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-map-places { max-height: 20vh; }
+@media (pointer: coarse) {
+  html[data-fairy-skin="on"] .fairy-map-search input,
+  html[data-fairy-skin="on"] .fairy-map-route input { height: 44px; font-size: 16px; }
+  html[data-fairy-skin="on"] .fairy-map-search button,
+  html[data-fairy-skin="on"] .fairy-map-tools button,
+  html[data-fairy-skin="on"] .fairy-map-tools .fairy-tile-select,
+  html[data-fairy-skin="on"] .fairy-map-go { height: 44px; }
+  html[data-fairy-skin="on"] .fairy-map-modes button { height: 40px; }
+  html[data-fairy-skin="on"] .fairy-map-places button { min-height: 44px; }
+  html[data-fairy-skin="on"] .fairy-map-places .fairy-map-place-actions button { min-height: 32px; width: 32px; }
+}
+
+/* Right sidebar: a narrow column even on a wide window, so the map always
+   stacks over its result sheet instead of keeping a side column. */
+html[data-fairy-skin="on"] .fairy-map-page.is-panel { background: transparent; }
+html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-toolbar { padding: 8px 10px; gap: 8px; }
+html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-search { flex-basis: 100%; }
+html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-stage {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(200px, 1.5fr) minmax(0, 1fr);
+}
+html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-aside {
+  border-left: 0; border-top: 1px solid var(--fairy-line-2);
+  padding: 10px; gap: 10px;
+}
+html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-places { max-height: 22vh; }
+
+html[data-fairy-skin="on"] .fairy-map-status[data-state="failed"] { pointer-events: auto; }
+html[data-fairy-skin="on"] .fairy-map-retry {
+  margin-left: 8px; height: 24px; padding: 0 9px; border-radius: 6px;
+  border: 1px solid var(--fairy-line); background: var(--fairy-wing-fill);
+  color: var(--fairy-text); font: 500 11px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-retry:hover { border-color: var(--fairy-brand); color: var(--fairy-brand); }
+
+/* One place row: the location button plus its route shortcuts. */
+html[data-fairy-skin="on"] .fairy-map-places li { display: flex; align-items: stretch; gap: 2px; min-width: 0; }
+html[data-fairy-skin="on"] .fairy-map-places li > button:first-child { flex: 1 1 auto; min-width: 0; }
+html[data-fairy-skin="on"] .fairy-map-place-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; }
+html[data-fairy-skin="on"] .fairy-map-places .fairy-map-place-actions button {
+  width: 22px; min-width: 22px; height: 22px; padding: 0; margin: 0;
+  display: grid; place-items: center; border-radius: 5px;
+  border: 1px solid var(--fairy-line-2); background: none; color: var(--fairy-text-3);
+  font: 500 10px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-places .fairy-map-place-actions button:hover {
+  color: var(--fairy-brand); border-color: rgba(90, 208, 255, .45);
+}
+
+/* Search extras: category chips, recent and saved place lines. */
+html[data-fairy-skin="on"] .fairy-map-chipline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+html[data-fairy-skin="on"] .fairy-map-chipline em {
+  margin-right: 2px; font-style: normal; color: var(--fairy-text-3); font: 500 10px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-chipline button {
+  max-width: 140px; height: 22px; padding: 0 7px; border-radius: 6px;
+  border: 1px solid var(--fairy-line-2); background: var(--fairy-wing-fill);
+  color: var(--fairy-text-2); font: 400 10.5px var(--fairy-sans); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-map-chipline button:hover { color: var(--fairy-brand); border-color: rgba(90, 208, 255, .45); }
+
+/* Route stop list: one numbered stop, then its leg editor. */
+html[data-fairy-skin="on"] .fairy-map-stops { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; }
+html[data-fairy-skin="on"] .fairy-map-stop { display: flex; align-items: center; gap: 7px; min-height: 28px; }
+html[data-fairy-skin="on"] .fairy-map-stop > i {
+  flex: 0 0 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid rgba(90, 208, 255, .45); background: rgba(90, 208, 255, .08);
+  color: var(--fairy-brand); font: 700 10px/1 var(--fairy-mono); font-style: normal;
+}
+html[data-fairy-skin="on"] .fairy-map-stopname { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+html[data-fairy-skin="on"] .fairy-map-stopname b {
+  font: 500 12px var(--fairy-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-map-stopname em {
+  font-style: normal; color: var(--fairy-text-3); font-size: 10px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-map-stopactions { flex: 0 0 auto; display: flex; gap: 1px; }
+html[data-fairy-skin="on"] .fairy-map-stopactions button {
+  width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 5px; background: none;
+  color: var(--fairy-text-3); font: 500 11px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-stopactions button:hover:not(:disabled) {
+  color: var(--fairy-brand); border-color: var(--fairy-line-2);
+}
+html[data-fairy-skin="on"] .fairy-map-stopactions button:disabled { opacity: .3; cursor: default; }
+html[data-fairy-skin="on"] .fairy-map-leg {
+  display: flex; align-items: center; gap: 5px;
+  margin: 2px 0; padding: 3px 0 3px 8px; border-left: 1px dashed var(--fairy-line);
+}
+html[data-fairy-skin="on"] .fairy-map-leg select,
+html[data-fairy-skin="on"] .fairy-map-leg input {
+  height: 24px; padding: 0 5px; border-radius: 6px;
+  border: 1px solid var(--fairy-line-2); background: var(--fairy-bar-well);
+  color: var(--fairy-text-2); font: 400 10.5px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-leg select { max-width: 66px; }
+html[data-fairy-skin="on"] .fairy-map-leg input { width: 78px; }
+html[data-fairy-skin="on"] .fairy-map-legmeta {
+  flex: 1 1 auto; min-width: 0; color: var(--fairy-text-3); font: 400 10px var(--fairy-mono);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Per-leg steps and the export rows. */
+html[data-fairy-skin="on"] .fairy-map-stepsbox { margin-top: 8px; border-top: 1px dashed var(--fairy-line-2); padding-top: 4px; }
+html[data-fairy-skin="on"] .fairy-map-stepsbox > summary,
+html[data-fairy-skin="on"] .fairy-map-export > summary {
+  min-height: 28px; display: flex; align-items: center; gap: 6px;
+  list-style: none; cursor: pointer; color: var(--fairy-text-3); font: 400 11px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-stepsbox > summary::-webkit-details-marker,
+html[data-fairy-skin="on"] .fairy-map-export > summary::-webkit-details-marker { display: none; }
+html[data-fairy-skin="on"] .fairy-map-stepsbox > summary::before,
+html[data-fairy-skin="on"] .fairy-map-export > summary::before { content: '›'; transition: transform .15s; }
+html[data-fairy-skin="on"] .fairy-map-stepsbox[open] > summary::before,
+html[data-fairy-skin="on"] .fairy-map-export[open] > summary::before { transform: rotate(90deg); }
+html[data-fairy-skin="on"] .fairy-map-stepleg { padding: 4px 0 6px; border-top: 1px solid var(--fairy-line-2); }
+html[data-fairy-skin="on"] .fairy-map-stepleg:first-of-type { border-top: 0; }
+html[data-fairy-skin="on"] .fairy-map-stepleg b { font: 600 11px var(--fairy-sans); color: var(--fairy-text-2); }
+html[data-fairy-skin="on"] .fairy-map-stepleg ol {
+  margin: 3px 0 0; padding-left: 16px; color: var(--fairy-text-3); font: 400 10.5px/1.5 var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-exportrows { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 4px; }
+html[data-fairy-skin="on"] .fairy-map-exportrows button {
+  height: 26px; padding: 0 9px; border-radius: 6px;
+  border: 1px solid var(--fairy-line-2); background: var(--fairy-wing-fill);
+  color: var(--fairy-text-2); font: 400 11px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-map-exportrows button:hover { color: var(--fairy-brand); border-color: rgba(90, 208, 255, .45); }
+html[data-fairy-skin="on"] .fairy-map-hint.is-warn { color: var(--fairy-warn); }
+
+/* Short landscape (phone rotated, small window): the result sheet keeps
+   usable height instead of collapsing under the map's minimum. */
+@media (max-height: 560px) {
+  html[data-fairy-skin="on"] .fairy-map-page .fairy-map-toolbar { padding-block: 5px; }
+  html[data-fairy-skin="on"] .fairy-map-page .fairy-map-canvas-wrap { min-height: 120px; }
+  html[data-fairy-skin="on"] .fairy-map-page .fairy-map-stage,
+  html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-stage {
+    grid-template-rows: minmax(120px, 1fr) minmax(110px, 1fr);
+  }
+  html[data-fairy-skin="on"] .fairy-map-page .fairy-map-places { max-height: 14vh; }
+  html[data-fairy-skin="on"] .fairy-map-page .fairy-map-steps { max-height: 12vh; }
+}
+
 /* Safety net before the script runs: the location list's trailing span is the
    raw lng,lat pair. Hide it only when the button has another span first, so a
    purely numeric label never disappears. */
@@ -3369,6 +3714,16 @@ section:has(.maplibregl-map) ul button > span:last-child:not(:first-child) {
 }
 .fairy-tile-select:hover { border-color: var(--dsl-g-accent, #315fa8); }
 .fairy-tile-select:focus-visible { outline: 3px solid var(--dsw-alias-label-primary, #172330); outline-offset: 2px; }
+
+/* 「侧栏」：把对话地图卡的地点交给右侧栏增强地图。 */
+.fairy-map-open {
+  font: inherit; cursor: pointer; color: inherit;
+  background: var(--dsl-g-surface, #fff);
+  border: 1px solid var(--dsl-g-border, #a8b2c0);
+  border-radius: 6px; padding: 8px 10px;
+}
+.fairy-map-open:hover { border-color: var(--dsl-g-accent, #315fa8); }
+.fairy-map-open:focus-visible { outline: 3px solid var(--dsw-alias-label-primary, #172330); outline-offset: 2px; }
 
 /* 地图卡的地点列表：条目少时从左到右排一行，多了自动换行，超过高度再纵向滚动。
    上游把它做成 width:100% 的单列按钮，两三个地点会白占三行高度。 */
@@ -3941,63 +4296,30 @@ html[data-fairy-skin="on"] .fairy-home-cal-day[data-day="tomorrow"] { border-lef
 html[data-fairy-skin="on"] .fairy-home-cal-day .fairy-home-todos { padding-top: 3px; }
 
 /* ── recall a prompt the Agent has not claimed ─────────────────────────── */
-@keyframes fairy-recall-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-/* Sits in the gutter left of the user's own bubble; the client positions it
-   from the live bubble rect and hides it when the bubble scrolls away. */
+/* Rides the message action row next to Copy: the row is already a flex line
+   that wraps per column width, so there is no floating geometry to adapt per
+   device. Visibility is owned by the client (Host inbox), not by CSS. */
 html[data-fairy-skin="on"] .fairy-recall {
-  position: fixed;
-  z-index: 86;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 10px;
+  height: calc(22px + var(--dsh-content-font-delta, 0px));
+  padding: 0 8px;
   border: 1px solid var(--fairy-line);
   border-radius: 999px;
-  background: var(--fairy-panel);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, .28);
-  color: var(--fairy-text);
-  font: 600 var(--fairy-fs-micro)/1.2 var(--fairy-sans);
+  background: transparent;
+  color: var(--fairy-text-2);
+  font: 600 var(--fairy-fs-micro)/1 var(--fairy-sans);
   white-space: nowrap;
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  transition: filter 140ms ease, opacity 140ms ease;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
 }
-html[data-fairy-skin="on"] .fairy-recall[data-open] { animation: fairy-recall-in 160ms ease-out both; }
-html[data-fairy-skin="on"] .fairy-recall:hover { filter: brightness(1.08); }
-html[data-fairy-skin="on"] .fairy-recall:disabled { opacity: .55; cursor: default; }
-html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-recall {
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(27, 52, 70, .16);
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-fairy-skin="on"] .fairy-recall[data-open] { animation: none; }
-}
-
-/* ── stale home snapshot ──────────────────────────────────────────────── */
-html[data-fairy-skin="on"] .fairy-home-stale {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 2px 8px;
-  padding: 5px 9px;
-  border: 1px solid var(--fairy-warn);
-  border-radius: 8px;
-  background: rgba(240, 180, 80, .08);
-  color: var(--fairy-text);
-  font: 500 var(--fairy-fs-micro)/1.3 var(--fairy-sans);
-}
-html[data-fairy-skin="on"] .fairy-home-stale-retry {
-  border: 0;
-  background: none;
+html[data-fairy-skin="on"] .fairy-recall:hover {
+  border-color: var(--fairy-brand);
+  background: var(--fairy-row-hover);
   color: var(--fairy-brand);
-  font: inherit;
-  cursor: pointer;
-  padding: 2px 4px;
 }
+html[data-fairy-skin="on"] .fairy-recall:disabled { opacity: .55; cursor: default; }
 
 /* Final word on the single-column board: later wide-screen media rules give
    the grid two columns, which left a lone personal panel stranded in the
@@ -4236,4 +4558,135 @@ html[data-fairy-skin="on"][data-fairy-compact] [data-fairy-composer] [data-slot=
 }
 html[data-fairy-skin="on"][data-fairy-compact] [data-fairy-composer] .uV2eYG_trailing {
   flex: 0 0 auto !important; flex-wrap: nowrap !important; padding: 0 !important;
+}
+
+/* ── 待办页：项目区块（一个项目一块，块内按流水分组） ──────────────────
+   The page used to be one day-by-day river carrying both origins, with a
+   legend of pipelines above it: to find "what do I do next on this project"
+   the owner had to scan days, then jump back up. Project work now lives in
+   its own block per project, grouped by its streams and ordered by due date;
+   the agenda below only carries personal reminders. */
+html[data-fairy-skin="on"] .fairy-ag-projs { display: flex; flex-direction: column; gap: 10px; }
+html[data-fairy-skin="on"] .fairy-ag-sechead {
+  display: flex; align-items: baseline; gap: 8px; padding: 2px 0 0;
+}
+html[data-fairy-skin="on"] .fairy-ag-sechead b {
+  font: 600 10.5px var(--fairy-sans); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--fairy-text-3);
+}
+html[data-fairy-skin="on"] .fairy-ag-sechead span { font: 400 10.5px var(--fairy-mono); color: var(--fairy-text-3); }
+html[data-fairy-skin="on"] .fairy-ag-proj {
+  border: 1px solid var(--fairy-line-2); border-radius: 11px;
+  background: rgba(90, 208, 255, .02);
+}
+html[data-fairy-skin="on"] .fairy-ag-proj.is-done { opacity: .75; }
+html[data-fairy-skin="on"] .fairy-ag-projhead {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+}
+html[data-fairy-skin="on"] .fairy-ag-projname {
+  display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0;
+  border: 0; background: none; color: var(--fairy-text); cursor: pointer;
+  font: 600 13px var(--fairy-sans); text-align: left; min-width: 0;
+}
+html[data-fairy-skin="on"] .fairy-ag-projname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-fairy-skin="on"] .fairy-ag-caret {
+  width: 0; height: 0; flex: 0 0 auto;
+  border-left: 5px solid var(--fairy-text-3);
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  transition: transform .15s;
+}
+html[data-fairy-skin="on"] .fairy-ag-proj.is-open .fairy-ag-caret { transform: rotate(90deg); }
+html[data-fairy-skin="on"] .fairy-ag-projcount {
+  flex: 0 0 auto; font: 400 10.5px var(--fairy-mono); color: var(--fairy-text-3);
+}
+html[data-fairy-skin="on"] .fairy-ag-projbar {
+  flex: 0 1 120px; min-width: 32px; height: 3px; border-radius: 2px;
+  background: var(--fairy-line-2); overflow: hidden;
+}
+html[data-fairy-skin="on"] .fairy-ag-projbar i { display: block; height: 100%; background: var(--fairy-brand); }
+html[data-fairy-skin="on"] .fairy-ag-projsum {
+  flex: 0 0 auto; font: 400 11px var(--fairy-sans); color: var(--fairy-text-3);
+  white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-ag-projhead > .fairy-ag-addstream { margin-left: auto; }
+html[data-fairy-skin="on"] .fairy-ag-projbody {
+  display: flex; flex-direction: column; gap: 7px; padding: 0 10px 9px;
+}
+html[data-fairy-skin="on"] .fairy-ag-sgroup { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+html[data-fairy-skin="on"] .fairy-ag-shead {
+  display: flex; align-items: center; gap: 6px; padding: 2px 2px 1px;
+  font: 600 9.5px var(--fairy-sans); letter-spacing: .05em;
+  color: var(--fairy-text-3); text-transform: none;
+}
+html[data-fairy-skin="on"] .fairy-ag-shead b { font-weight: 600; color: var(--fairy-text-2); }
+html[data-fairy-skin="on"] .fairy-ag-shead span { font: 400 9.5px var(--fairy-mono); color: var(--fairy-text-3); }
+html[data-fairy-skin="on"] .fairy-ag-dot {
+  width: 6px; height: 6px; border-radius: 2px; background: var(--fairy-brand);
+}
+html[data-fairy-skin="on"] .fairy-ag-dot[data-color="violet"] { background: var(--fairy-violet); }
+html[data-fairy-skin="on"] .fairy-ag-dot[data-color="magenta"] { background: var(--fairy-magenta); }
+html[data-fairy-skin="on"] .fairy-ag-dot[data-color="amber"] { background: var(--fairy-warn); }
+html[data-fairy-skin="on"] .fairy-ag-dot[data-color="green"] { background: #4ac9a0; }
+html[data-fairy-skin="on"] .fairy-ag-sadd {
+  margin-left: 2px; width: 24px; height: 24px; padding: 0;
+  border: 1px dashed var(--fairy-line-2); border-radius: 6px;
+  background: none; color: var(--fairy-text-3); font: 400 12px var(--fairy-sans);
+  cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-ag-sadd:hover { color: var(--fairy-brand); border-color: rgba(90, 208, 255, .45); }
+html[data-fairy-skin="on"] .fairy-ag-due {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 18px; padding: 0 5px;
+  border: 1px solid var(--fairy-line-2); border-radius: 5px;
+  font: 400 10.5px var(--fairy-mono); color: var(--fairy-text-3); white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-ag-due.is-today {
+  color: var(--fairy-brand); border-color: rgba(90, 208, 255, .45); background: rgba(90, 208, 255, .1);
+}
+html[data-fairy-skin="on"] .fairy-ag-due.is-over { color: var(--fairy-warn); border-color: rgba(220, 140, 90, .45); }
+html[data-fairy-skin="on"] .fairy-ag-agent {
+  flex: 0 0 auto; padding: 0 4px; border-radius: 4px;
+  border: 1px solid rgba(141, 107, 255, .35); color: rgba(195, 179, 255, .95);
+  font: 400 9.5px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-ag-projdones { padding: 2px 0 0; }
+html[data-fairy-skin="on"] .fairy-ag-projdones > summary {
+  min-height: 28px; display: flex; align-items: center; gap: 6px;
+  list-style: none; cursor: pointer;
+  font: 400 11px var(--fairy-sans); color: var(--fairy-text-3);
+}
+html[data-fairy-skin="on"] .fairy-ag-projdones > summary::-webkit-details-marker { display: none; }
+html[data-fairy-skin="on"] .fairy-ag-projdones > summary::before { content: '›'; transition: transform .15s; }
+html[data-fairy-skin="on"] .fairy-ag-projdones[open] > summary::before { transform: rotate(90deg); }
+html[data-fairy-skin="on"] .fairy-ag-quick { display: flex; gap: 6px; padding: 3px 0 5px; }
+html[data-fairy-skin="on"] .fairy-ag-quick input {
+  flex: 1; min-width: 0; height: 32px; padding: 0 9px;
+  border: 1px solid var(--fairy-line); border-radius: 7px;
+  background: var(--fairy-bar-well); color: var(--fairy-text);
+  font: 400 12.5px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-ag-quick button {
+  flex: 0 0 auto; height: 32px; padding: 0 11px; border-radius: 7px;
+  border: 1px solid var(--fairy-line); background: var(--fairy-wing-fill);
+  color: var(--fairy-text); font: 400 12px var(--fairy-sans); cursor: pointer;
+}
+html[data-fairy-skin="on"] .fairy-ag-reminders { display: flex; flex-direction: column; gap: 6px; }
+
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projhead { flex-wrap: wrap; row-gap: 6px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projname { flex: 1 1 auto; min-height: 44px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projbar { order: 0; flex: 0 0 72px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projsum { order: 2; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projhead > .fairy-ag-addstream,
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projhead > .fairy-ag-addtodo {
+  /* 46% basis keeps both on their own line; grow then splits that line. */
+  flex: 1 1 46%; min-width: 44px; min-height: 44px;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projhead > .fairy-ag-addstream { margin-left: 0; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-sadd { width: 44px; height: 44px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-projdones > summary { min-height: 44px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-quick input,
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-quick button { height: 44px; font-size: 16px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-due { height: 20px; font-size: 11px; }
+html[data-fairy-skin="on"] .fairy-ag-at {
+  flex: 0 0 auto; font: 400 10.5px var(--fairy-mono); color: var(--fairy-text-3);
+  padding: 0 4px; border-radius: 4px; background: var(--fairy-bar-well);
 }

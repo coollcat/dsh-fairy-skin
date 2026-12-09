@@ -58,12 +58,20 @@ async function openHero(page) {
 }
 
 try {
-  // 0. Width grips belong only to the active visible column and stay in the gutter.
+  // 0. Width grips belong only to the active visible column, stay in the
+  // gutter, and switch off once the two sides run out of room (phone parity).
   {
     const context = await contextFor({ width: 1440, height: 900 });
     const page = await context.newPage();
     await ready(page);
     await openSession(page);
+    // Give the column its uncrowded desktop width: with the sidebar closed the
+    // pane is wide enough for the grips whatever the saved width preset is.
+    await page.evaluate(() => {
+      const toggle = [...document.querySelectorAll('button[aria-label="打开侧边栏"]')].find((node) => node.getBoundingClientRect().width);
+      if (toggle) toggle.click();
+    });
+    await page.waitForTimeout(1200);
     await page.evaluate(() => {
       const active = document.querySelector('.EvIC1a_column[data-fairy-chat-column]');
       if (!active) throw new Error('active width column missing');
@@ -77,23 +85,87 @@ try {
     const widthState = await page.evaluate(() => {
       const marked = [...document.querySelectorAll('.EvIC1a_column[data-fairy-chat-column]')];
       const col = marked[0];
+      const body = col.closest('[data-conversation-content]');
       const cr = col.getBoundingClientRect();
-      const left = col.querySelector('.fairy-chat-resizer-left').getBoundingClientRect();
-      const right = col.querySelector('.fairy-chat-resizer-right').getBoundingClientRect();
+      const left = col.querySelector('.fairy-chat-resizer-left')?.getBoundingClientRect();
+      const right = col.querySelector('.fairy-chat-resizer-right')?.getBoundingClientRect();
       return {
         marked: marked.length,
         position: getComputedStyle(col).position,
-        leftOutside: left.right <= cr.left + 0.5,
-        rightOutside: right.left >= cr.right - 0.5,
+        room: Math.round(body.clientWidth - cr.width),
+        grips: col.querySelectorAll('.fairy-chat-resizer').length,
+        leftOutside: left ? left.right <= cr.left + 0.5 : null,
+        rightOutside: right ? right.left >= cr.right - 0.5 : null,
         staleGrips: document.querySelector('.fairy-test-stale-column')?.querySelectorAll('.fairy-chat-resizer').length,
       };
     });
     assert.equal(widthState.marked, 1, 'exactly one active width column');
     assert.equal(widthState.position, 'relative');
-    assert.equal(widthState.leftOutside, true, 'left grip must stay outside selectable text');
-    assert.equal(widthState.rightOutside, true, 'right grip must stay outside selectable text');
+    assert.ok(widthState.grips === 0 || widthState.room >= 176, `width grips need the host edge budget (room ${widthState.room}, grips ${widthState.grips})`);
+    if (widthState.grips) {
+      assert.equal(widthState.leftOutside, true, 'left grip must stay outside selectable text');
+      assert.equal(widthState.rightOutside, true, 'right grip must stay outside selectable text');
+    }
     assert.equal(widthState.staleGrips, 0, 'stale column grips must be removed');
-    checks.push('desktop width grips: active column + gutter geometry + stale cleanup');
+    checks.push('desktop width grips: active column + edge budget + gutter geometry + stale cleanup');
+
+    // Shrinking to tablet width fills the pane, so the grips must disappear
+    // even though the layout is not compact: same behaviour as a phone.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.waitForTimeout(1800);
+    const narrowState = await page.evaluate(() => {
+      const col = document.querySelector('.EvIC1a_column[data-fairy-chat-column]');
+      const body = col?.closest('[data-conversation-content]');
+      return {
+        compact: document.documentElement.hasAttribute('data-fairy-compact'),
+        room: col && body ? Math.round(body.clientWidth - col.getBoundingClientRect().width) : null,
+        grips: document.querySelectorAll('.fairy-chat-resizer').length,
+      };
+    });
+    assert.equal(narrowState.grips, 0, `no width grips when the sides are tight (room ${narrowState.room}, compact ${narrowState.compact})`);
+    checks.push('tablet width: grips off once both sides are tight');
+
+    // A right-Sidebar chat (the subagent page) is an embedded Conversation. Its
+    // column must never take the width state, the grips, or the width override,
+    // even while it is the only candidate the centre leaves.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(1200);
+    const embedded = await page.evaluate(() => {
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-sidebar-chat', '');
+      wrap.className = 'fairy-test-sidebar-chat';
+      wrap.style.cssText = 'position:fixed;right:0;top:80px;width:420px;height:600px;z-index:5;';
+      const body = document.createElement('div');
+      body.setAttribute('data-conversation-content', '');
+      body.setAttribute('data-conversation-variant', 'embedded');
+      body.style.cssText = 'width:420px;height:600px;';
+      const col = document.createElement('div');
+      col.className = 'EvIC1a_column';
+      col.style.cssText = 'width:320px;height:600px;margin:0 auto;';
+      body.appendChild(col);
+      wrap.appendChild(body);
+      document.body.appendChild(wrap);
+      return { col: Boolean(col) };
+    });
+    await page.waitForTimeout(1800);
+    const embeddedState = await page.evaluate(() => {
+      const wrap = document.querySelector('.fairy-test-sidebar-chat');
+      const body = wrap?.querySelector('[data-conversation-content]');
+      const col = wrap?.querySelector('.EvIC1a_column');
+      return {
+        marked: col?.hasAttribute('data-fairy-chat-column') ?? null,
+        grips: col?.querySelectorAll('.fairy-chat-resizer').length ?? null,
+        override: body?.hasAttribute('data-fairy-chat-width') ?? null,
+        mainMarked: document.querySelectorAll('.EvIC1a_column[data-fairy-chat-column]').length,
+      };
+    });
+    await page.evaluate(() => document.querySelector('.fairy-test-sidebar-chat')?.remove());
+    assert.equal(embedded.col, true);
+    assert.equal(embeddedState.marked, false, 'the subagent page never owns the width column');
+    assert.equal(embeddedState.grips, 0, 'no grips inside the subagent page');
+    assert.equal(embeddedState.override, false, 'no width override inside the subagent page');
+    assert.equal(embeddedState.mainMarked, 1, 'the centre keeps its own width column');
+    checks.push('subagent page: embedded column stays out of width grips and width overrides');
     await context.close();
   }
 

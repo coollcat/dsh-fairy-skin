@@ -1,23 +1,6 @@
     function apply(ctx) {
       fairyCtx = ctx;
-      // Startup restoration policy. ui-workspace registers its service after
-      // this plugin applies, so retry briefly instead of polling forever.
-      let restoreTimer = 0;
-      let restoreAttempts = 0;
-      const armRestorePolicy = () => {
-        let installed = false;
-        try { installed = installRestorePolicy(ctx); } catch (error) { installed = false; }
-        if (installed || restoreAttempts >= 80) { if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; } return; }
-        restoreAttempts += 1;
-      };
-      armRestorePolicy();
-      if (!restoreTimer) {
-        restoreTimer = setInterval(armRestorePolicy, 250);
-        if (typeof restoreTimer === 'object' && restoreTimer && typeof restoreTimer.unref === 'function') restoreTimer.unref();
-      }
-      if (typeof ctx.effect === 'function') {
-        ctx.effect(() => () => { if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; } });
-      }
+      installSettingsSync(ctx);
       // GenUI's browser half was vendored into this bundle (its own
       // __ModuleLoader__.load registration). Materialise it with our ctx so its
       // tool views and fence renderer mount. The input-dock chip, /panel
@@ -92,6 +75,29 @@
           ctx.effect(() => () => { for (const fn of disposers.splice(0)) { try { fn(); } catch (error) { /* ignore */ } } });
         }
         return;
+      }
+      // Startup restoration policy belongs to the skin only. With the skin
+      // off the Host must keep its own remembered-Session behavior.
+      // ui-workspace registers its service after this plugin applies, so retry
+      // briefly instead of polling forever.
+      let restoreTimer = 0;
+      let restoreAttempts = 0;
+      const armRestorePolicy = () => {
+        let installed = false;
+        try { installed = installRestorePolicy(ctx); } catch (error) { installed = false; }
+        if (installed || restoreAttempts >= 80) {
+          if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; }
+          return true;
+        }
+        restoreAttempts += 1;
+        return false;
+      };
+      if (!armRestorePolicy()) {
+        restoreTimer = setInterval(armRestorePolicy, 250);
+        if (typeof restoreTimer === 'object' && restoreTimer && typeof restoreTimer.unref === 'function') restoreTimer.unref();
+      }
+      if (typeof ctx.effect === 'function') {
+        ctx.effect(() => () => { if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; } });
       }
       const cleanups = [];
       const track = (fn) => { if (typeof fn === 'function') cleanups.push(fn); };
@@ -586,6 +592,47 @@
         registerPanelEntry({ id: 'session-manager', label: '会话与工作区', order: 24, icon: 'sessions', page: FairySessionManagerPage });
         registerPanelEntry({ id: 'fairy-todos', label: '待办', order: 26, icon: 'todos', page: FairyTodoPage });
         register('settings.section', FairySettingsCard, { id: 'fairy', order: 24, label: () => 'Fairy' });
+
+        // Right-sidebar map tab. Registered through optional injection so a
+        // client without the right sidebar keeps every other Fairy feature.
+        // The conversation map card's 「侧栏」 button opens this kind, and the
+        // right sidebar's guide lists it directly.
+        try {
+          if (typeof ctx.inject === 'function') {
+            const stopInject = ctx.inject(['sidebarRightTabs', 'sidebarRight'], (scope) => {
+              try {
+                fairySidebarRight = scope.sidebarRight || null;
+                const tabs = scope.sidebarRightTabs;
+                if (tabs && typeof tabs.register === 'function') {
+                  track(tabs.register({
+                    id: FAIRY_MAP_TAB_ID,
+                    kind: FAIRY_MAP_TAB_KIND,
+                    keepMounted: true,
+                    title: () => '地图',
+                    guide: [{
+                      id: 'fairy-map',
+                      order: 30,
+                      title: () => '地图',
+                      description: () => '搜索地点、规划路线、切换底图',
+                      icon: (props) => h(FairyNavIcon, { kind: 'map', size: props && props.size }),
+                    }],
+                  }));
+                }
+                if (scope.slots && typeof scope.slots.register === 'function') {
+                  track(scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
+                    name: 'sidebar.right.pane.tab',
+                    key: FAIRY_MAP_TAB_ID,
+                  }, FairyMapTabBody)));
+                }
+              } catch (error) {
+                console.warn('[fairy-skin] sidebar map tab registration failed', error);
+              }
+            });
+            if (typeof stopInject === 'function') track(stopInject);
+          }
+        } catch (error) {
+          console.warn('[fairy-skin] sidebar map tab injection failed', error);
+        }
       }
 
       // OAuth returns to /ds/, not necessarily to the todo page. Consume the
@@ -621,14 +668,18 @@
       // the first paint faster; low-motion users only pay for it when they
       // actually open the manager.
       let smLoading = null;
+      let smDisposed = false;
+      let smManager = null;
+      let smScript = null;
+      let finishSmLoad = null;
       const ensureSessionManager = () => {
-        if (window.__fairySessionManagerLoaded) return Promise.resolve(true);
+        if (smDisposed) return Promise.resolve(false);
+        if (smManager && window.__fairySessionManager === smManager) return Promise.resolve(true);
         if (smLoading) return smLoading;
         smLoading = new Promise((resolve) => {
-          const script = document.createElement('script');
-          script.src = '/fairy-skin/session-manager-client.js?v=__FAIRY_SM_VERSION__';
-          script.async = true;
-          script.onload = () => {
+          finishSmLoad = resolve;
+          const materialize = () => {
+            if (smDisposed) { resolve(false); return; }
             try {
               const factory = window.__fairySessionManagerFactory;
               if (typeof factory !== 'function') throw new Error('session manager factory missing');
@@ -648,6 +699,7 @@
                 }
               };
               const manager = factory(managerRequire);
+              smManager = manager;
               window.__fairySessionManager = manager;
               if (manager && typeof manager.apply === 'function') {
                 // The manager declares inject: [slots, sessions, workspaces,
@@ -669,13 +721,31 @@
               resolve(false);
             }
           };
-          script.onerror = () => resolve(false);
+          // The factory is stateless code; an HMR generation can reuse it,
+          // but must create its own manager child fiber and exported record.
+          if (typeof window.__fairySessionManagerFactory === 'function') { materialize(); return; }
+          const script = document.createElement('script');
+          smScript = script;
+          script.src = '/fairy-skin/session-manager-client.js?v=__FAIRY_SM_VERSION__';
+          script.async = true;
+          const dropScript = () => { if (smScript === script) smScript = null; script.remove(); };
+          script.onload = () => { dropScript(); materialize(); };
+          script.onerror = () => { dropScript(); resolve(false); };
           document.head.appendChild(script);
-        }).finally(() => { smLoading = null; });
+        }).finally(() => { smLoading = null; finishSmLoad = null; });
         return smLoading;
       };
       window.__fairyEnsureSessionManager = ensureSessionManager;
-      track(() => { if (window.__fairyEnsureSessionManager === ensureSessionManager) delete window.__fairyEnsureSessionManager; });
+      track(() => {
+        smDisposed = true;
+        finishSmLoad?.(false);
+        if (smScript) { smScript.onload = null; smScript.onerror = null; smScript.remove(); }
+        if (window.__fairyEnsureSessionManager === ensureSessionManager) delete window.__fairyEnsureSessionManager;
+        if (smManager && window.__fairySessionManager === smManager) {
+          delete window.__fairySessionManager;
+          delete window.__fairySessionManagerLoaded;
+        }
+      });
       // Round 3 (#5): the 430KB manager prefetch used to fire 1.8s after boot
       // even while the shell was still painting. It is a *warm* cache for a
       // panel most loads never open, so it must never compete with the first
@@ -978,6 +1048,7 @@
         document.removeEventListener('pointerdown', cancelPendingNativeMenu, true);
         document.removeEventListener('keydown', cancelPendingNativeMenu, true);
         cancelPendingNativeMenu();
+        clearActiveNativeAnchor();
       });
       // The portal is identified by the job it does, not by its class name:
       // the host marks it with an inline `position-anchor` aimed at the trigger
@@ -1178,7 +1249,6 @@
       let placeHeightChip = null;
       let syncHeightAffordance = null;
       let thinkManualUntil = 0;
-      let swipeBusyUntil = 0;
       let cachedModeLabel = (() => { try { return window.localStorage.getItem('dsh-fairy-mode-label') || ''; } catch (error) { return ''; } })();
       let sendToastTimer = 0;
       let toastNode = null;
@@ -1352,19 +1422,32 @@
         if (!write(value)) return false;
         return settle();
       };
+      // A Lexical delete can report success and still keep the draft. Warning
+      // after the fact is the safe minimum: the message is already queued or
+      // scheduled, so silently leaving the text invites a duplicate send.
+      const ensureDraftCleared = (sentText) => {
+        window.setTimeout(() => {
+          const flat = (text) => String(text || '').replace(/[\s\u00a0]+/g, '');
+          if (flat(readComposerText()) === flat(sentText)) {
+            showFairyToast('输入框未清空，请手动清空以免重复发送');
+          }
+        }, 600);
+      };
 
       // ── recall a prompt the Agent has not claimed yet ───────────────────
-      // The Host already models still-pending occurrences (`inbox` projection)
-      // and exposes a remove action; this surface only makes the window
-      // visible to the left of the message the user just sent.
-      let recallEl = null;
-      let recallItem = null;
-      let recallSession = null;
-      let recallSeen = new Set();
-      let recallPollTimer = 0;
-      let recallPlaceHandler = null;
-      let recallObserver = null;
-      let recallProbes = [];
+      // The Host owns the pending occurrences (`inbox` projection) and the
+      // pending bubbles render from that projection on every device. The
+      // action therefore derives from Host state alone: no floating geometry
+      // and no per-tab "seen" baseline, so a message queued on one device
+      // offers the same recall on another, inside the message's own action
+      // row next to Copy.
+      const recallFlow = () => {
+        const card = composerCardNode();
+        const host = (card && card.closest('[data-conversation-session]'))
+          || (card && card.closest('.pI_x6G_mainPanel'))
+          || document.querySelector('.pI_x6G_mainPanel');
+        return (host && host.querySelector('[data-chat-flow]')) || document.querySelector('[data-chat-flow]');
+      };
       const recallRowsOf = (binding) => {
         try {
           const face = binding && binding.session && binding.session.projections
@@ -1377,143 +1460,133 @@
           return [
             ...(Array.isArray(queued) ? queued : []),
             ...(Array.isArray(steering) ? steering : []),
-          ];
+          ].filter((row) => row && row.source && row.source.kind === 'user');
         } catch (error) { return []; }
       };
-      const recallTextOf = (row) => {
+      const recallPayloadOf = (row) => {
         const parts = row && Array.isArray(row.content) ? row.content : [];
-        return parts.filter((part) => part && part.type === 'text' && typeof part.text === 'string')
+        const text = parts.filter((part) => part && part.type === 'text' && typeof part.text === 'string')
           .map((part) => part.text).join('\n').trim();
+        // Image/file blocks are durable references this affordance cannot put
+        // back into the composer. Removing such a row would delete them.
+        const hasAttachment = parts.some((part) => part && (part.type === 'image' || part.type === 'file'));
+        return { text, hasAttachment };
       };
-      // The sent bubble is the only stable anchor: the chat row carries the
-      // role marker, the bubble carries the text. Match by text so a paged-in
-      // older prompt cannot steal the anchor from the pending one.
-      const recallAnchor = () => {
-        const rows = Array.from(document.querySelectorAll('[data-chat-flow-kind="user"]'));
-        const want = recallItem && recallItem.text ? recallItem.text.replace(/\s+/g, ' ').trim() : '';
-        let anchor = null;
-        for (let i = rows.length - 1; i >= 0; i -= 1) {
-          const bubble = rows[i].querySelector('[data-message-bubble]');
-          if (!bubble) continue;
-          if (!anchor) anchor = bubble;
-          if (!want) continue;
-          const text = (bubble.textContent || '').replace(/\s+/g, ' ').trim();
-          if (text === want || (text.length > 16 && want.startsWith(text))) return bubble;
-        }
-        return anchor;
-      };
-      const placeRecall = () => {
-        if (!recallEl) return;
-        const bubble = recallAnchor();
-        const scroller = document.querySelector('[data-chat-flow]');
-        const view = scroller ? scroller.getBoundingClientRect() : null;
-        const rect = bubble ? bubble.getBoundingClientRect() : null;
-        // A paged-out or scrolled-away bubble hides the affordance instead of
-        // leaving a button floating next to an unrelated message.
-        const visible = !!rect && rect.bottom > (view ? view.top : 0)
-          && rect.top < (view ? view.bottom : window.innerHeight);
-        recallEl.style.visibility = visible ? 'visible' : 'hidden';
-        if (!visible) return;
-        const size = recallEl.getBoundingClientRect();
-        recallEl.style.left = Math.max(4, rect.left - size.width - 8) + 'px';
-        const centered = rect.top + rect.height / 2 - size.height / 2;
-        recallEl.style.top = Math.max(4, Math.min(window.innerHeight - size.height - 4, centered)) + 'px';
-      };
-      const hideRecall = () => {
-        window.clearInterval(recallPollTimer);
-        for (const timer of recallProbes) window.clearTimeout(timer);
-        recallProbes = [];
-        recallItem = null;
-        if (recallPlaceHandler) {
-          window.removeEventListener('resize', recallPlaceHandler);
-          document.removeEventListener('scroll', recallPlaceHandler, true);
-          recallPlaceHandler = null;
-        }
-        if (recallObserver) { recallObserver.disconnect(); recallObserver = null; }
-        if (recallEl) { recallEl.remove(); recallEl = null; }
-      };
-      const showRecall = (binding, sessionId, row) => {
-        hideRecall();
-        recallItem = { binding, sessionId, id: row.id, text: recallTextOf(row) };
-        recallEl = make('button', 'fairy-recall', {
-          type: 'button', 'aria-label': '撤回刚发送的消息', title: '撤回刚发送的消息', 'data-open': '',
+      const recallText = (value) => String(value || '').replace(/\s+/g, ' ').trim();
+      const recallMatch = (rows, text) => {
+        if (!text) return null;
+        const usable = rows.filter((row) => {
+          const payload = recallPayloadOf(row);
+          // Attachments cannot be restored from the queue row; never offer a
+          // recall that would delete them.
+          return payload.text.length > 0 && !payload.hasAttachment;
         });
-        recallEl.textContent = '撤回';
-        const button = recallEl;
-        button.addEventListener('click', async () => {
-          if (!recallItem || button.disabled) return;
+        const exact = usable.find((row) => recallText(recallPayloadOf(row).text) === text);
+        if (exact) return exact;
+        // Long prompts are rendered paged or ellipsized in places; compare a
+        // stable prefix as well as the exact string.
+        return usable.find((row) => {
+          const rowText = recallText(recallPayloadOf(row).text);
+          return text.length > 16 && rowText.length > 16
+            && (rowText.startsWith(text.slice(0, 48)) || text.startsWith(rowText.slice(0, 48)));
+        }) || null;
+      };
+      const recallBubbleText = (bubble) => {
+        const body = bubble.querySelector('[data-message-bubble]') || bubble;
+        return recallText(body.textContent);
+      };
+      // Host-pending steering rows and local submission echoes are the only
+      // bubbles that can still be pending; a durable row is already claimed.
+      const recallBubbles = () => {
+        const flow = recallFlow();
+        if (!flow) return [];
+        return [...flow.querySelectorAll('[data-pending-steering], [data-submission-echo]')];
+      };
+      const recallActionsOf = (bubble) => bubble.querySelector('[data-clock="start"]');
+      const recallSessionBinding = () => {
+        const sessionId = activeSessionId();
+        if (!sessionId) return null;
+        const sessions = ctx.get('sessions');
+        const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : null;
+        if (!binding) return null;
+        // A one-shot subagent cannot mutate its queue; the stock dock hides
+        // the actions there for the same reason.
+        const snapshot = typeof binding.session.getSnapshot === 'function'
+          ? binding.session.getSnapshot() : null;
+        if (snapshot && snapshot.subagent && snapshot.subagent.address
+          && snapshot.subagent.address.mode !== 'continuable') return null;
+        return binding;
+      };
+      let recallProbes = [];
+      const makeRecallButton = (bubble) => {
+        const button = make('button', 'fairy-recall', {
+          type: 'button', 'aria-label': '撤回刚发送的消息', title: '撤回刚发送的消息',
+        });
+        button.textContent = '撤回';
+        button.addEventListener('click', async (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (button.disabled) return;
+          const binding = recallSessionBinding();
+          const row = binding ? recallMatch(recallRowsOf(binding), recallBubbleText(bubble)) : null;
+          if (!binding || !row) {
+            showFairyToast('已被读取，无法撤回');
+            reconcileRecall();
+            return;
+          }
+          const text = recallPayloadOf(row).text;
           button.disabled = true;
-          const item = recallItem;
           let result = null;
-          try { result = await item.binding.session.updateQueue(item.id, { kind: 'remove' }); } catch (error) { result = null; }
+          try { result = await binding.session.updateQueue(row.id, { kind: 'remove' }); } catch (error) { result = null; }
           if (result && result.ok) {
-            if (item.text && !readComposerText().trim()) {
-              try { writeComposerText(item.text); } catch (error) { /* restore is best-effort */ }
+            if (text && !readComposerText().trim()) {
+              writeComposerTextVerified(text).then((restored) => {
+                if (!restored) showFairyToast('已撤回，但草稿恢复失败');
+              }).catch(() => {});
             }
             showFairyToast('已撤回');
           } else {
             const code = result && result.error && result.error.code ? String(result.error.code) : '';
             showFairyToast(code.indexOf('not-found') >= 0 ? '已被读取，无法撤回' : '撤回失败');
           }
-          if (recallItem === item) hideRecall();
+          reconcileRecall();
         });
-        document.body.appendChild(recallEl);
-        placeRecall();
-        recallPlaceHandler = placeRecall;
-        window.addEventListener('resize', recallPlaceHandler);
-        document.addEventListener('scroll', recallPlaceHandler, true);
-        if (typeof ResizeObserver === 'function') {
-          recallObserver = new ResizeObserver(placeRecall);
-          recallObserver.observe(document.querySelector('[data-fairy-chat-column]') || document.body);
-        }
-        // The row itself is the deadline: keep the affordance until the
-        // Agent claims the occurrence (the poll above hides it), because a
-        // steering prompt can legitimately wait through a long tool call.
-        window.clearInterval(recallPollTimer);
-        recallPollTimer = window.setInterval(() => {
-          if (!recallItem) return;
-          const rows = recallRowsOf(recallItem.binding);
-          if (!rows.some((row2) => row2 && row2.id === recallItem.id)) hideRecall();
-          else placeRecall();
-        }, 400);
+        return button;
       };
-      const checkRecallInbox = () => {
-        const sessionId = activeSessionId();
-        if (!sessionId) { recallSession = null; recallSeen = new Set(); hideRecall(); return; }
-        const sessions = ctx.get('sessions');
-        const binding = sessions && typeof sessions.binding === 'function' ? sessions.binding(sessionId) : null;
-        if (!binding) return;
-        // A one-shot subagent cannot mutate its queue; the stock dock hides
-        // the actions there for the same reason.
-        const snapshot = typeof binding.session.getSnapshot === 'function'
-          ? binding.session.getSnapshot() : null;
-        if (snapshot && snapshot.subagent && snapshot.subagent.address
-          && snapshot.subagent.address.mode !== 'continuable') return;
-        const rows = recallRowsOf(binding);
-        if (sessionId !== recallSession) {
-          recallSession = sessionId;
-          recallSeen = new Set(rows.map((row) => row && row.id));
-          hideRecall();
-          return;
+      // Reconcile against the Host inbox instead of positioning anything: a
+      // pending bubble keeps the action while its occurrence is pending and
+      // loses it the moment the Agent claims the row or the bubble unmounts.
+      // Driven by the inbox subscription, the brief post-send probes and the
+      // slow heartbeat; there is no private poll.
+      const reconcileRecall = () => {
+        const binding = recallSessionBinding();
+        const rows = binding ? recallRowsOf(binding) : [];
+        for (const bubble of recallBubbles()) {
+          const actions = recallActionsOf(bubble);
+          if (!actions) continue;
+          const row = recallMatch(rows, recallBubbleText(bubble));
+          const button = actions.querySelector(':scope > .fairy-recall');
+          if (!row) { if (button) button.remove(); continue; }
+          if (!button) actions.appendChild(makeRecallButton(bubble));
         }
-        const fresh = rows.filter((row) => row && row.source && row.source.kind === 'user'
-          && !recallSeen.has(row.id));
-        recallSeen = new Set(rows.map((row) => row && row.id));
-        if (recallItem) {
-          if (!rows.some((row) => row && row.id === recallItem.id)) hideRecall();
-          return;
-        }
-        if (fresh.length) showRecall(binding, sessionId, fresh[fresh.length - 1]);
       };
       const queueRecallProbe = () => {
-        // Capture the pre-send baseline synchronously, then look for the new
-        // occurrence a few times while admission settles.
-        checkRecallInbox();
+        // The bubble mounts a few frames after the send and the Host
+        // occurrence arrives asynchronously; probe briefly, then let the
+        // inbox subscription and heartbeat keep the action honest.
+        for (const timer of recallProbes) window.clearTimeout(timer);
+        recallProbes = [];
+        reconcileRecall();
         for (const delay of [180, 450, 900, 1500]) {
-          recallProbes.push(window.setTimeout(checkRecallInbox, delay));
+          recallProbes.push(window.setTimeout(reconcileRecall, delay));
         }
       };
-      if (typeof track === 'function') track(() => hideRecall());
+      if (typeof track === 'function') {
+        track(() => {
+          for (const timer of recallProbes) window.clearTimeout(timer);
+          recallProbes = [];
+        });
+      }
 
       // Cheap character-multiset Dice distance: O(n+m) even on a 12k-char draft.
       // "Edited too much" means more than ~35% of the characters changed, so a
@@ -1533,24 +1606,40 @@
 
       function FairyOptimizeButton(props) {
         const write = hostDraftWriter(props);
+        const buttonRef = React.useRef(null);
         const [busy, setBusy] = React.useState(false);
         const [undo, setUndo] = React.useState(null);
-        // Watch the composer while an undo snapshot is live. Our own writes
-        // fire 'input' too, but their text equals the snapshot, so they are
-        // ignored; real edits that diverge past the threshold drop the undo.
+        // Retained conversations keep this slot mounted. Watch only this
+        // button's editor, so typing in another conversation cannot consume
+        // its Undo snapshot. Lexical changes are local DOM mutations as well
+        // as input events; coalesce both signals instead of polling globally.
         React.useEffect(() => {
           if (!undo) return undefined;
+          const card = buttonRef.current?.closest('[data-composer-card]');
+          if (!card) return undefined;
+          let frame = 0;
           const check = () => {
-            const now = readComposerText().trim();
+            frame = 0;
+            if (!card.isConnected) return;
+            const input = card.querySelector('[data-composer-input]');
+            if (!input) return;
+            const now = (input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '')).trim();
             if (now !== undo.optimized && optimizeDiverged(now, undo.optimized)) setUndo(null);
           };
-          // Some editors (Lexical) do not surface every change as a bubbling
-          // input event; the cheap poll makes the guard independent of that.
-          const timer = window.setInterval(check, 600);
-          document.addEventListener('input', check, true);
+          const schedule = () => { if (!frame) frame = window.requestAnimationFrame(check); };
+          const observer = new MutationObserver((records) => {
+            if (records.some((record) => {
+              const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+              return target?.closest('[data-composer-input]') || [...record.addedNodes, ...record.removedNodes].some((node) =>
+                node.nodeType === 1 && (node.matches('[data-composer-input]') || node.querySelector('[data-composer-input]')));
+            })) schedule();
+          });
+          observer.observe(card, { childList: true, subtree: true, characterData: true });
+          card.addEventListener('input', schedule, true);
           return () => {
-            window.clearInterval(timer);
-            document.removeEventListener('input', check, true);
+            if (frame) window.cancelAnimationFrame(frame);
+            observer.disconnect();
+            card.removeEventListener('input', schedule, true);
           };
         }, [undo]);
         const run = async (event) => {
@@ -1601,6 +1690,7 @@
         };
         const undoMode = !!undo && !busy;
         return h('button', {
+          ref: buttonRef,
           type: 'button',
           className: 'fairy-optimize-btn',
           'data-mode': undoMode ? 'undo' : 'optimize',
@@ -1940,6 +2030,7 @@
         if (sessionId === visibleSessionId() && readComposerText() === text) {
           writeComposerText('');
           suppressFocusAfterSend();
+          ensureDraftCleared(text);
         }
         showFairyToast('本对话已安排在 ' + fmtScheduledTime(timestamp) + ' 发送（需保持页面打开）');
       };
@@ -1971,7 +2062,8 @@
       const openSendMenu = (anchor, x, y) => {
         closeFairyPopovers();
         const old = document.querySelector('.fairy-send-menu'); if (old) old.remove();
-        const menuSessionId = activeSessionId();
+        const menuCard = anchor && anchor.closest ? anchor.closest('[data-composer-card]') : null;
+        const menuSessionId = (menuCard && cardSessionId(menuCard)) || activeSessionId();
         const menu = make('div', 'fairy-send-menu', { 'data-open': '' });
         const queue = make('button', 'fairy-send-menu-item', { type: 'button' }); queue.textContent = '排队发送';
         queue.addEventListener('click', async (event) => {
@@ -1979,39 +2071,36 @@
           menu.remove();
           const text = readComposerText();
           if (!text.trim()) { showFairyToast('请先输入要发送的内容'); return; }
-          const card = composerCardNode();
-          const hasAttachment = Boolean(card && card.querySelector('.uV2eYG_attachments, [data-composer-attachment], [data-attachment-id]'));
-          let queued = false; let attempted = false;
+          const card = menuCard || composerCardNode();
+          const attachmentSlot = card && card.querySelector('[data-slot="conversation.input.attachments"]');
+          if (attachmentSlot && attachmentSlot.childElementCount) {
+            showFairyToast('排队发送仅支持文字，请先移除附件');
+            return;
+          }
           // Use the host's own queue mode instead of clicking the send button:
           // a click follows the "繁忙时发送行为" setting (often 插话), which is
           // why 排队发送 used to fire immediately.
-          if (!hasAttachment) {
-            try {
-              const sessions = ctx.get('sessions');
-              const sessionId = activeSessionId();
-              const binding = sessionId && sessions && sessions.binding && sessions.binding(sessionId);
-              const session = binding && binding.session;
-              if (session && typeof session.prompt === 'function') {
-                attempted = true;
-                const result = await session.prompt([{ type: 'text', text }], 'queue');
-                if (result && result.ok) {
-                  queued = true;
-                  if (activeSessionId() === sessionId && visibleSessionId() === sessionId && readComposerText() === text) {
-                    writeComposerText('');
-                    suppressFocusAfterSend();
-                  }
-                  showFairyToast('已排队发送');
-                } else {
-                  // Never fall back to a plain send here: that would repeat the
-                  // original bug (immediate send) after a failed queue.
-                  showFairyToast('排队失败：' + ((result && result.error && result.error.code) || '未知错误'));
+          try {
+            const sessions = ctx.get('sessions');
+            const sessionId = menuSessionId || activeSessionId();
+            const binding = sessionId && sessions && sessions.binding && sessions.binding(sessionId);
+            const session = binding && binding.session;
+            if (session && typeof session.prompt === 'function') {
+              const result = await session.prompt([{ type: 'text', text }], 'queue');
+              if (result && result.ok) {
+                if (activeSessionId() === sessionId && visibleSessionId() === sessionId && readComposerText() === text) {
+                  writeComposerText('');
+                  suppressFocusAfterSend();
+                  ensureDraftCleared(text);
                 }
+                showFairyToast('已排队发送');
+              } else {
+                showFairyToast('排队失败：' + ((result && result.error && result.error.code) || '未知错误'));
               }
-            } catch (error) { /* handled below */ }
-          }
-          if (queued || attempted) return;
-          const target = document.querySelector('.uV2eYG_primary, .fairy-send');
-          if (target && !target.disabled) target.click();
+            } else {
+              showFairyToast('排队发送不可用，请使用原生发送');
+            }
+          } catch (error) { showFairyToast('排队失败，请重试'); }
         });
         const head = make('div', 'fairy-send-menu-head'); head.textContent = '定时发送（输入框内容）';
         const times = make('div', 'fairy-send-times');
@@ -2101,6 +2190,7 @@
         if (ROOT.style.getPropertyValue('--fairy-hero-lift') !== liftText) ROOT.style.setProperty('--fairy-hero-lift', liftText);
       };
       let chatWidthObserver = null;
+      let chatWidthObservedBody = null;
       let chatWidthDomObserver = null;
       let chatWidthDomRoot = null;
       let chatWidthColumn = null;
@@ -2109,12 +2199,24 @@
       let applyPreferredChatWidth = null;
       const CHAT_WIDTH_PRESETS = { standard: 880, wide: 1080, full: 0 };
       const CHAT_WIDTH_MIN = 320;
+      // The host keeps this much horizontal room for its own width handles and
+      // their safe edge zones (CONTENT_EDGE_BUDGET in ConversationWidthControls).
+      // Fairy's grips live in the same gutter, so a dialog with less room than
+      // that is already as wide as its pane: dragging has nowhere to go and the
+      // grips would sit on the edge. Phones hide them outright; PC and tablet
+      // follow once the two sides run out.
+      const CHAT_GRIP_EDGE_BUDGET = 176;
       const HOST_WIDTH_PREF_KEY = 'dsh.conversation.contentWidth';
+      const chatWidthRoom = () => {
+        if (!chatWidthColumn?.isConnected || !chatWidthBody?.isConnected) return 0;
+        return Math.max(0, Math.round(chatWidthBody.clientWidth - chatWidthColumn.getBoundingClientRect().width));
+      };
       // A width grip only makes sense where the column has spare room to drag
-      // into: never on touch, in the compact phone layout, or on a narrow
-      // window. CSS hides the grips too, but the DOM gate also removes stale
-      // grips from retained columns and handles browsers whose media features
-      // change after a trackpad/keyboard is attached.
+      // into: never on touch, in the compact phone layout, on a narrow window,
+      // or when both sides are already tight. CSS hides the grips too, but the
+      // DOM gate also removes stale grips from retained columns and handles
+      // browsers whose media features change after a trackpad/keyboard is
+      // attached.
       const chatWidthGripsAllowed = () => {
         if (ROOT.hasAttribute('data-fairy-compact')) return false;
         if (window.innerWidth <= 600) return false;
@@ -2122,6 +2224,9 @@
           if (window.matchMedia('(pointer: coarse)').matches) return false;
           if (window.matchMedia('(hover: none)').matches) return false;
         } catch (error) { /* no matchMedia: fall through to the width test */ }
+        // Keep the grips while dragging even past the budget, so the handle
+        // cannot vanish under the pointer mid-gesture; the next pass decides.
+        if (!widthDragging && chatWidthRoom() < CHAT_GRIP_EDGE_BUDGET) return false;
         return true;
       };
       const dropChatGrips = () => {
@@ -2147,6 +2252,18 @@
         // handle's per-browser key must not reintroduce a second preference.
         try { window.localStorage.removeItem(HOST_WIDTH_PREF_KEY); } catch (error) { /* ignore */ }
       };
+      // The subagent page (and every other right-Sidebar chat) is an embedded
+      // Conversation occurrence: `data-sidebar-chat` marks the tab body and the
+      // Conversation publishes variant="embedded" on its own content element.
+      // Neither a width column nor the compact probe may read one, or a centre
+      // without a Conversation would let the sidebar's narrower frame decide
+      // the main layout and take the width grips.
+      const isEmbeddedConversation = (node) => {
+        if (!node || !node.closest) return false;
+        if (node.closest('[data-sidebar-chat]')) return true;
+        const body = node.closest('[data-conversation-content]');
+        return body?.getAttribute('data-conversation-variant') === 'embedded';
+      };
       const ensureChatResizer = () => {
         const visible = (node) => {
           if (!node?.isConnected) return false;
@@ -2162,7 +2279,13 @@
             && style.visibility !== 'hidden' && style.display !== 'none';
         };
         const allColumns = [...document.querySelectorAll('.EvIC1a_column')];
-        const columns = allColumns.filter(visible);
+        // The subagent page and other sidebar chats are embedded conversation
+        // occurrences: the Host sizes them from their own frame, keeps their
+        // send control and menus native, and Fairy must not claim their column
+        // either. Otherwise a centre without a conversation (Fairy page, hero)
+        // leaves the embedded column as the only candidate, and the running
+        // width state plus its grips would land inside the sidebar chat.
+        const columns = allColumns.filter((node) => visible(node) && !isEmbeddedConversation(node));
         const sessionId = activeSessionId();
         const card = composerCardNode();
         const col = columns.find((node) => sessionId && node.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') === sessionId)
@@ -2243,16 +2366,18 @@
         const applyWidth = (width) => {
           if (!col.isConnected || !body.isConnected) return;
           forgetHostWidthPreference();
-          if (ROOT.hasAttribute('data-fairy-compact')) {
+          // An embedded body sizes itself from its frame; writing the main
+          // width axis there would override the Host's own embedded axis.
+          if (ROOT.hasAttribute('data-fairy-compact') || isEmbeddedConversation(col)) {
             clearWidthOverride(body, col);
             return;
           }
           const max = availableWidth();
           const intended = Math.round(width);
           const value = Math.max(Math.min(CHAT_WIDTH_MIN, max), Math.min(max, intended));
-          col.dataset.fairyIntendedW = String(value);
+          if (col.dataset.fairyIntendedW !== String(value)) col.dataset.fairyIntendedW = String(value);
           setAttrIf(body, 'data-fairy-chat-width', '');
-          body.style.setProperty('--fairy-chat-width', value + 'px');
+          if (body.style.getPropertyValue('--fairy-chat-width') !== value + 'px') body.style.setProperty('--fairy-chat-width', value + 'px');
           if (col.style.width) col.style.removeProperty('width');
           if (col.style.maxWidth) col.style.removeProperty('max-width');
         };
@@ -2307,8 +2432,9 @@
         if (!chatWidthGripsAllowed()) dropChatGrips();
         addGrip('left');
         addGrip('right');
-        if (window.ResizeObserver) {
+        if (window.ResizeObserver && (!chatWidthObserver || chatWidthObservedBody !== body)) {
           chatWidthObserver?.disconnect();
+          chatWidthObservedBody = body;
           chatWidthObserver = new ResizeObserver(() => applyWidth(currentIntended()));
           chatWidthObserver.observe(body);
         }
@@ -3075,7 +3201,9 @@
           };
         }
 
-        wings = { card, left, right, ctxPop, modelPop, mobileThinkPop };
+        // Popovers are created lazily, after this record is installed. Keep
+        // live references so switching cards or HMR also removes late mounts.
+        wings = { card, left, right, get ctxPop() { return ctxPop; }, get modelPop() { return modelPop; }, mobileThinkPop };
         inputs = { project, projectName, modeName, permName, modelName, ctxWave, thinkBar, thinkFill, thinkEdge, knob, syncReasoning, syncTeam: paintTeam, mobileModel, mobileEffort: mobileThinkText, mobileProjectName: mProjectName, mobileModeName: mModeName, mobilePermName: mPermName };
       };
 
@@ -3084,11 +3212,12 @@
         if (!wings) return;
         reasoningUnsubscribe?.(); reasoningUnsubscribe = null; reasoningDirectory = null;
         const oldCard = wings.card;
-        wings.left.remove(); wings.right.remove(); oldCard.querySelectorAll('.fairy-mobile-chips,.fairy-mobile-row,.fairy-input-grip').forEach(n=>n.remove());
+        wings.left.remove(); wings.right.remove(); oldCard.querySelectorAll('.fairy-mobile-chips,.fairy-mobile-row,.fairy-input-grip,.fairy-send').forEach(n=>n.remove());
         wings.ctxPop?.remove(); wings.modelPop?.remove(); wings.mobileThinkPop?.remove();
         document.querySelectorAll('.fairy-height-chip, .fairy-mthink-pop').forEach((node)=>node.remove());
         if (oldCard.isConnected) oldCard.removeAttribute(COMPOSER_ATTR);
         wings = null; inputs = {};
+        placeInputGrip = null; placeHeightChip = null; syncHeightAffordance = null;
       };
 
       // marker + value sync ──────────────────────────────────────────────
@@ -3252,6 +3381,44 @@
           key: JSON.stringify(levels.map(({ id, name, description }) => [id, name, description])) };
       };
       track(() => reasoningUnsubscribe?.());
+
+      // The Host publishes finished projection values independently of DOM
+      // message phases. Subscribe to the visible Session's stable key faces,
+      // once each, so context/team/inbox changes need no structural scan.
+      let signalSession = null;
+      let signalCleanups = [];
+      const clearSessionSignals = () => {
+        for (const off of signalCleanups.splice(0)) off();
+        signalSession = null;
+      };
+      const syncSessionSignals = () => {
+        let session = null;
+        try {
+          const id = visibleSessionId();
+          if (id) session = ctx.get('sessions')?.binding?.(id)?.session || null;
+        } catch (error) { /* the binding may still be mounting */ }
+        if (session === signalSession) return;
+        clearSessionSignals();
+        signalSession = session;
+        if (!session) return;
+        const changed = () => { if (!timersDisposed && signalSession === session) queueValues(); };
+        const subscribe = (face, listener) => {
+          if (typeof face?.subscribe !== 'function') return;
+          const off = face.subscribe(listener);
+          if (typeof off === 'function') signalCleanups.push(off);
+        };
+        subscribe(session, changed); // running / admission / restored lifecycle
+        for (const key of ['contextPressure', 'contextBreakdown', 'tokenUsage', 'sessionStats', 'agentTeam', 'inbox']) {
+          try {
+            subscribe(session.projections?.faceOf?.(key), key === 'inbox' ? () => {
+              if (timersDisposed || signalSession !== session) return;
+              reconcileRecall();
+              queueValues();
+            } : changed);
+          } catch (error) { /* optional projection absent on an older Host */ }
+        }
+      };
+      track(clearSessionSignals);
 
       const setWave = (wave, pct) => {
         if (!wave) return;
@@ -3425,7 +3592,10 @@
         let width = 0;
         let found = false;
         for (const node of [q('.pI_x6G_mainPanel'), q('[data-fairy-composer]'), q('[data-composer-seat]')]) {
-          if (!node || !node.isConnected) continue;
+          // A subagent page keeps its own Conversation seat in the right
+          // Sidebar; its narrower frame must not decide the centre's compact
+          // state, so only the main occurrence is measured.
+          if (!node || !node.isConnected || isEmbeddedConversation(node)) continue;
           const value = node.getBoundingClientRect().width;
           if (value > 0) {
             found = true;
@@ -3505,7 +3675,7 @@
 
       // Values are written only when they actually change, so a settled page
       // performs no DOM writes and triggers no further observer callbacks.
-      const lastValues = { workspace: null, mode: null, perm: null, model: null, team: null, wave: null, placeholder: null, aria: null, mood: null };
+      const lastValues = { workspace: null, mode: null, perm: null, model: null, team: null, wave: null, mood: null };
       const setTextIf = (node, value) => {
         if (node && node.textContent !== value) node.textContent = value;
       };
@@ -3545,7 +3715,7 @@
           || (modeBtn && (modeBtn.getAttribute('aria-label') || modeBtn.getAttribute('title')))
           || '';
         const resolvedMode = displayLabel(modeLabel || cachedModeLabel) || '标准模式';
-        if (modeLabel) {
+        if (modeLabel && modeLabel !== cachedModeLabel) {
           cachedModeLabel = modeLabel;
           try { localStorage.setItem('dsh-fairy-mode-label', modeLabel); } catch (error) { /* ignore */ }
         }
@@ -3610,17 +3780,9 @@
         const placeholder = card.querySelector('[data-composer-placeholder]');
         if (placeholder) {
           const placeholderText = HERO_COPY.placeholder;
-          if (placeholderText !== lastValues.placeholder) {
-            lastValues.placeholder = placeholderText;
-            if (placeholder.getAttribute('data-fairy-ph') !== placeholderText) {
-              placeholder.setAttribute('data-fairy-ph', placeholderText);
-            }
-          }
+          setAttrIf(placeholder, 'data-fairy-ph', placeholderText);
         }
-        if (input && HERO_COPY.placeholder !== lastValues.aria) {
-          lastValues.aria = HERO_COPY.placeholder;
-          if (input.getAttribute('aria-label') !== HERO_COPY.placeholder) input.setAttribute('aria-label', HERO_COPY.placeholder);
-        }
+        if (input) setAttrIf(input, 'aria-label', HERO_COPY.placeholder);
       };
 
       // Plugin rows only exist while a sidebar panel is open; scanning the
@@ -3632,7 +3794,13 @@
       };
 
       const syncSurfaceFlags = () => {
-        const hero = Boolean(q('.wSkVaW_composerHero'));
+        // Only the main conversation's visible hero counts: a retained or
+        // Sidebar-embedded hero must not flip the whole page's surface rules.
+        const hero = [...document.querySelectorAll('.wSkVaW_composerHero')].some((node) => {
+          if (node.closest('[data-sidebar-chat]')) return false;
+          const rect = node.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        });
         setAttrIf(ROOT, 'data-fairy-surface', hero ? 'hero' : 'active');
         setAttrIf(q('[data-conversation-scroll]'), 'data-fairy-scroll', '');
         setAttrIf(q('[data-slot="conversation.header"]'), 'data-fairy-header', '');
@@ -3840,7 +4008,6 @@
       let displayedVisibleSessionId = null;
       const runValues = () => {
         if (document.hidden) return;
-        if (Date.now() < swipeBusyUntil) { pendingValues = true; return; }
         lastValuesAt = Date.now();
         pendingValues = false;
         frameSessionActive = true;
@@ -3848,6 +4015,7 @@
         try {
           const sessionId = activeSessionId();
           const visibleId = visibleSessionId();
+          syncSessionSignals();
           if (displayedSessionId !== sessionId || displayedVisibleSessionId !== visibleId) {
             displayedSessionId = sessionId;
             displayedVisibleSessionId = visibleId;
@@ -3902,7 +4070,8 @@
         });
       };
       let inputFrame = 0;
-      const queueComposerInput = () => {
+      const queueComposerInput = (event) => {
+        if (event && (!composerCard?.contains(event.target) || !event.target.closest?.('[data-composer-input]'))) return;
         if (timersDisposed || inputFrame) return;
         inputFrame = window.requestAnimationFrame(() => {
           inputFrame = 0;
@@ -3933,67 +4102,69 @@
         window.clearTimeout(composerKickTimer);
       });
 
-      // Structure work runs inside the observer callback (pre-paint); the
-      // rAF settle pass is only queued for chrome mutations. Conversation
-      // streaming mutates the message list, which is neither, so a running
-      // model no longer drives a 500ms full-document sync.
+      // Only mounting/removing a shell boundary needs decoration. Native
+      // labels and Send/STOP swaps need values; editor changes need its local
+      // height fit. Fairy-owned labels are outputs, never new input signals.
       let structureFrame = 0;
       const queueStructure = () => {
-        if (structureFrame) return;
+        if (timersDisposed || structureFrame) return;
         structureFrame = window.requestAnimationFrame(() => {
           structureFrame = 0;
           syncComposerStructure();
           queueValues();
         });
       };
+      const shellBoundaries = '[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root, [data-sidebar-right-panel], .EvIC1a_column';
+      const shellChrome = '[data-slot="conversation.header"], .VOzbGW_overlay, .VOzbGW_panel, .sm-panelModal, .hHd-Xa_panelTitle, .hHd-Xa_panelRow, .wSkVaW_heroWorkspaceRow, .wSkVaW_composerHero';
+      const fairyChrome = '.fairy-wing, .fairy-mobile-chips, .fairy-mobile-row, .fairy-input-grip, .fairy-send, .fairy-height-chip, .fairy-timer-bar, .fairy-timer-pop, .fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-optimize-btn, .fairy-chat-resizer, .fairy-toast, .fairy-settings, #fairy-bg';
+      const elementOf = (node) => node?.nodeType === 1 ? node : node?.parentElement;
+      const fairyOwns = (node) => Boolean(elementOf(node)?.closest(fairyChrome));
+      const containsMatch = (node, selector) => node.nodeType === 1 && (node.matches(selector) || Boolean(node.querySelector(selector)));
       const observer = new MutationObserver((records) => {
         let structural = false;
         let relevant = false;
+        let inputChanged = false;
+        if (timersDisposed) return;
         for (const record of records) {
+          const target = elementOf(record.target);
+          if (!target || fairyOwns(target)) continue;
           if (record.type === 'attributes') {
-            if (record.attributeName === 'data-conversation-session') { closeFairyPopovers(); renderTimerBar(); relevant = true; }
+            if (record.attributeName === 'data-conversation-session') { structural = true; relevant = true; }
             // The right panel can open as an overlay without resizing the
             // centre column; re-select compact in the same frame.
             if (record.attributeName === 'data-sidebar-right-open') { structural = true; relevant = true; }
-            // A settling conversation can become visible by phase attribute
-            // alone. Re-select the composer in the same frame instead of
-            // leaving the native card until the 1.5s heartbeat.
+            // Conversation hosts can become visible by phase alone. Message
+            // and tool phases inside that host do not replace its composer.
             if (record.attributeName === 'data-phase' || record.attributeName === 'data-content-phase') {
-              const target = record.target;
-              if (target.matches?.('.pI_x6G_mainPanel, [data-composer-seat]')
-                || target.closest?.('.pI_x6G_mainPanel, [data-composer-seat]')) structural = true;
+              if (target.matches('.pI_x6G_mainPanel, [data-composer-seat], [data-conversation-session]')) structural = true;
+              else continue;
             }
-            if (record.target === ROOT || inChrome(record.target)) relevant = true;
+            if (target === ROOT || target === document.body || inChrome(target)) relevant = true;
             continue;
           }
-          const target = record.target;
-          if (!composerCard || !composerCard.isConnected) structural = true;
-          else if (target === composerCard || composerCard.contains(target)) structural = true;
-          else if (target === document.body) {
-            const changed = [...record.addedNodes, ...record.removedNodes];
-            structural = changed.some((node) => node.nodeType === 1 && (
-              node.matches?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root, [data-sidebar-right-panel]')
-              || node.querySelector?.('[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root, [data-sidebar-right-panel]')));
-            relevant = changed.some(inChrome);
-          } else if (inChrome(target)) relevant = true;
+          if (target.closest('[data-chat-flow]')) continue;
+          if (target.closest('[data-composer-input]')) { inputChanged = true; continue; }
+          const changed = [...record.addedNodes, ...record.removedNodes].filter((node) => !fairyOwns(node));
+          if (changed.some((node) => containsMatch(node, shellBoundaries))) structural = true;
+          // A host commit may remove our direct decorations without replacing
+          // its card. Repair that boundary, but ignore our label/SVG writes.
+          if (target === composerCard && wings && (!wings.left.isConnected || !wings.right.isConnected
+            || !composerCard.querySelector('.fairy-send'))) structural = true;
+          if (changed.length && (inChrome(target) || target.closest(shellChrome)
+            || changed.some((node) => containsMatch(node, shellChrome)))) relevant = true;
           if (structural && relevant) break;
         }
         if (structural || relevant) pendingValues = true;
-        // Boot mounts hundreds of nodes; doing the structure pass inside
-        // every observer callback (and again for each record) was the main
-        // avoidable main-thread cost. Coalesce it into one rAF.
         if (structural) queueStructure();
         else if (relevant) queueValues();
+        else if (inputChanged) queueComposerInput();
       });
       observer.observe(document.body, {
         childList: true,
         subtree: true,
         attributes: true,
-        // No `class`: every class write during boot (hundreds of nodes) used
-        // to enter this callback and walk inChrome() per record, which was a
-        // measurable part of the skin's startup cost. The states Fairy needs
-        // (theme, phase, slots, session, aria) all arrive on their own
-        // attributes; the 1.5s heartbeat covers anything else.
+        // Native state signals only; class/style writes and Fairy's own
+        // data-fairy-* output attributes must not feed this observer.
         attributeFilter: ['data-ds-dark-theme', 'data-ds-light-theme', 'aria-label', 'aria-checked', 'aria-selected', 'aria-expanded', 'data-phase', 'data-content-phase', 'data-slot', 'data-conversation-session', 'data-sidebar-right-open'],
       });
       track(() => observer.disconnect());
@@ -4006,27 +4177,44 @@
       // live reappears as unread the moment the owner opens Home.
       let liveReadKey = '';
       let liveReadAt = 0;
-      const ackLiveRead = (force = false) => {
-        if (document.hidden) return;
+      let liveReadRequest = null;
+      const ackLiveRead = async (force = false) => {
+        if (timersDisposed || document.hidden || liveReadRequest) return;
         if (ROOT.getAttribute('data-fairy-surface') !== 'active') return;
-        const sessionId = activeSessionId();
+        const sessionId = visibleSessionId();
         if (!sessionId) return;
         const now = Date.now();
         if (!force && now - liveReadAt < 7000) return;
         liveReadAt = now;
-        window.fetch('/fairy-skin/session-version?id=' + encodeURIComponent(sessionId), {
-          cache: 'no-store', credentials: 'same-origin',
-        }).then((response) => (response.ok ? response.json() : null)).then((data) => {
+        const request = { controller: new AbortController() };
+        liveReadRequest = request;
+        const current = () => !timersDisposed && !document.hidden && visibleSessionId() === sessionId
+          && ROOT.getAttribute('data-fairy-surface') === 'active';
+        try {
+          const response = await window.fetch('/fairy-skin/session-version?id=' + encodeURIComponent(sessionId), {
+            cache: 'no-store', credentials: 'same-origin', signal: request.controller.signal,
+          });
+          const data = response.ok ? await response.json() : null;
+          if (!current()) { liveReadAt = 0; return; }
           const version = data && data.ok === true ? data.version : null;
-          if (!version || !Number.isFinite(version.size)) return null;
-          const key = sessionId + ':' + version.size;
-          if (key === liveReadKey) return null;
-          liveReadKey = key;
-          return fairyHomeAct({ op: 'seen', sessionId, version });
-        }).catch(() => {});
+          if (!version || !Number.isFinite(version.ms) || !Number.isFinite(version.size)) { liveReadAt = 0; return; }
+          // This endpoint's ms is the observation time, not the log mtime.
+          // A nonempty log with the same byte size needs no repeat ACK.
+          const key = sessionId + ':' + (version.size > 0 ? 'size:' + version.size : 'empty:' + version.ms);
+          if (key === liveReadKey) return;
+          const result = await fairyHomeAct({ op: 'seen', sessionId, version, reply: 'ack' });
+          if (current() && result?.ok === true) liveReadKey = key;
+          else liveReadAt = 0;
+        } catch (error) {
+          liveReadAt = 0;
+        } finally {
+          if (liveReadRequest === request) liveReadRequest = null;
+        }
       };
+      track(() => { liveReadRequest?.controller.abort(); liveReadRequest = null; });
       const heartbeat = () => {
         if (document.hidden) return;
+        syncSessionSignals();
         if (composerCardNode() !== composerCard
           || !composerCard || !composerCard.isConnected || !composerCard.hasAttribute(COMPOSER_ATTR)
           || !wings || !wings.left.isConnected || !wings.right.isConnected) {
@@ -4053,7 +4241,7 @@
             inputs.syncTeam(teamNow.enabled, teamNow.available);
           }
         }
-        checkRecallInbox();
+        reconcileRecall();
         ackLiveRead();
       };
       // Safety net only; structural changes still queue through the observer.
@@ -4069,17 +4257,23 @@
       track(() => window.removeEventListener('fairy-settings-change', onSettingsChange));
 
       const onInput = queueComposerInput;
-      // A side panel can open as an overlay without resizing the main panel.
-      // Re-read the real column shortly after any click that may have toggled
-      // one; compactFor() only writes when the answer actually changes.
-      const onDocClick = () => {
-        queueValues();
-        window.setTimeout(syncCompact, 180);
+      // Native panel attributes and ResizeObservers handle normal layout
+      // changes. Only these shell toggles need a bounded transition fallback;
+      // clicking messages, todo rows or map controls never starts a full sync.
+      let layoutClickTimer = 0;
+      const onDocClick = (event) => {
+        if (!event.target?.closest?.('[data-sidebar-right-expand], [data-dsh-bottom-toggle], [data-sidebar-opener]')) return;
+        window.clearTimeout(layoutClickTimer);
+        layoutClickTimer = window.setTimeout(() => {
+          layoutClickTimer = 0;
+          if (!timersDisposed) syncCompact();
+        }, 180);
       };
       document.addEventListener('input', onInput, true);
       document.addEventListener('click', onDocClick, true);
       track(() => document.removeEventListener('input', onInput, true));
       track(() => document.removeEventListener('click', onDocClick, true));
+      track(() => window.clearTimeout(layoutClickTimer));
       window.addEventListener('resize', queueValues, { passive: true });
       track(() => window.removeEventListener('resize', queueValues));
 
@@ -4097,50 +4291,6 @@
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
         });
         title.prepend(back);
-        const nav = panel.querySelector('.VOzbGW_nav');
-        if (nav && !nav.dataset.fairySwipe) {
-          nav.dataset.fairySwipe = '1';
-          nav.style.overflowX = 'auto';
-          nav.style.overflowY = 'hidden';
-          nav.style.scrollBehavior = 'auto';
-          nav.style.scrollSnapType = 'none';
-          nav.style.overscrollBehaviorX = 'contain';
-          nav.style.setProperty('touch-action', 'none', 'important');
-          nav.style.setProperty('user-select', 'none', 'important');
-          let startX = 0; let startLeft = 0; let dragging = false; let moved = false;
-          nav.addEventListener('pointerdown', (event) => {
-            if (event.pointerType === 'touch' || event.pointerType === 'mouse') return;
-            dragging = true; moved = false; startX = event.clientX; startLeft = nav.scrollLeft;
-            try { nav.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
-          }, { passive: true });
-          nav.addEventListener('pointermove', (event) => {
-            if (event.pointerType === 'touch' || !dragging) return;
-            const dx = event.clientX - startX;
-            if (Math.abs(dx) > 3) { moved = true; nav.scrollLeft = startLeft - dx; event.preventDefault(); event.stopPropagation(); }
-          }, { passive: false });
-          nav.addEventListener('pointerup', (event) => { if (event.pointerType === 'touch') return; dragging = false; try { nav.releasePointerCapture(event.pointerId); } catch (error) { /* ignore */ } window.setTimeout(() => { moved = false; }, 60); }, { passive: true });
-          nav.addEventListener('pointercancel', () => { dragging = false; }, { passive: true });
-          let touchStartX = 0; let touchStartLeft = 0; let touchDragging = false;
-          nav.addEventListener('touchstart', (event) => {
-            if (event.touches.length !== 1) return;
-            touchDragging = true; moved = false; swipeBusyUntil = Date.now() + 280;
-            touchStartX = event.touches[0].clientX; touchStartLeft = nav.scrollLeft;
-          }, { passive: true });
-          nav.addEventListener('touchmove', (event) => {
-            if (!touchDragging || event.touches.length !== 1) return;
-            const dx = event.touches[0].clientX - touchStartX;
-            if (Math.abs(dx) > 2) {
-              moved = true; swipeBusyUntil = Date.now() + 280;
-              nav.scrollLeft = touchStartLeft - dx;
-              event.preventDefault();
-            }
-          }, { passive: false });
-          const endTouch = () => { touchDragging = false; window.setTimeout(() => { moved = false; }, 60); };
-          nav.addEventListener('touchend', endTouch, { passive: true });
-          nav.addEventListener('touchcancel', endTouch, { passive: true });
-          nav.addEventListener('click', (event) => { if (moved) { event.preventDefault(); event.stopPropagation(); } }, true);
-
-        }
       };
 
       restoreSchedules();
@@ -4156,8 +4306,16 @@
       track(() => document.removeEventListener('pointerdown', closeOnOutside, true));
       const closeOnNav = () => { closeFairyPopovers(); queueValues(); ackLiveRead(true); };
       const onSendContextMenu = (event) => {
-        const anchor = event.target && event.target.closest && event.target.closest('.uV2eYG_primary, .fairy-send');
+        const target = event.target;
+        if (!target || !target.closest) return;
+        // Embedded Sidebar chats reuse the native primary button but belong to
+        // another Session: their context menu must stay native.
+        if (target.closest('[data-sidebar-chat]')) return;
+        const anchor = target.closest('.uV2eYG_primary, .fairy-send');
         if (!anchor) return;
+        // Only the decorated primary composer owns this menu.
+        const card = anchor.closest('[data-composer-card]');
+        if (!card || !composerCard || card !== composerCard) return;
         event.preventDefault(); event.stopPropagation();
         openSendMenu(anchor, event.clientX, event.clientY);
       };
@@ -4206,18 +4364,30 @@
       // disposal ──────────────────────────────────────────────────────────
       track(() => {
         clearWings();
-        // With the host-served sheet the skin and released boot gate are owned
-        // by <head>; dropping either on HMR would hide the native composer until
-        // the next apply finishes. Without that sheet both belong to this
-        // bundle and are removed with it.
-        if (!document.getElementById('fairy-early-css')) {
-          ROOT.removeAttribute('data-fairy-skin');
-          ROOT.removeAttribute('data-fairy-ready');
-        }
+        // Restore the native surface even when the host preloaded the sheet:
+        // every Fairy rule is gated by this attribute, so a real unload must
+        // drop it rather than leaving half a skin over removed controls. HMR
+        // re-applies in the same task, so the marker returns immediately.
+        ROOT.removeAttribute('data-fairy-skin');
+        ROOT.removeAttribute('data-fairy-ready');
+        ROOT.removeAttribute('data-fairy-disabled');
+        ROOT.removeAttribute('data-fairy-perf');
         ROOT.removeAttribute('data-fairy-theme');
         ROOT.removeAttribute('data-fairy-surface');
         ROOT.removeAttribute('data-fairy-fx');
         ROOT.removeAttribute('data-fairy-hidden');
+        ROOT.removeAttribute('data-fairy-keyboard');
+        ROOT.removeAttribute('data-fairy-eye');
+        ROOT.removeAttribute('data-fairy-wave');
+        ROOT.removeAttribute('data-fairy-grain');
+        ROOT.removeAttribute('data-fairy-grid');
+        ROOT.removeAttribute('data-fairy-composer-width');
+        for (const name of ['--fairy-vvh', '--fairy-keyboard-inset', '--fairy-sidebar-w', '--fairy-hero-lift', '--fairy-eye-shift-x']) {
+          ROOT.style.removeProperty(name);
+        }
+        document.querySelectorAll('[data-fairy-chat-column]').forEach((node) => node.removeAttribute('data-fairy-chat-column'));
+        document.querySelectorAll('.fairy-settings-back, .fairy-recall, .fairy-send-menu, .fairy-timer-pop, .fairy-timer-bar, .fairy-toast').forEach((node) => node.remove());
+        document.getElementById('fairy-bg')?.remove();
       });
       if (typeof ctx !== 'undefined' && ctx && typeof ctx.effect === 'function') {
         ctx.effect(() => () => { for (const fn of cleanups.splice(0)) { try { fn(); } catch (error) { /* ignore */ } } });

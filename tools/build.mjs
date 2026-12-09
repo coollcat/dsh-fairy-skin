@@ -258,6 +258,46 @@ const expectedAssetNames = Object.keys(expectedAssets).map((relative) => path.ba
 if (actualAssetNames.join('\n') !== expectedAssetNames.join('\n')) {
   failBuild(['[build] vendor drift: GenUI asset set differs from UPSTREAM.json']);
 }
+
+// PC map interaction: the GenUI map mounts MapLibre with scroll zoom off and
+// the asset bundle tree-shakes ScaleControl away. Patch a generated copy of
+// the hash-locked vendor asset instead of editing vendor: enable wheel zoom,
+// inject Fairy's scale bar, and remove it with the map. Asserted anchors make
+// an upstream upgrade fail loudly rather than silently dropping the feature.
+const maplibreAssetPath = path.join(genuiAssetsDir, 'maplibre.js');
+const maplibreRuntimePath = path.join(root, 'tools/patches/fairy-map-runtime.js');
+if (!fs.existsSync(maplibreRuntimePath)) failBuild(['[build] missing tools/patches/fairy-map-runtime.js']);
+let maplibre = fs.readFileSync(maplibreAssetPath, 'utf8');
+const maplibrePatches = [
+  [
+    'scrollZoom:!1,dragRotate:!1,touchPitch:!1,attributionControl:{},renderWorldCopies:!0})',
+    'scrollZoom:!0,dragRotate:!1,touchPitch:!1,attributionControl:{},renderWorldCopies:!0})',
+    'scroll zoom',
+  ],
+  [
+    'let p=t,m=n,h=!1,g=new Map;',
+    fs.readFileSync(maplibreRuntimePath, 'utf8') + 'let p=t,m=n,h=!1,g=new Map;',
+    'scale bar mount',
+  ],
+  [
+    'o=!0,l(),_(),f.off(`load`,S),f.off(`style.load`,x),f.off(`error`,u);',
+    'o=!0,l(),_(),f.off(`load`,S),f.off(`style.load`,x),f.off(`error`,u),f.off(`move`,fairyScaleTick),f.off(`zoom`,fairyScaleTick),fairyScale.remove();',
+    'scale bar cleanup',
+  ],
+  [
+    'return{update(e,t){p=e,m=t,b()},select:v,',
+    'return{getView(){return{center:f.getCenter(),zoom:f.getZoom()}},jumpTo(e,t){!o&&!s&&f.jumpTo({center:e,zoom:t})},update(e,t){p=e,m=t,b()},select:v,',
+    'view accessors',
+  ],
+];
+for (const [oldText, newText, label] of maplibrePatches) {
+  if (maplibre.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] MapLibre asset patch target changed (${label}); update the asserted patch before shipping.`]);
+  }
+  maplibre = maplibre.replace(oldText, newText);
+}
+fs.writeFileSync(path.join(root, 'lib/maplibre.js'), maplibre);
+
 let genuiClient = fs.readFileSync(genuiClientPath, 'utf8');
 // Fairy intentionally removed the input-dock capsule. Keep the legacy panel
 // field parseable, but render it inline instead of publishing into a dock that
@@ -272,6 +312,26 @@ if (genuiClient.split(panelRenderOld).length !== 2
   failBuild(['[build] GenUI panel-inline patch target changed (missing or duplicated); update the asserted patch before shipping.']);
 }
 genuiClient = genuiClient.replace(panelRenderOld, panelRenderNew).replace(sidechatPanelSkipOld, sidechatPanelSkipNew);
+
+// Do not prefetch the heavy Mermaid/Three assets when the owner chose the
+// low-power effect tier (or asked the browser to save data). The renderer still
+// loads an asset on demand when a fence actually needs it.
+const genuiPrefetchOld = 'function JE(){if(!(typeof document>`u`))for(let e of[`mermaid.js`,`three.js`])';
+const genuiPrefetchNew = 'function JE(){if(typeof document<`u`&&document.documentElement?.getAttribute(`data-fairy-fx`)===`low`||typeof document<`u`&&navigator.connection?.saveData)return;if(!(typeof document>`u`))for(let e of[`mermaid.js`,`three.js`])';
+if (genuiClient.split(genuiPrefetchOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI asset prefetch hook changed; update the asserted low-power patch.']);
+}
+genuiClient = genuiClient.replace(genuiPrefetchOld, genuiPrefetchNew);
+
+// The map asset is served from the Fairy host, not the GenUI plugin asset
+// directory: Fairy's generated copy is the one with wheel zoom and the scale
+// bar, so every map (chat card and sidebar page) must mount that copy.
+const genuiAssetUrlOld = 'function xd(e){if(Td!==void 0)return new URL(e,Td).href;let t=window.__DSH_BOOT__?.entries?.find(e=>e.id===Cd)?.rev;';
+const genuiAssetUrlNew = 'function xd(e){if(Td!==void 0)return new URL(e,Td).href;if(e===`maplibre.js`)return`/fairy-skin/maplibre.js`;let t=window.__DSH_BOOT__?.entries?.find(e=>e.id===Cd)?.rev;';
+if (genuiClient.split(genuiAssetUrlOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI asset URL patch target changed; update the asserted patch before shipping.']);
+}
+genuiClient = genuiClient.replace(genuiAssetUrlOld, genuiAssetUrlNew);
 
 // Fairy visual tweaks on vendored GenUI (asserted: upstream rename fails the build).
 // 1) Plot canvas is too flat at 480x220 — widen the vertical space to 280 and

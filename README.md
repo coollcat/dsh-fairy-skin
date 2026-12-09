@@ -14,15 +14,26 @@ node tools/test-optimize.mjs      # host 提示词优化路由（校验路径 + 
 node tools/test-genui.mjs        # 内置 GenUI Host 工具 / skills / 提示 / 资产（无需重启）
 node tools/test-map-skill.mjs     # fairy-map 原生工具 / 自由地图卡牌 / 常驻提醒（无需重启）
 node tools/test-map-engine.mjs    # 4 个原生工具 / POI 归一 / 坐标转换 / 降级与 reload（无需重启）
+node tools/test-map-page.mjs      # 侧栏地图页：补丁资产路由 + Key 不下发的搜索/路线查询（无需重启）
 node tools/test-list-accel.mjs    # host 会话列表加速（冷行缓存 / 头部 memo，纯单测）
 node tools/test-menu-position.mjs # 菜单首次定位 / 异步长高 / 无关 portal / 发送键节点替换
 node tools/test-home-workspaces.mjs # 真实工作区快照 / 空工作区写入 / 中文与旧数据兼容
-node tools/test-todos-mobile.mjs  # 待办弹窗 / 工作区归属 / 360–1440px 布局 / 触控 / 保存失败
+node tools/test-home-performance.mjs # 首页请求合并 / 精确批量已读 / 单读快照 / 晚响应隔离
+node tools/test-feishu-sync.mjs      # 多维表差异合并 / 并发编辑与删除 / 连续同步
+node tools/test-shell-performance.mjs # 输入与流式隔离 / 观察器复用 / 生命周期
+node tools/test-client-data.mjs     # 设置串行与重试 / 地图装饰有界工作量
+node tools/test-compat-fixes.mjs    # 启停对称 / 侧栏隔离 / 附件与撤回安全 / 缓存取消
+node tools/test-todos-mobile.mjs  # 待办页项目分块 + 个人议程 / 弹窗 / 360–1440px / 触控 / 保存失败
+node tools/test-feishu-calendar.mjs # 飞书日历：OAuth、显式同步、删除清理、重复日程展开、at 保真
+node tools/test-feishu-pull-live.mjs # 真机沙箱只拉取（需 /tmp/grant.json，不写 ~/.dsh）
 node tools/test-header-mobile.mjs # 对话顶部四按钮 360–1440px 单行 / 不重叠
+node tools/test-session-open-accel.mjs # 被动打开会话：只读历史不激活常驻 Agent（纯单测）
+node tools/test-genui-live.mjs    # 新会话 GenUI 真机冒烟（需 TOKEN，会发一次真实模型请求）
 node tools/bench-list.mjs         # 量 header memo + 冷行缓存耗时（可加 --sessions <dir>）
 node tools/visual-baseline.mjs baseline
 node tools/visual-baseline.mjs after
 node tools/visual-compare.mjs baseline after
+node tools/vendor-refresh.mjs     # 从 web profile 刷新 vendored session-manager 并重写 UPSTREAM.json
 ```
 
 浏览器脚本默认自动探测 Playwright 与 Chrome；非标准安装可设 `PLAYWRIGHT_MODULE` / `PLAYWRIGHT_MCP_DIR` / `CHROME_PATH`。`bench-list.mjs` 可用 `DSH_INSTALL_DIR` 指定 DSH 安装根目录。
@@ -32,7 +43,7 @@ node tools/visual-compare.mjs baseline after
 | 路径 | 用途 |
 | --- | --- |
 | `src/client/parts/*.js` / `skin.css` | 客户端按顺序拼接；本目录之外禁止另写一份；改完必须 build |
-| `lib/` | 宿主实际加载：`client.js` / `early.css` 是构建产物，`index.js` / `list-accel.js` 是手写宿主代码 |
+| `lib/` | 宿主实际加载：`client.js` / `early.css` / `maplibre.js`（PC 滚轮缩放 + 比例尺补丁）是构建产物，`index.js` / `list-accel.js` 是手写宿主代码 |
 | `lib/map-engine/` | Fairy 原生 `fairy_map_*` 工具、高德/OSM 客户端与按需 GCJ-02 路线几何；源文件来自 MIT 项目 dsh-map-tools，见 `NOTICE` |
 | `NOTICE` | dsh-map-tools 上游归属、MIT 许可与 Fairy 修改清单 |
 | `vendor/session-manager/` | 逐字节 vendored 客户端，构建校验 sha256 |
@@ -60,10 +71,18 @@ Fairy 自带 4 个 `fairy_map_*` 原生工具：`route` 覆盖驾车/公交/步�
 需要画真实路线时由 `fairy-map` skill 传 `includeGeometry:true`，宿主返回抽稀后的 GCJ-02 几何。
 Fairy **不移植** dsh-map-tools 的固定 RouteCard、`turnTail` 自动卡或静态图代理。
 
+聊天里的地图卡与右侧栏「地图」标签页共用同一份 MapLibre 资产（构建期生成）：PC 滚轮缩放、右下角比例尺；
+右侧栏地图另有地点搜索、最近搜索、收藏、我的位置与矢量/卫星底图切换，搜索与路线都走宿主路由，
+Key 不下发浏览器；对话地图卡上的「侧栏」按钮会把该卡的地点交给它，点选地点也会同步过去。
+路线不是自由输入：搜索地点后加入站点列表，可上移/下移/定位/删除；每两站之间单独选出行方式与出发时间，
+规划后查看每段距离/时长/步骤，并可复制行程文本、下载 GPX/GeoJSON 或打开高德/腾讯导航链接。
+
 ## 文档
 
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 现行需求、验收口径与数据契约
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md) — 架构、路由、硬约定、排障与回归清单
+
+维护手册的「从 UI 交互倒查数据」逐项说明可见内容的权威来源、刷新触发和写入路径；性能回归按请求、快照、文件 I/O、结构同步与观察器次数计量，不将无浏览器的工作量测试表述为实页帧率提升。
 
 ## 发版注意：客户端缓存
 
@@ -71,7 +90,7 @@ Fairy **不移植** dsh-map-tools 的固定 RouteCard、`turnTail` 自动卡或�
 **mtimeMs / ctimeMs / size** 算出（`framedHash('plugin-artifact', …)`），与 `package.json` 的
 `version` 无关。`version` 只作 bundle 内的标识。
 
-所以改完只需 `node build.mjs` 重写 `lib/`，宿主重算 rev，浏览器 / WebView **整页重载**即可；
+所以改完只需 `node tools/build.mjs` 重写 `lib/`，宿主重算 rev，浏览器 / WebView **整页重载**即可；
 不重载会继续用旧 bundle，表现为「改了跟没改一样」。三条缓存身份各自独立，排查时别混：
 
 - 客户端 bundle：mtime/ctime/size → `rev`
@@ -86,4 +105,4 @@ Fairy **不移植** dsh-map-tools 的固定 RouteCard、`turnTail` 自动卡或�
 - **用途**：DSH Web GUI 的 fairy 主题皮肤客户端插件——fairy 配色、eye stage、三翼输入坞、动效与低功耗优化；宿主保持原生交互树，插件只负责绘制与重新摆位。
 - **引用关系（~/.dsh/profiles/web）**：**被引用**。`package.json` 依赖 `dsh-fairy-skin: link:/home/ubuntu/dsh-work/dsh-fairy-skin`，且列在 `dsh.profile.bundles`；`node_modules/dsh-fairy-skin` 软链到 `/home/ubuntu/dsh-work/dsh-fairy-skin`。
 - **构建 / 验证命令**：无构建脚本（package.json 无 scripts）；仓库内命令见上文「快速开始」：`node tools/build.mjs`、`node tools/verify.mjs`、`node tools/test-*.mjs`、`node tools/visual-compare.mjs baseline after`。
-- **Git**：remote `origin` = https://github.com/coollcat/dsh-fairy-skin.git；当前状态 = 既有仓库，有未提交改动（含本 README 的 fairy 措辞与本节），未新增提交。
+- **Git**：remote `origin` = https://github.com/coollcat/dsh-fairy-skin.git；当前分支 `main` 跟踪 `origin/main`。

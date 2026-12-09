@@ -40,6 +40,7 @@ function scheduler(storage = new Map()) {
     fmtClock: () => '12:00', fmtScheduledTime: () => '今天 12:00',
   });
   const code = between("      const TIMER_STORAGE_KEY", "      let timerBar")
+    + between("      const ensureDraftCleared =", "      // ── recall")
     + between("      const removeScheduled =", "      const openSendMenu =")
     + '\nglobalThis.api = { scheduleComposerSendAt, sessionSchedules, fireScheduled, cancelScheduled, clearAllSchedules, withdrawScheduled, restoreSchedules, scheduledSends };';
   vm.runInContext(code, context);
@@ -359,8 +360,65 @@ await test('Sidebar panel entries share one icon and one registrar', () => {
   assert.match(source, /const registerPanelEntry = \(\{ id, label, order, icon, page \}\) => \{/);
   assert.match(source, /registerPanelEntry\(\{ id: 'session-manager', label: '会话与工作区', order: 24, icon: 'sessions'/);
   assert.match(source, /registerPanelEntry\(\{ id: 'fairy-todos', label: '待办', order: 26, icon: 'todos'/);
+  // The map belongs to the right Sidebar, not to the left panel list.
+  assert.doesNotMatch(source, /registerPanelEntry\(\{ id: 'fairy-map'/);
   // Both main pages keep their old keys.
   assert.match(source, /register\('main', page, \{ key: id \}\)/);
+});
+await test('Right-sidebar map tab mounts the shared engine; PC map keeps width and adds wheel zoom + scale', () => {
+  assert.match(source, /function FairyMapSurface\(\{ params, panel, active = true \} = \{\}\)/);
+  assert.match(source, /function FairyMapTabBody\(\{ useTabInfo \} = \{\}\)/);
+  assert.match(source, /ctx\.inject\(\['sidebarRightTabs', 'sidebarRight'\]/);
+  assert.match(source, /kind: FAIRY_MAP_TAB_KIND/);
+  assert.match(source, /name: 'sidebar\.right\.pane\.tab'/);
+  assert.match(source, /openTab\(FAIRY_MAP_TAB_KIND/);
+  assert.match(source, /fairy:map-focus/);
+  assert.match(source, /data-fairy-map-surface/);
+  assert.match(source, /AbortController/);
+  assert.match(source, /getView\?\.\(\)/);
+  assert.match(source, /const FAIRY_MAP_ASSET = '\/fairy-skin\/maplibre\.js'/);
+  assert.match(source, /asset\.mountMap\(canvas/);
+  assert.match(source, /\/fairy-skin\/map-search\?/);
+  assert.match(source, /\/fairy-skin\/map-route\?/);
+  assert.match(source, /fairyApplyTileSet\(key\)/);
+  // The sidebar page reuses the chat card's tile style and marker contract.
+  assert.match(source, /config: \{ style: fairyMapStyle\(\) \}/);
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  assert.match(css, /\.fairy-map-scale \{/);
+  assert.match(css, /\.fairy-map-page \{/);
+  // Width is deliberately untouched: only wheel zoom and the scale bar change.
+  assert.doesNotMatch(css, /\.zt28DW_canvas \{[^}]*width/);
+  assert.doesNotMatch(css, /\.zt28DW_canvas \{[^}]*height/);
+  assert.match(hostSource, /path: '\/fairy-skin\/maplibre\.js'/);
+  assert.match(hostSource, /path: '\/fairy-skin\/map-search'/);
+  assert.match(hostSource, /path: '\/fairy-skin\/map-route'/);
+  // The patched asset is generated, asserted and shipped from lib/.
+  assert.match(genuiBuildSource, /fairy-map-runtime\.js/);
+  assert.match(genuiBuildSource, /scrollZoom:!1,dragRotate/);
+  assert.match(genuiBuildSource, /fairy-skin\/maplibre\.js/);
+});
+await test('Conversation map card data feeds the sidebar map without coordinate noise', () => {
+  const context = vm.createContext({});
+  const coord = source.match(/const FAIRY_MAP_COORD = .*;/)[0];
+  const code = between('    function fairyMapButtonData(button) {', '    function installMapNavLinks()');
+  vm.runInContext(coord + '\n' + code + '\nglobalThis.parseCard = fairyMapCardData;', context);
+  const span = (text) => ({ textContent: text });
+  const button = (texts, pressed = false) => ({
+    querySelectorAll: () => texts.map(span),
+    getAttribute: (name) => (name === 'aria-pressed' && pressed ? 'true' : null),
+  });
+  const first = button(['外滩', '中山东一路', '121.490000,31.240000'], true);
+  const second = button(['豫园', '121.492000,31.227000']);
+  const section = {
+    querySelectorAll: (selector) => (selector === 'ul button' ? [first, second] : []),
+    querySelector: (selector) => (selector === 'ul button[aria-pressed="true"]' ? first : null),
+  };
+  const card = context.parseCard(section);
+  assert.equal(card.locations.length, 2, 'every location button becomes a sidebar location');
+  assert.deepEqual(Array.from(card.locations[0].coordinates), [121.49, 31.24]);
+  assert.equal(card.locations[0].description, '中山东一路');
+  assert.equal(card.locations[1].description, '', 'a two-span row has no description');
+  assert.equal(card.selectedIndex, 0, 'the pressed card row stays selected');
 });
 await test('Balance lists available providers; no off slot, tooltip or persistence', () => {
   assert.doesNotMatch(source, /BALANCE_CYCLE|BALANCE_KEY|balanceProvider|balanceTitle|readBalanceProvider/);
@@ -403,6 +461,37 @@ await test('Left wing rows share theme-aware fill and hover tokens', () => {
   assert.match(css, /\.fairy-wrow-project \{[^}]*background: var\(--fairy-wing-fill\)/);
   assert.match(css, /\.fairy-wing-l \.fairy-wrow-perm \.fairy-chip,\s*html\[data-fairy-skin="on"\] \.fairy-wing-l \.fairy-wrow-tools\.fairy-tools-split \.fairy-chip \{[^}]*background: var\(--fairy-wing-fill\)/);
 });
+await test('Sidebar scrolls as one list: the tree grows into the sidebar viewport', () => {
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  // The host stacks two scrollers and its scroll-state query hides the inner
+  // one while the outer can still scroll, so a touch drag latched on the outer
+  // and stopped once the plugin bar was gone. The tree must expand instead.
+  assert.match(css, /\.hHd-Xa_root:not\(\.hHd-Xa_collapsed\) \.bhn1Oq_root \{\s*max-height: none !important; height: auto !important; flex: 0 0 auto !important;/);
+  assert.match(css, /\.hHd-Xa_root:not\(\.hHd-Xa_collapsed\) \.bhn1Oq_listArea,[\s\S]{0,220}\.bhn1Oq_list \{\s*overflow: visible !important;/);
+  // Only the tree may stop scrolling; the sidebar viewport must stay the scroller.
+  assert.doesNotMatch(css, /\.hHd-Xa_scrollArea \{[^}]*overflow: hidden !important/);
+  assert.doesNotMatch(css, /\.bhn1Oq_listArea \{[^}]*overflow: hidden !important/);
+});
+await test('Sidebar overscroll never chains into a page refresh', () => {
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  // A fixed-height shell has no document scroll to chain into: past either end
+  // the gesture must stop at the sidebar instead of reloading the page.
+  assert.match(css, /html\[data-fairy-skin="on"\] \.hHd-Xa_scrollArea,\s*html\[data-fairy-skin="on"\] \.bhn1Oq_listArea \{ overscroll-behavior-y: contain; \}/);
+  assert.match(css, /html\[data-fairy-skin="on"\],\s*html\[data-fairy-skin="on"\] body \{ overscroll-behavior-y: none; \}/);
+});
+await test('Kernel boot page paints as Fairy before any client bundle runs', () => {
+  const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+  // The host serves this sheet from <head>: the boot card, the canvas behind it
+  // and the wordmark must already be Fairy, otherwise the first two seconds are
+  // "stock HARNESS, then the skin covers it".
+  assert.match(css, /html\[data-fairy-skin="on"\] \{ background: #060d18; \}/);
+  assert.match(css, /html\[data-fairy-skin="on"\]\[data-fairy-theme="light"\] \{ background: #eaf0f6; \}/);
+  assert.match(css, /\[data-dsh-boot\] > \* > :first-child::after \{\s*content: 'FAIRY';/);
+  assert.match(css, /\[data-dsh-boot\] \{[^}]*--dsw-alias-brand-primary: #5ad0ff;/);
+  assert.match(css, /\[data-dsh-boot\] \{[^}]*--dsw-alias-brand-primary: #0a72ab;/);
+  // The takeover must not hide boot failures behind the wordmark swap.
+  assert.doesNotMatch(css, /\[data-dsh-boot\][^{]*\{[^}]*display: none/);
+});
 await test('Host-owned composer placeholder is never rewritten (React slot anchor)', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   // The placeholder div is React output whose only child is
@@ -413,7 +502,7 @@ await test('Host-owned composer placeholder is never rewritten (React slot ancho
   const write = source.slice(source.indexOf("card.querySelector('[data-composer-placeholder]')"),
     source.indexOf("card.querySelector('[data-composer-placeholder]')") + 900);
   assert.doesNotMatch(write, /placeholder\.(textContent|innerHTML|append|appendChild|replaceChildren)/);
-  assert.match(write, /placeholder\.setAttribute\('data-fairy-ph', placeholderText\)/);
+  assert.match(write, /setAttrIf\(placeholder, 'data-fairy-ph', placeholderText\)/);
   assert.match(css, /\[data-composer-placeholder\] > \* \{\s*visibility: hidden !important;/);
   assert.match(css, /\[data-composer-placeholder\]::before \{\s*content: attr\(data-fairy-ph\)/);
   // The host writes its native copy as a bare text node when no slot injector
@@ -540,7 +629,8 @@ await test('Visible primary composer wins over hidden and embedded cards', () =>
   assert.match(source, /if \(composerCardNode\(\) !== composerCard\) \{[\s\S]{0,320}syncComposerStructure\(\);/);
   assert.match(source, /composerCardNode\(\) !== composerCard\s*\n\s*\|\| !composerCard/);
   const cleanup = source.slice(source.indexOf('      // disposal'));
-  assert.match(cleanup, /if \(!document\.getElementById\('fairy-early-css'\)\) \{[\s\S]{0,220}ROOT\.removeAttribute\('data-fairy-ready'\)/);
+  assert.match(cleanup, /ROOT\.removeAttribute\('data-fairy-skin'\)/);
+  assert.match(cleanup, /ROOT\.removeAttribute\('data-fairy-ready'\)/);
 });
 await test('Composer boot gate is idempotent: no one-shot deadline can leave it shut', () => {
   // A single setTimeout(delay) that only fires once cannot express "reveal the
@@ -564,8 +654,9 @@ await test('Conversation phase changes re-select the composer without waiting fo
   const observerEnd = source.indexOf('      observer.observe(document.body', observerStart);
   const observer = source.slice(observerStart, observerEnd);
   assert.match(observer, /record\.attributeName === 'data-phase' \|\| record\.attributeName === 'data-content-phase'/);
-  assert.ok(observer.includes("target.matches?.('.pI_x6G_mainPanel, [data-composer-seat]')"));
-  assert.ok(observer.includes("target.closest?.('.pI_x6G_mainPanel, [data-composer-seat]')) structural = true;"));
+  assert.ok(observer.includes("target.matches('.pI_x6G_mainPanel, [data-composer-seat], [data-conversation-session]')"));
+  assert.doesNotMatch(observer, /target\.closest\??\.\('\.pI_x6G_mainPanel, \[data-composer-seat\]'\)/,
+    'message phases inside a conversation must not rebuild its composer');
   assert.match(observer, /if \(structural\) queueStructure\(\);/);
 });
 await test('IME lift measures the signed composer gap to the visual viewport bottom', () => {
@@ -688,7 +779,12 @@ await test('Client repeated readers and controls share helpers', () => {
 await test('Width grips belong only to the active visible conversation column', () => {
   const block = between('      const ensureChatResizer =', '      const ensureWings =');
   assert.match(block, /const allColumns = \[\.\.\.document\.querySelectorAll\('\.EvIC1a_column'\)\];/);
-  assert.match(block, /const columns = allColumns\.filter\(visible\);/);
+  assert.match(block, /const columns = allColumns\.filter\(\(node\) => visible\(node\) && !isEmbeddedConversation\(node\)\);/);
+  assert.match(source, /const isEmbeddedConversation = \(node\) => \{/);
+  assert.match(source, /node\.closest\('\[data-sidebar-chat\]'\)\) return true;/);
+  assert.match(source, /body\?\.getAttribute\('data-conversation-variant'\) === 'embedded'/);
+  assert.match(block, /isEmbeddedConversation\(col\)\) \{\s*clearWidthOverride\(body, col\);/);
+  assert.match(source, /!node\.isConnected \|\| isEmbeddedConversation\(node\)\) continue;/);
   assert.match(block, /rect\.right > 0 && rect\.left < window\.innerWidth/);
   assert.match(block, /rect\.bottom > 0 && rect\.top < window\.innerHeight/);
   assert.match(block, /node\.closest\('\[data-conversation-session\]'\)\?\.getAttribute\('data-conversation-session'\) === sessionId/);
@@ -847,20 +943,30 @@ await test('Recall offers remove only while the prompt is still a pending occurr
   // steering prompt, which is the common case on this profile.
   assert.match(source, /value\['next-turn'\]/);
   assert.match(source, /value\['next-step'\]/);
-  assert.match(source, /binding\.session\.updateQueue\(item\.id, \{ kind: 'remove' \}\)/);
+  assert.match(source, /binding\.session\.updateQueue\(row\.id, \{ kind: 'remove' \}\)/);
   // The row disappearing is the only deadline: a steering prompt can wait
   // through a long tool call, so a fixed 6s timeout must not remove the offer.
   assert.doesNotMatch(source, /setTimeout\(hideRecall, 6000\)/);
-  assert.match(source, /const fresh = rows\.filter\(/);
-  // The affordance anchors to the gutter left of the sent bubble, not a fixed
-  // strip above the composer; the bubble is the only reliable anchor.
-  assert.match(source, /querySelectorAll\('\[data-chat-flow-kind="user"\]'\)/);
-  assert.match(source, /rect\.left - size\.width - 8/);
+  // The action rides the message action row next to Copy: the pending bubble
+  // and its clock-start actions row are the anchor, not floating geometry.
+  assert.match(source, /querySelectorAll\('\[data-pending-steering\], \[data-submission-echo\]'\)/);
+  assert.match(source, /querySelector\('\[data-clock="start"\]'\)/);
+  assert.match(source, /const recallMatch = \(rows, text\) =>/);
+  // Visibility is derived from the Host inbox alone: no per-tab seen
+  // baseline (which offered recall only on the device that sent the message)
+  // and no viewport maths that each device would have to re-solve.
+  const recall = between('      const recallFlow =', '      const queueRecallProbe =');
+  assert.ok(recall.length > 0, 'recall block located');
+  assert.doesNotMatch(recall, /recallSeen/);
+  assert.doesNotMatch(recall, /getBoundingClientRect/);
+  // Rows with image/file blocks are not offered: removing them would drop
+  // durable attachments this affordance cannot restore.
+  assert.match(source, /!payload\.hasAttachment/);
   // Sending while a turn runs puts the native primary into STOP; that click
   // must not arm a recall.
   assert.match(source, /!ROOT\.hasAttribute\('data-fairy-running'\)/);
   // A successful recall restores the text only into an empty composer.
-  assert.match(source, /item\.text && !readComposerText\(\)\.trim\(\)/);
+  assert.match(source, /text && !readComposerText\(\)\.trim\(\)/);
   assert.match(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'), /\.fairy-recall\b/);
 });
 await test('Optimizer writes through host setDraft: no focus, works before any editor tap', async () => {
@@ -1080,7 +1186,7 @@ await test('Home project board renders only projects that own todo rows', () => 
   // Only projects that own a todo line earn a panel; the session column then
   // spans the full row when no project panel exists.
   assert.match(source, /const ongoingProjects = projectsInfo/);
-  assert.match(source, /\.filter\(\(info\) => info\.todosTotal > 0\)/);
+  assert.match(source, /info\.todosTotal > 0 && info\.todosDone < info\.todosTotal/);
   assert.match(source, /const pane = ongoingProjects\.find/);
   assert.match(source, /item\.origin === 'agent'/);
   assert.match(source, /className: 'fairy-home-agent'/);
@@ -1091,27 +1197,62 @@ await test('Home never drops a running/unread live Session behind the scan cache
   // window; the cached rows alone would omit it.
   assert.match(homeSource, /async function overlayLiveSessions/);
   assert.match(homeSource, /await overlayLiveSessions\(ctx, scan\)/);
-  assert.match(homeSource, /if \(!running && !recent\) continue/);
+  assert.match(homeSource, /if \(!existing && !running && !recent\) return/);
   // Appended bytes are the unread signal; a touched but unmodified log is not.
   assert.match(homeSource, /return logSize > cursorSize/);
   assert.match(homeSource, /cursorSize <= 0/);
   // The client acknowledges the conversation it is watching, so it cannot
   // resurface as unread after the owner leaves Home.
-  assert.match(source, /const ackLiveRead = \(force = false\) =>/);
+  assert.match(source, /const ackLiveRead = async \(force = false\) =>/);
   assert.match(source, /session-version\?id=/);
   assert.match(source, /op: 'seen', sessionId, version/);
   assert.match(source, /ackLiveRead\(\)/);
   assert.match(source, /ackLiveRead\(true\)/);
 });
 
-await test('Home marks a stale scan and exposes retry instead of pretending it is fresh', () => {
+await test('Home refreshes a stale scan automatically instead of showing an expired banner', () => {
   assert.match(homeSource, /function scanStale\(\)/);
   assert.match(homeSource, /lastScanFailedAt > scanCache\.at/);
   assert.match(homeSource, /data\.stale = scanStale\(\)/);
-  assert.match(source, /next\.stale === true/);
-  assert.match(source, /className: 'fairy-home-stale'/);
-  assert.match(source, /fairy-home-stale-retry/);
-  assert.match(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'), /\.fairy-home-stale/);
+  assert.match(source, /scheduleStaleRetry\(next\.stale === true\)/);
+  // The owner asked for the data, not a warning they cannot act on: no banner.
+  assert.doesNotMatch(source, /fairy-home-stale/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'), /\.fairy-home-stale/);
+  // Execute the scheduler: stale backs off and asks again, fresh stops it,
+  // a hidden page waits for the visibility refresh, and unmount clears it.
+  const timers = new Map(); let nextTimer = 0; const calls = [];
+  const refreshRef = { current: () => { calls.push(1); } };
+  const staleRetry = { current: { timer: 0, delay: 3000 } };
+  const window = {
+    setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, ms }); return id; },
+    clearTimeout: (id) => { timers.delete(id); },
+  };
+  const document = { hidden: false };
+  const context = vm.createContext({
+    window, document, refreshRef, staleRetry, HOME_REFRESH_MS: 30000, Math,
+    React: { useCallback: (fn) => fn },
+  });
+  vm.runInContext(between('      const scheduleStaleRetry =', '      const accept =')
+    + '\nglobalThis.schedule = scheduleStaleRetry;', context);
+  const fireNext = () => {
+    const [id, entry] = [...timers.entries()][0];
+    timers.delete(id);
+    entry.fn();
+    return entry;
+  };
+  context.schedule(true);
+  assert.equal(timers.size, 1);
+  assert.equal(fireNext().ms, 3000, 'first stale retry waits one short beat');
+  assert.equal(calls.length, 1, 'a stale answer triggers a refresh by itself');
+  context.schedule(true);
+  assert.equal(fireNext().ms, 6000, 'repeated staleness backs off');
+  context.schedule(false);
+  assert.equal(timers.size, 0, 'fresh data clears the retry');
+  document.hidden = true;
+  context.schedule(true);
+  fireNext();
+  assert.equal(calls.length, 2, 'a hidden page waits for the visibility refresh');
+  assert.match(source, /window\.clearTimeout\(staleRetry\.current\.timer\)/);
 });
 
 await test('Home rows follow v2 rank, tree and no-tree progress rules', () => {
@@ -1145,7 +1286,9 @@ await test('Home rows follow v2 rank, tree and no-tree progress rules', () => {
   // A conversation without a task tree keeps a flat 0/100 bar: it still has
   // a state, only the measurement is missing. The label says so.
   assert.match(style, /fairy-home-bar\.is-flat/);
-  assert.match(source, /className: 'fairy-home-notree'/);
+  // No 「无任务树」 label anywhere: a row without a measured tree just shows
+  // its state, the words were noise on every finished conversation.
+  assert.doesNotMatch(source, /无任务树/);
   assert.match(source, /fairy-home-unread/);
   assert.match(style, /\.fairy-home-sgroup-head\.is-unread/);
 });
@@ -1198,7 +1341,7 @@ await test('Every todo add entry point shares one accessible portal composer', (
   assert.match(source, /className: 'fairy-home-addtodo'/);
   assert.match(source, /className: 'fairy-ag-new'/);
   assert.match(source, /className: 'fairy-ag-addstream'/);
-  assert.match(source, /const workspaceOf = \(name\) => projects\.find\(\(item\) => item\.project === name\)/);
+  assert.doesNotMatch(source, /const workspaceOf =/, 'do not restore the unused workspace reader');
   assert.doesNotMatch(source, /fairy-todos-add|fairy-todos-batchbtn/);
 });
 
@@ -1280,9 +1423,10 @@ await test('Home session task body owns vertical scrolling', () => {
   assert.match(css, /\.fairy-home-sessions \{[^}]*-webkit-overflow-scrolling: touch;/);
 });
 
-await test('Workspace-opened sessions acknowledge the log version they rendered', async () => {
-  const code = between('    /** The Conversation currently retained', '    /** Push the board')
-    + '\nglobalThis.mark = fairyMarkVisibleSessionSeen;';
+await test('Workspace-opened sessions acknowledge only output that predates the board', async () => {
+  const code = between('    function fairyVersionNewer', '    /**\n     * One composer')
+    + between('    /** The Conversation currently retained', '    /** Push the board')
+    + '\nglobalThis.mark = fairyMarkVisibleSessionSeen; globalThis.opened = (ms) => { homeOpenedAt = ms; };';
   const calls = [];
   const list = { byId: {
     viewed: { id: 'viewed', blank: false, retainedBy: { mainView: 1 } },
@@ -1297,13 +1441,17 @@ await test('Workspace-opened sessions acknowledge the log version they rendered'
   const context = vm.createContext({
     fairyCtx: { get: (name) => name === 'sessions' ? { list: { getSnapshot: () => list } } : null },
     fairyHomeAct: (body) => { calls.push(body); return Promise.resolve({ ok: true }); },
+    Date: { now: () => 1000 },
     Map,
     Promise,
   });
   vm.runInContext(code, context);
+  // Output written before the board was opened is what a conversation read
+  // from the sidebar leaves behind: acknowledging it is correct.
+  context.opened(1000);
   context.mark(board);
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
-    { op: 'seen', sessionId: 'viewed', version: { ms: 100, size: 1000 } },
+    { op: 'seen', sessionId: 'viewed', version: { ms: 1000, size: 1000 }, reply: 'ack' },
   ], 'opening from the sidebar acknowledges the rendered log version');
   context.mark(board);
   assert.equal(calls.length, 1, 'the same version is acknowledged once');
@@ -1311,23 +1459,32 @@ await test('Workspace-opened sessions acknowledge the log version they rendered'
   list.byId.viewed.retainedBy.mainView = 0;
   list.byId.other.retainedBy.mainView = 1;
   context.mark(board);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), { op: 'seen', sessionId: 'other', version: { ms: 50, size: 500 } });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), { op: 'seen', sessionId: 'other', version: { ms: 1000, size: 500 }, reply: 'ack' });
 
-  context.mark({ ok: true, sessions: [{ id: 'other', log: { ms: 75, size: 800 } }] });
-  assert.equal(calls.length, 3, 'output appended while the Conversation is open is acknowledged again');
-  context.mark({ ok: true, sessions: [{ id: 'other', log: { ms: 60, size: 700 } }] });
+  // A background conversation that finishes while the board is open must stay
+  // unread: that row is exactly what the owner came back to see.
+  const finishedMeanwhile = { ok: true, sessions: [{ id: 'other', log: { ms: 2000, size: 900 } }] };
+  context.mark(finishedMeanwhile);
+  assert.equal(calls.length, 2, 'output newer than the board is left unread');
+  // The next visit acknowledges it, because by then it predates the board.
+  context.opened(3000);
+  context.mark(finishedMeanwhile);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), { op: 'seen', sessionId: 'other', version: { ms: 2000, size: 900 }, reply: 'ack' });
+
+  context.opened(3000);
+  context.mark({ ok: true, sessions: [{ id: 'other', log: { ms: 1500, size: 800 } }] });
   assert.equal(calls.length, 3, 'a stale row never rewinds the cursor');
 
   // A row missing from the board is already read: no request, no retry.
   context.mark({ ok: true, sessions: [] });
   assert.equal(calls.length, 3);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), { op: 'seen', sessionId: 'other', version: { ms: 75, size: 800 } });
 
-  // A cold board carries no version: it writes nothing and waits for one.
+  // A board that never opened carries no reference point and writes nothing.
   const coldCalls = [];
   const cold = vm.createContext({
     fairyCtx: { get: () => ({ list: { getSnapshot: () => ({ byId: { viewed: { id: 'viewed', blank: false, retainedBy: { mainView: 1 } } } }) } }) },
     fairyHomeAct: (body) => { coldCalls.push(body); return Promise.resolve({ ok: true }); },
+    Date: { now: () => 1000 },
     Map,
     Promise,
   });
@@ -1336,8 +1493,11 @@ await test('Workspace-opened sessions acknowledge the log version they rendered'
   cold.mark({ ok: true, sessions: [] });
   assert.equal(coldCalls.length, 0, 'a cold or empty board is not an authoritative read');
   cold.mark({ ok: true, sessions: [{ id: 'viewed', log: { ms: 9, size: 90 } }] });
+  assert.equal(coldCalls.length, 0, 'nothing is acknowledged before the board opens');
+  cold.opened(1000);
+  cold.mark({ ok: true, sessions: [{ id: 'viewed', log: { ms: 9, size: 90 } }] });
   assert.deepEqual(JSON.parse(JSON.stringify(coldCalls)), [
-    { op: 'seen', sessionId: 'viewed', version: { ms: 9, size: 90 } },
+    { op: 'seen', sessionId: 'viewed', version: { ms: 1000, size: 90 }, reply: 'ack' },
   ]);
 
   assert.match(source, /sessions\.list\.subscribe\(\(\) => fairyMarkVisibleSessionSeen\(\)\)/);
