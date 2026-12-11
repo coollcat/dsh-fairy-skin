@@ -184,10 +184,44 @@ await test('Tools row is two chips (附件 / 命令) and never rewrites the draf
   // The command chip opens the native menu (which anchors at the caret);
   // it must NOT call writeComposerText('/') — that replaced the whole draft.
   assert.match(row, /openCommandMenuOrToast\(card\)/);
+  assert.match(row, /if \(!composerFocused\(card\)\) \{ showFairyToast\('先点输入框，再使用命令'\); return; \}/);
   assert.doesNotMatch(row, /writeComposerText\('\/'\)/);
   assert.doesNotMatch(source, /附件 \/ 命令/);
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /\.fairy-wing-l \.fairy-wrow-tools\.fairy-tools-split \{[^}]*gap: 6px/);
+});
+await test('附件 / 命令 never steal focus: the IME is only reused, never summoned', () => {
+  const picker = between('      const composerFocused = (card) => {', '      const LABELS = {');
+  // The "+" menu focuses the editor, so it may only run when the composer
+  // already owns focus; a direct file input needs no focus at all.
+  const guard = picker.indexOf('if (!composerFocused(card))');
+  assert.ok(guard > 0, 'the focus guard must exist');
+  assert.ok(guard < picker.indexOf('add.click()'), 'the guard must run before the "+" fallback');
+  assert.match(source, /mobileCmd\.addEventListener\('click', \(event\) => \{\s*event\.preventDefault\(\); event\.stopPropagation\(\);\s*if \(!composerFocused\(card\)\)/);
+  // Behavior, in a VM: file input wins without focus; the "+" fallback is
+  // refused while the composer is blurred and allowed once it is focused.
+  const code = picker;
+  const run = (withFile, focused) => {
+    const input = { clicks: 0, click() { this.clicks += 1; } };
+    const add = { clicks: 0, click() { this.clicks += 1; } };
+    const card = {
+      querySelector: (sel) => sel === 'input[type="file"]' ? (withFile ? input : null) : sel === '.uV2eYG_add' ? add : null,
+      contains: () => true,
+    };
+    const editor = { closest: () => ({}) };
+    const body = { closest: () => null };
+    const toasts = [];
+    const c = vm.createContext({
+      document: { activeElement: focused ? editor : body, querySelectorAll: () => [] },
+      window: { setTimeout: (fn) => { fn(); } },
+      showFairyToast: (text) => toasts.push(text),
+    });
+    vm.runInContext(code + '\nglobalThis.fn = openAttachmentPicker;', c);
+    return { result: c.fn(card), input: input.clicks, add: add.clicks, toasts };
+  };
+  assert.deepEqual(run(true, false), { result: true, input: 1, add: 0, toasts: [] });
+  assert.deepEqual(run(false, false), { result: false, input: 0, add: 0, toasts: ['先点输入框，再添加文件'] });
+  assert.deepEqual(run(false, true), { result: true, input: 0, add: 1, toasts: [] });
 });
 await test('Command menu helper keeps a non-empty draft and only falls back on empty', () => {
   const code = between('      const openCommandMenu = (card) => {', '      const openCommandMenuOrToast =');

@@ -590,10 +590,12 @@ html[data-fairy-skin="on"] .wSkVaW_headerUtilities button { flex: 0 0 28px !impo
    swallow those third-party injections. */
 html[data-fairy-skin="on"] .wSkVaW_heroWorkspaceRow > .pXSMma_workspace,
 html[data-fairy-skin="on"] .wSkVaW_heroWorkspaceRow [data-slot="conversation.hero.agentPreset"] {
-  /* visibility (not opacity) because the agentPreset slot renders with
-     display:contents — opacity has no box to paint there and the native mode
-     chip reappeared; visibility inherits through the slot. */
-  visibility: hidden !important; pointer-events: none !important;
+  /* The dock already owns the workspace / mode chips, so the native ones are
+     removed from the row. They used to be visibility:hidden, which still
+     reserved ~210px and left a hole between the third-party chips; the host
+     triggers stay clickable from the dock even without a box, and the dock
+     chip carries the mirrored anchor-name for the menu. */
+  display: none !important; pointer-events: none !important;
 }
 /* Third-party hero injections (forge's git branch chip + New worktree) live in
    .wSkVaW_heroOptions at the row's right edge. The row spans the whole main
