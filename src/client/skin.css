@@ -290,6 +290,10 @@ html[data-fairy-skin="on"] .pI_x6G_mainPanel { background: transparent !importan
    horizontal scrollbar under the composer. Nothing in the shell scrolls
    sideways, so clip the horizontal axis at the root. */
 html[data-fairy-skin="on"] { overflow-x: clip; overflow-y: visible; }
+/* On a classic-scrollbar browser the viewport bars are two heavy grey rails
+   around the whole UI. The skin keeps the scrolling but draws its own frame;
+   inner panes keep the thin Fairy scrollbars. */
+html[data-fairy-skin="on"]::-webkit-scrollbar { display: none; }
 html[data-fairy-skin="on"] ::selection { background: rgba(90, 208, 255, .28); color: var(--fairy-text); }
 /* scrollbar-color inherits, so the root carries it for every scroller. A
    universal rightmost selector here forced a match attempt on every element. */
