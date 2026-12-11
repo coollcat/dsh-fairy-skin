@@ -106,10 +106,113 @@ function minifyCss(source) {
 }
 css = minifyCss(css);
 
+// High/low effects load different sheets. Every rule that paints motion or
+// compositing (animation, transition, will-change, backdrop-filter) and every
+// keyframes block moves into a second sheet that only the full-effects tier
+// fetches; low power parses and matches the base sheet alone. Rules that pin
+// the low tier (`data-fairy-fx="low"`) always stay in the base sheet.
+function splitFxCss(source) {
+  const FX_DECL = /^(?:-webkit-)?(?:animation|transition|will-change|backdrop-filter)(?::|-|$)/;
+  // Split one declaration block into the effect declarations and the rest.
+  // Quotes and parentheses (url(), gradients, fonts) can hide semicolons.
+  const splitDecls = (body) => {
+    const keep = [];
+    const fx = [];
+    let current = '';
+    let quote = null;
+    let depth = 0;
+    for (const ch of body) {
+      if (quote) { current += ch; if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; current += ch; continue; }
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ';' && depth === 0) {
+        if (current.trim()) (FX_DECL.test(current.trim()) ? fx : keep).push(current.trim());
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    if (current.trim()) (FX_DECL.test(current.trim()) ? fx : keep).push(current.trim());
+    return { keep, fx };
+  };
+  const readBlocks = (text) => {
+    const blocks = [];
+    let i = 0;
+    while (i < text.length) {
+      let quote = null;
+      let open = -1;
+      for (let j = i; j < text.length; j += 1) {
+        const ch = text[j];
+        if (quote) { if (ch === quote && text[j - 1] !== '\\') quote = null; continue; }
+        if (ch === '"' || ch === "'") { quote = ch; continue; }
+        if (ch === '{') { open = j; break; }
+      }
+      if (open < 0) { if (text.slice(i).trim()) blocks.push({ prelude: '', inner: '', whole: text.slice(i) }); break; }
+      let depth = 0;
+      quote = null;
+      let end = -1;
+      for (let j = open; j < text.length; j += 1) {
+        const ch = text[j];
+        if (quote) { if (ch === quote && text[j - 1] !== '\\') quote = null; continue; }
+        if (ch === '"' || ch === "'") { quote = ch; continue; }
+        if (ch === '{') depth += 1;
+        else if (ch === '}') { depth -= 1; if (!depth) { end = j + 1; break; } }
+      }
+      if (end < 0) { blocks.push({ prelude: '', inner: '', whole: text.slice(i) }); break; }
+      const prelude = text.slice(i, open);
+      const inner = text.slice(open + 1, end - 1);
+      blocks.push({ prelude, inner, whole: text.slice(i, end) });
+      i = end;
+    }
+    return blocks;
+  };
+  const classify = (text) => {
+    const base = [];
+    const fx = [];
+    for (const { prelude, inner, whole } of readBlocks(text)) {
+      const head = prelude.trim();
+      if (head.startsWith('@keyframes')) {
+        fx.push(whole);
+      } else if (head.startsWith('@media') || head.startsWith('@supports')) {
+        const nested = classify(inner);
+        if (nested.base.length) base.push(prelude + '{' + nested.base.join('') + '}');
+        if (nested.fx.length) fx.push(prelude + '{' + nested.fx.join('') + '}');
+      } else if (/data-fairy-fx="low"/.test(head)) {
+        // Rules that pin the low tier describe what low power keeps or drops;
+        // they belong with the base sheet that low power actually loads.
+        base.push(whole);
+      } else {
+        // A rule that mixes layout with motion keeps its layout in the base
+        // sheet; only the effect declarations move.
+        const declarations = splitDecls(inner);
+        if (declarations.keep.length) base.push(prelude + '{' + declarations.keep.join(';') + '}');
+        if (declarations.fx.length) fx.push(prelude + '{' + declarations.fx.join(';') + '}');
+      }
+    }
+    return { base, fx };
+  };
+  const split = classify(source);
+  // A keyframes block that a base rule still names must stay in the base
+  // sheet: the low tier keeps one cheap breathing animation.
+  const baseText = split.base.join('');
+  const fxKept = [];
+  for (const block of split.fx) {
+    const name = /^@keyframes\s+([A-Za-z0-9_-]+)/.exec(block.trimStart());
+    if (name && baseText.includes(name[1])) split.base.push(block);
+    else fxKept.push(block);
+  }
+  return { base: split.base.join(''), fx: fxKept.join('') };
+}
+const fxSplit = splitFxCss(css);
+css = fxSplit.base;
+const fxCss = fxSplit.fx;
+
 // Content hash of the shipped sheet. The client bundle compares it with the
 // host's early.css ?v= so a rebuilt skin replaces an older host copy instead of
 // silently deferring to it.
 const cssRev = createHash('sha256').update(css).digest('hex').slice(0, 12);
+const fxCssRev = createHash('sha256').update(fxCss).digest('hex').slice(0, 12);
 
 // Vendor the session-manager client factory into this bundle. The upstream
 // file is a ModuleLoader registration; keep only the factory body so it can
@@ -133,6 +236,7 @@ body = body.replace('/* __FAIRY_SESSION_MANAGER__ */', '/* session manager clien
 // Fairy colours before any client bundle runs.
 fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib/early.css'), css);
+fs.writeFileSync(path.join(root, 'lib/early-fx.css'), fxCss);
 // Expose the package version inside the bundle (settings header) so a cached
 // bundle is identifiable without opening devtools.
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -140,6 +244,8 @@ if (!body.includes('__FAIRY_VERSION__')) throw new Error('version placeholder mi
 body = body.replace(/__FAIRY_VERSION__/g, String(pkg.version));
 if (!body.includes('__FAIRY_CSS_REV__')) throw new Error('css revision placeholder missing in client parts');
 body = body.replace(/__FAIRY_CSS_REV__/g, cssRev);
+if (!body.includes('__FAIRY_FX_CSS_REV__')) throw new Error('fx css revision placeholder missing in client parts');
+body = body.replace(/__FAIRY_FX_CSS_REV__/g, fxCssRev);
 // The client's session-manager asset query must track the vendored bundle it
 // actually ships. Inject from UPSTREAM.json so vendor / client fetch / host
 // import rev share one identity; a stale hardcoded ?v= used to cache an old

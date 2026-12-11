@@ -14,6 +14,18 @@
     const h = React.createElement;
     const ROOT = document.documentElement;
     const COMPOSER_ATTR = 'data-fairy-composer';
+    // One environment read for every touch decision. Seven call sites used to
+    // query `(pointer: coarse)` themselves with three different fallbacks, so a
+    // rule fixed in one place kept its old answer in another.
+    const coarsePointer = () => {
+      try { return window.matchMedia('(pointer: coarse)').matches; } catch (error) { return false; }
+    };
+    // Hybrid laptops report a fine pointer while still sending touch events;
+    // only the decisions that must treat them as tablets use this wider test.
+    const touchPointer = () => coarsePointer() || (navigator.maxTouchPoints || 0) > 0;
+    const noHoverPointer = () => {
+      try { return window.matchMedia('(hover: none)').matches; } catch (error) { return false; }
+    };
     // `apply` receives the plugin context, but the Settings components are
     // defined above it and therefore cannot close over it. Service lookups
     // that the settings card needs (the model catalog) go through this handle;
@@ -28,4 +40,3 @@
       placeholder: '向 Fairy 交代任务，或输入 / 唤起命令…',
     };
     const BRAND_SUB = 'Ⅲ型总序式集成泛用人工智能';
-

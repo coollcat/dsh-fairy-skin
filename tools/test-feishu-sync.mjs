@@ -5,8 +5,11 @@ import path from 'node:path';
 import vm from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../lib/feishu.js', import.meta.url), 'utf8')
-  .replace(/^import .*;\n/gm, '').replace(/^export \{.*;\n/gm, '').replace(/^export /gm, '');
+const strip = (text) => text.replace(/^import .*;\n/gm, '').replace(/^export \{.*;\n/gm, '').replace(/^export /gm, '');
+// The Host resolves its storage through the shared DSH-home module; this VM
+// strips imports, so inline the same source instead of a second copy.
+const sharedHome = strip(readFileSync(new URL('../lib/shared/dsh-home.js', import.meta.url), 'utf8'));
+const source = strip(readFileSync(new URL('../lib/feishu.js', import.meta.url), 'utf8'));
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 function mirror(initial) {
@@ -43,7 +46,7 @@ function mirror(initial) {
     },
     Date, Map, Set, Promise, Object, Array, Number, String, JSON, AbortSignal, URLSearchParams,
   });
-  vm.runInContext(source + '\nglobalThis.sync = syncTodos;', context);
+  vm.runInContext(sharedHome + source + '\nglobalThis.sync = syncTodos;', context);
   return {
     sync: context.sync, remote, calls, files,
     store: () => store, writes: () => writes,

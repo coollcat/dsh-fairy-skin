@@ -24,7 +24,7 @@ node tools/test-shell-performance.mjs # 输入与流式隔离 / 观察器复用 
 node tools/test-client-data.mjs     # 设置串行与重试 / 地图装饰有界工作量
 node tools/test-compat-fixes.mjs    # 启停对称 / 侧栏隔离 / 附件与撤回安全 / 缓存取消
 node tools/test-todos-mobile.mjs  # 待办页项目分块 + 个人议程 / 弹窗 / 360–1440px / 触控 / 保存失败
-node tools/test-feishu-calendar.mjs # 飞书日历：OAuth、显式同步、删除清理、重复日程展开、at 保真
+node tools/test-feishu-calendar.mjs # 飞书日历与任务：OAuth、显式同步、删除清理、重复日程展开、at 保真、任务导入与完成回写
 node tools/test-feishu-pull-live.mjs # 真机沙箱只拉取（需 /tmp/grant.json，不写 ~/.dsh）
 node tools/test-header-mobile.mjs # 对话顶部四按钮 360–1440px 单行 / 不重叠
 node tools/test-session-open-accel.mjs # 被动打开会话：只读历史不激活常驻 Agent（纯单测）

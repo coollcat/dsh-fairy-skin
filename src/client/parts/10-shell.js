@@ -70,27 +70,6 @@
     // Drop raw fixed-label keys on load; stable `__*` keys are kept.
     const sanitizeHidden = (arr) => Array.isArray(arr)
       ? arr.filter((v) => typeof v === 'string' && !(v in FIXED_LABEL_KEYS)) : [];
-    const DEFAULT_SETTINGS = {
-      // Master switch, default ON. Host-persisted; when off every device paints
-      // stock DSH and the client mounts only the same switch in its off state.
-      enabled: true,
-      motion: 'auto', eye: true, wave: true, grain: true,
-      grid: true, hiddenPlugins: [],
-      // Empty = optimizer follows the model selected in the composer.
-      optimizeProvider: '', optimizeModel: '',
-      // Fairy-owned map engine. The key is deliberately absent from this store.
-      mapProvider: 'amap', mapTimeoutMs: 15000, mapMaxQps: 2,
-      // Conversation column width: three presets in Fairy settings; dragging
-      // an edge grip stores 'custom' plus the exact width.
-      chatWidth: 'standard',
-      // Composer width: match the transcript column by default, or fill the
-      // whole conversation area with no side gaps.
-      composerWidth: 'match',
-      // Stock DSH reopens the last conversation on every reload. Fairy holds
-      // on the home board once more than one conversation exists; turn this on
-      // to restore the stock behaviour.
-      restoreManySessions: false,
-    };
     // R3: brand subtitle, hero copy, composer placeholder and footer label are
     // code constants now. Their old setting keys are ignored: not part of these
     // defaults, never read by the UI, and rejected by the host settings spec.
@@ -704,6 +683,22 @@
       // borrow a visible subagent/embedded session id from elsewhere in the DOM.
       return card?.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') || '';
     };
+    // The service-side answer to the same question, for callers outside the
+    // DOM's reach (home board, settings, passive opens). Prefer a named
+    // Session; a blank one is still main-view and is returned when it is all
+    // there is, because its log has nothing to acknowledge either way.
+    const fairyMainViewSessionId = () => {
+      try {
+        const sessions = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('sessions') : null;
+        const list = sessions?.list?.getSnapshot?.() || null;
+        const rows = Object.values((list && list.byId) || {});
+        const main = rows.find((row) => row && row.blank !== true && (row.retainedBy?.mainView || 0) > 0)
+          || rows.find((row) => row && (row.retainedBy?.mainView || 0) > 0);
+        return main?.id;
+      } catch (error) {
+        return undefined;
+      }
+    };
     const readCurrentModel = (dirs, sessionId) => {
       try {
         if (!dirs || !sessionId || typeof dirs.directoryFor !== 'function') return null;
@@ -951,12 +946,17 @@
           window.removeEventListener('fairy-host-sync', refresh);
         };
       }, []);
-      const segment = (key, value, label) => h('button', {
+      // One segmented button for both kinds of choice: a single setting key,
+      // or a computed value that writes several keys at once (backdrop).
+      const segment = (value, label, on, onClick) => h('button', {
         type: 'button',
         className: 'fairy-set-seg-btn',
-        'data-on': (state[key] || (key === 'chatWidth' ? 'standard' : '')) === value ? 'true' : 'false',
-        onClick: () => update({ [key]: value }),
+        'data-on': on ? 'true' : 'false',
+        onClick,
       }, label);
+      const settingSegment = (key, value, label) => segment(value, label,
+        (state[key] || (key === 'chatWidth' ? 'standard' : '')) === value,
+        () => update({ [key]: value }));
       const toggle = (key) => h('button', {
         type: 'button',
         className: 'fairy-set-toggle',
@@ -985,12 +985,7 @@
         grid: value === 'grid' || value === 'both',
         grain: value === 'grain' || value === 'both',
       });
-      const backdropBtn = (value, label) => h('button', {
-        type: 'button',
-        className: 'fairy-set-seg-btn',
-        'data-on': backdrop === value ? 'true' : 'false',
-        onClick: () => setBackdrop(value),
-      }, label);
+      const backdropBtn = (value, label) => segment(value, label, backdrop === value, () => setBackdrop(value));
       const pluginCount = [...new Set(panelLabels().filter((label) => !isFixedLabel(label)))].length;
       return h('div', { className: 'fairy-settings' },
         h('div', { className: 'fairy-set-head' },
@@ -1003,7 +998,7 @@
               h('b', null, '特效档位'),
               h('span', null, '低特效只保留静态界面，打开更快、更省电；高特效开启眼睑、频谱、极光与过渡动画。')),
             h('div', { className: 'fairy-set-seg' },
-              segment('motion', 'auto', '自动'), segment('motion', 'full', '高特效'), segment('motion', 'low', '低特效'))),
+              settingSegment('motion', 'auto', '自动'), settingSegment('motion', 'full', '高特效'), settingSegment('motion', 'low', '低特效'))),
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '背景质感'),
@@ -1027,7 +1022,7 @@
                 ? '当前为自定义宽度（拖动对话区左右边缘调整；双击边缘恢复标准）。'
                 : '标准 880 / 宽 1080 / 满宽自适应；也可以拖动对话区左右边缘微调。')),
             h('div', { className: 'fairy-set-seg' },
-              segment('chatWidth', 'standard', '标准'), segment('chatWidth', 'wide', '宽'), segment('chatWidth', 'full', '满宽'))),
+              settingSegment('chatWidth', 'standard', '标准'), settingSegment('chatWidth', 'wide', '宽'), settingSegment('chatWidth', 'full', '满宽'))),
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '输入框宽度'),
@@ -1035,7 +1030,7 @@
                 ? '输入框左右占满对话区域，不留缝隙。'
                 : '默认与对话区同宽，左右边缘对齐。')),
             h('div', { className: 'fairy-set-seg' },
-              segment('composerWidth', 'match', '同宽'), segment('composerWidth', 'full', '占满'))),
+              settingSegment('composerWidth', 'match', '同宽'), settingSegment('composerWidth', 'full', '占满'))),
         ]),
         section('home', '首页', '看板与待办', [
           h(FairyHomeSettings),

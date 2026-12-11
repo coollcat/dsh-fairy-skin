@@ -15,6 +15,10 @@ const builtClientSource = fs.readFileSync(path.join(root, 'lib/client.js'), 'utf
 // Exercise the exact scheduler and reasoning calculations without a browser,
 // model request, running Host, or real clock. Rendering is outside this test.
 const between = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+// Shared pointer helpers live in the core part. Every VM test that slices the
+// client and exercises them must include the real definitions, not a stub.
+const coreSource = fs.readFileSync(path.join(root, 'src/client/parts/00-core.js'), 'utf8');
+const pointerHelpers = coreSource.slice(coreSource.indexOf('    const coarsePointer'), coreSource.indexOf('    // `apply` receives'));
 function scheduler(storage = new Map()) {
   let active = 'A', draft = '', attached = false, nextTimer = 0;
   const timers = new Map(), calls = [], notices = [], cleanups = [];
@@ -352,6 +356,15 @@ await test('Master switch: one component, off renders the same switch inline', (
   assert.match(host, /const enabled = readSettings\(\)\.settings\.enabled !== false/);
   assert.match(host, /if \(enabled\) \{\s*const early = readEarly\(\);/);
   assert.match(host, /const workspaceView = enabled \? readWorkspaceView\(\)\.view : null/);
+  // High effects load a second sheet; low power never fetches or matches it.
+  assert.match(host, /const readEarlyFx = \(\) => readCssAsset\('early-fx\.css'\)/);
+  assert.match(host, /if\(!low\)\{var fs=document\.createElement\("link"\);fs\.id="fairy-early-fx"/);
+  assert.match(host, /path: '\/fairy-skin\/early-fx\.css'/);
+  assert.match(source, /const fxRev = '__FAIRY_FX_CSS_REV__'/);
+  assert.match(source, /syncFxSheet\(nextFx\)/);
+  const build = fs.readFileSync(path.join(root, 'tools/build.mjs'), 'utf8');
+  assert.match(build, /fs\.writeFileSync\(path\.join\(root, 'lib\/early-fx\.css'\), fxCss\)/);
+  assert.match(build, /body = body\.replace\(\/__FAIRY_FX_CSS_REV__\/g, fxCssRev\)/);
 });
 await test('Sidebar panel entries share one icon and one registrar', () => {
   assert.doesNotMatch(source, /FairySessionManagerNavIcon|FairyTodoNavIcon/);
@@ -503,13 +516,16 @@ await test('Host-owned composer placeholder is never rewritten (React slot ancho
     source.indexOf("card.querySelector('[data-composer-placeholder]')") + 900);
   assert.doesNotMatch(write, /placeholder\.(textContent|innerHTML|append|appendChild|replaceChildren)/);
   assert.match(write, /setAttrIf\(placeholder, 'data-fairy-ph', placeholderText\)/);
-  assert.match(css, /\[data-composer-placeholder\] > \* \{\s*visibility: hidden !important;/);
-  assert.match(css, /\[data-composer-placeholder\]::before \{\s*content: attr\(data-fairy-ph\)/);
+  // The container hides every child (element span or bare text node) and
+  // ::before opts itself back in. A universal `> *` rightmost selector would
+  // be tested against every element on the page; visibility inherits, so the
+  // parent carries it instead.
+  assert.match(css, /\[data-composer-placeholder\] \{\s*visibility: hidden !important;/);
+  assert.match(css, /\[data-composer-placeholder\]::before \{\s*visibility: visible;[^}]*content: attr\(data-fairy-ph\)/);
   // The host writes its native copy as a bare text node when no slot injector
-  // exists (new-chat hero / plain composer). `> *` cannot reach a text node,
-  // so the container itself must paint inherited text transparent, while
-  // ::before keeps its own explicit colour. Without this the two strings
-  // overlap pixel-for-pixel.
+  // exists (new-chat hero / plain composer). Hiding the container covers that
+  // text node too, while ::before keeps its own explicit colour. Without this
+  // the two strings overlap pixel-for-pixel.
   assert.match(css, /\[data-composer-placeholder\] \{[^}]*color: transparent !important;/);
   assert.match(css, /\[data-composer-placeholder\]::before \{[^}]*color: var\(--fairy-text-3\);/);
 });
@@ -548,14 +564,28 @@ await test('Composer skin scoped to the decorated card; embedded card falls back
 });
 await test('Composer width defaults to the conversation column; full mode is gapless', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
-  assert.match(source, /composerWidth: 'match'/);
+  assert.match(source, /composerWidth: Object\.freeze\(\['match', 'full'\]\)/);
+  assert.match(source, /composerWidth: SETTING_ENUMS\.composerWidth\[0\]/);
   assert.match(source, /setAttrIf\(ROOT, 'data-fairy-composer-width', settings\.composerWidth === 'full' \? 'full' : 'match'\)/);
   assert.match(css, /:not\(\[data-fairy-composer-width="full"\]\) \[data-fairy-composer\] \{[\s\S]{0,120}max-width: var\(--dsh-chat-content-width\)/);
   assert.match(css, /\[data-fairy-composer-width="full"\] \[data-fairy-composer\] \{[\s\S]{0,180}max-width: none/);
   // Third-party hero injections land in the row, so the row shares the
   // composer's width axis; otherwise the git chip sits at the window edge.
   assert.match(css, /\.wSkVaW_heroWorkspaceRow \{[\s\S]{0,160}width: var\(--dsh-chat-content-width\)/);
-  assert.match(hostSource, /composerWidth: \{ kind: 'oneOf', values: \['match', 'full'\], fallback: 'match' \}/);
+  assert.match(hostSource, /composerWidth: \{ kind: 'oneOf', values: SETTING_ENUMS\.composerWidth, fallback: SETTING_ENUMS\.composerWidth\[0\] \}/);
+});
+await test('Settings and map defaults are declared once', () => {
+  const shared = fs.readFileSync(path.join(root, 'lib/shared/settings.js'), 'utf8');
+  const mapConfig = fs.readFileSync(path.join(root, 'lib/map-engine/config.js'), 'utf8');
+  const shell = fs.readFileSync(path.join(root, 'src/client/parts/10-shell.js'), 'utf8');
+  assert.match(shared, /export const SETTING_ENUMS/);
+  assert.match(shared, /export const MAP_DEFAULTS/);
+  assert.match(shared, /export const DEFAULT_SETTINGS/);
+  assert.match(hostSource, /from '\.\/shared\/settings\.js'/);
+  assert.match(mapConfig, /from '\.\.\/shared\/settings\.js'/);
+  assert.doesNotMatch(shell, /const DEFAULT_SETTINGS = \{/, 'the client mirror lives in the shared module');
+  assert.match(source, /mapTimeoutMs: MAP_DEFAULTS\.timeoutMs/, 'the inlined client sees the same map defaults');
+  assert.match(source, /chatWidth: SETTING_ENUMS\.chatWidth\[0\]/);
 });
 await test('Visible primary composer wins over hidden and embedded cards', () => {
   const code = between('    const findComposerCard =', '    const readCurrentModel')
@@ -660,7 +690,7 @@ await test('Conversation phase changes re-select the composer without waiting fo
   assert.match(observer, /if \(structural\) queueStructure\(\);/);
 });
 await test('IME lift measures the signed composer gap to the visual viewport bottom', () => {
-  const code = between('      const syncViewport =', '      syncViewport();')
+  const code = pointerHelpers + between('      const syncViewport =', '      syncViewport();')
     + '\nglobalThis.fn = syncViewport;';
   const run = ({ baseBottom, previous = 0, offsetTop = 0, card = true, innerHeight = 844, visibleHeight = 500 }) => {
     const values = new Map([['--fairy-keyboard-inset', previous + 'px']]);
@@ -850,7 +880,7 @@ await test('Touch focus permission is scoped to editor intent and revoked after 
   };
   const context = vm.createContext({ document, window, track: (fn) => cleanups.push(fn), getComputedStyle: () => ({ display: 'flex', visibility: 'visible' }) });
   const block = between('      // Touch must not open the IME', '      // Decorated rows');
-  vm.runInContext(block + '\nglobalThis.api = { markInteraction, composerFocusGuard, releaseComposerFocus, suppressFocusAfterSend, afterSendClick, afterSendKey, closeIdleComposerFocus, beginCommandFocus, hasFreshInputGesture, cancelPendingEnter, get granted() { return userInteracted; } };', context);
+  vm.runInContext(pointerHelpers + block + '\nglobalThis.api = { markInteraction, composerFocusGuard, releaseComposerFocus, suppressFocusAfterSend, afterSendClick, afterSendKey, closeIdleComposerFocus, beginCommandFocus, hasFreshInputGesture, cancelPendingEnter, get granted() { return userInteracted; } };', context);
   const api = context.api;
   const fire = (type, target, extra = {}) => { for (const fn of listeners.get(type) || []) fn({ type, target, ...extra }); };
   const flushNext = () => {
@@ -1009,7 +1039,7 @@ await test('Fairy map engine stays host-owned, credential-safe and free-form', (
   assert.match(hostSource, /installMapEngine/);
   assert.match(hostSource, /path: '\/fairy-skin\/map-config'/);
   assert.match(hostSource, /MAP_KEY_REF = 'AMAP_API_KEY'/);
-  assert.match(hostSource, /mapProvider: \{ kind: 'oneOf', values: \['amap', 'tencent', 'osm'\]/);
+  assert.match(hostSource, /mapProvider: \{ kind: 'oneOf', values: SETTING_ENUMS\.mapProvider, fallback: MAP_DEFAULTS\.provider \}/);
   assert.doesNotMatch(hostSource, /settings\.installSection/);
   assert.doesNotMatch(hostSource, /dsh-map-tools\/staticmap/);
   assert.match(source, /function FairyMapConfig\(/);
@@ -1199,8 +1229,11 @@ await test('Home never drops a running/unread live Session behind the scan cache
   assert.match(homeSource, /await overlayLiveSessions\(ctx, scan\)/);
   assert.match(homeSource, /if \(!existing && !running && !recent\) return/);
   // Appended bytes are the unread signal; a touched but unmodified log is not.
-  assert.match(homeSource, /return logSize > cursorSize/);
-  assert.match(homeSource, /cursorSize <= 0/);
+  // The rule lives in the shared module both realms execute.
+  const sharedCursorSource = fs.readFileSync(path.join(root, 'lib/shared/read-cursor.js'), 'utf8');
+  assert.match(sharedCursorSource, /return logSize > cursorSize/);
+  assert.match(sharedCursorSource, /cursorSize <= 0/);
+  assert.match(homeSource, /from '\.\/shared\/read-cursor\.js'/);
   // The client acknowledges the conversation it is watching, so it cannot
   // resurface as unread after the owner leaves Home.
   assert.match(source, /const ackLiveRead = async \(force = false\) =>/);
@@ -1307,9 +1340,9 @@ await test('Home board polls by run state, acknowledges reads optimistically and
   assert.match(source, /加载失败，重试/);
   assert.match(source, /if \(!hasContent\) return null/);
   assert.match(source, /const personalBuckets = \[/);
-  // The personal ring must not be dragged down by open overdue rows.
-  assert.match(source, /personalCount \+ ' 条提醒 · 近三天'/);
-  assert.match(source, /filter\(\(item\) => !item\.done && item\.due\)/);
+  // Overdue personal rows are hidden, so they cannot drag the panel down.
+  assert.match(source, /personalCount \+ ' 条 · 今天与明天'/);
+  assert.match(source, /filter\(\(item\) => !item\.done && item\.due && item\.due >= today\)/);
   assert.doesNotMatch(source, /homeCache/);
 });
 
@@ -1424,8 +1457,13 @@ await test('Home session task body owns vertical scrolling', () => {
 });
 
 await test('Workspace-opened sessions acknowledge only output that predates the board', async () => {
-  const code = between('    function fairyVersionNewer', '    /**\n     * One composer')
-    + between('    /** The Conversation currently retained', '    /** Push the board')
+  // The cursor rule is shared with the Host now; inline the real module
+  // instead of a copy that could drift.
+  const sharedCursor = fs.readFileSync(path.join(root, 'lib/shared/read-cursor.js'), 'utf8').replace(/^export /gm, '');
+  const shellSource = fs.readFileSync(path.join(root, 'src/client/parts/10-shell.js'), 'utf8');
+  const mainView = shellSource.slice(shellSource.indexOf('    const fairyMainViewSessionId'), shellSource.indexOf('    const readCurrentModel'));
+  const code = sharedCursor + mainView
+    + between('    // A Session opened from the Workspace/sidebar never passes', '    /** Push the board')
     + '\nglobalThis.mark = fairyMarkVisibleSessionSeen; globalThis.opened = (ms) => { homeOpenedAt = ms; };';
   const calls = [];
   const list = { byId: {

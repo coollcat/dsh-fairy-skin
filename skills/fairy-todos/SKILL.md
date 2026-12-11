@@ -32,7 +32,7 @@ Shape:
 ```json
 {
   "personal": [
-    { "id": "uuid", "text": "≤200 chars", "done": false, "due": "", "origin": "user", "createdAt": 1795940000000, "updatedAt": 1795940000000 }
+    { "id": "uuid", "text": "≤200 chars", "done": false, "due": "", "kind": "todo", "origin": "user", "createdAt": 1795940000000, "updatedAt": 1795940000000 }
   ],
   "projects": {
     "dsh-fairy-skin": [ { "id": "uuid", "text": "…", "done": false, "due": "", "origin": "agent", "createdAt": 0, "updatedAt": 0 } ]
@@ -50,6 +50,7 @@ Shape:
 - **A project is a workspace**: the key under `projects` is the basename of the workspace directory (the session `cwd`), e.g. `/home/ubuntu/Work/my-project` → `my-project`. The UI reads the live workspace registry; never hardcode a project name.
 - `origin` is `'user'` or `'agent'`; a missing value means `user` (older files). Only the `fairy_todo` tool writes `agent`; the home board shows an「Agent」badge for those rows.
 - Keep `id` and `createdAt`; never renumber or reuse ids. Generate ids with `crypto.randomUUID()` when adding.
+- `kind` says what a personal row is: `schedule` (Feishu calendar import, id `cal:…`), `task` (Feishu task, id `task:…`) or `todo` (created in Fairy). Older files omit it; the id prefix is the fallback.
 - `done: true` items stay in the list, so history survives. The 待办 page filters finished items itself; the home board only shows unfinished personal items and never shows finished ones.
 - `text` is plain text, one line, ≤200 characters. No markdown.
 - `updatedAt` is the last-write millisecond timestamp used for conflict resolution with the Feishu mirror. Set it on every mutation.
@@ -152,29 +153,39 @@ its credential ref, mints a tenant access token and mirrors by `id`.
 
 The 待办 page's 「授权并同步」 starts Feishu OAuth v3. The callback is
 `https://deeplab.icu/ds/fairy-skin/feishu-oauth/callback`; the app config now
-whitelists it and requests only:
+whitelists it and requests:
 
 ```
 calendar:calendar.event:create calendar:calendar.event:update
-calendar:calendar.event:delete calendar:calendar:read offline_access
+calendar:calendar.event:delete calendar:calendar:read
+task:task:read task:task:write offline_access
 ```
 
-- `GET /fairy-skin/feishu-calendar` reports authorization and last sync.
-- `POST /fairy-skin/feishu-calendar/pull` imports all confirmed primary-calendar
-  events (classes included) as personal todos. Ids are stable (`cal:<event_id>`);
-  imported events stay calendar-owned, so sync never reshapes or deletes them.
+- `GET /fairy-skin/feishu-calendar` reports authorization, `taskScope`,
+  `taskWriteScope` and the last schedule/task pulls.
+- `POST /fairy-skin/feishu-calendar/pull` imports all confirmed readable-calendar
+  events (classes included) as **时间安排** (`kind:"schedule"`, ids
+  `cal:<event_id>`) and every incomplete task assigned to me as a personal todo
+  (`kind:"task"`, id `task:<guid>`). Imported rows stay remote-owned, so sync
+  never reshapes or deletes the underlying event/task.
 - `POST /fairy-skin/feishu-calendar` manually syncs only open dated **personal**
-  todos with the user's primary calendar as private all-day events. Project
+  Fairy todos with the user's primary calendar as private all-day events
+  (schedule and task rows are never pushed). Project
   nodes stay in Bitable and are removed from the personal calendar if they
   were mirrored there by an older build. It pulls Feishu date/title
   edits when the local todo has not changed since the last push, and pushes
   local changes otherwise. Completed/deleted items remove their events; an
   event deleted or cancelled in Feishu deletes the local todo and is never
   recreated.
+- Ticking a `task:` row writes completion back to Feishu
+  (`PATCH /task/v2/tasks/{guid}`, `completed_at` ms or `"0"` to reopen), then
+  updates the local store. Without `task:task:write` it stays a local tick.
 - Access and refresh tokens live in DSH's credential record
   `fairy-skin/feishu-calendar`, never in `feishu.json` or the browser.
-- `GET /fairy-skin/todos.ics` remains the no-OAuth fallback and also exports
-  personal todos only.
+- `GET /fairy-skin/todos.ics` remains the no-OAuth fallback: it exports
+  Fairy-owned and Feishu-task rows, never schedule rows.
+- Overdue personal rows (unfinished, due before today) are not listed on the
+  home board or the 待办 page.
 
 Writing to a personal calendar is user-authorized work: only the user can
 complete the consent step. The app's tenant token is not used for Calendar V4.

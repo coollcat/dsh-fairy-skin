@@ -19,13 +19,15 @@ import {
   calendarEventClock,
   calendarFingerprint,
   calendarRemoteFields,
-  eventCreatedAt,
   eventUpdatedAt,
+  completeFeishuTask,
   installFeishuCalendar,
   isRecurringEvent,
   isMissingEventError,
   repairImportedFlags,
   resolveCalendarConflict,
+  taskDone,
+  taskRow,
 } from '../lib/feishu-calendar.js';
 import { callRoute, createHostCtx, withTempHome } from './support/host-test.mjs';
 import { readHomeStore, updateHomeStore } from '../lib/home.js';
@@ -213,7 +215,6 @@ test('local todo gone → delete mirrored event', () => {
 
 test('create_time is creation, not an update clock', () => {
   assert.equal(eventUpdatedAt({ create_time: '1796000060' }), 0);
-  assert.equal(eventCreatedAt({ create_time: '1796000060' }), T + 60_000);
 });
 
 test('Feishu not-found codes are a reconciliation input, not a sync failure', () => {
@@ -259,6 +260,23 @@ test('isRecurringEvent only flags series masters', () => {
   assert.equal(isRecurringEvent({ recurrence: 'FREQ=WEEKLY', is_exception: true }), false);
 });
 
+test('a Feishu task becomes a todo row with its due date and clock', () => {
+  // 2026-12-07 08:10 Asia/Shanghai
+  const timestamp = String(Date.UTC(2026, 11, 7, 0, 10));
+  const row = taskRow({ guid: 'g-1', summary: '交周报', due: { timestamp, is_all_day: false } });
+  assert.deepEqual(row, { id: 'task:g-1', text: '交周报', due: '2026-12-07', at: '08:10', done: false });
+  // An all-day task is a date, never a clock.
+  assert.deepEqual(taskRow({ guid: 'g-2', summary: '报销', due: { timestamp, is_all_day: true } }), {
+    id: 'task:g-2', text: '报销', due: '2026-12-07', at: '', done: false,
+  });
+  // No due date, no title, no guid: an undated row, a placeholder title, or nothing.
+  assert.deepEqual(taskRow({ guid: 'g-3' }), { id: 'task:g-3', text: '(无标题任务)', due: '', at: '', done: false });
+  assert.equal(taskRow({ summary: '没有 guid' }), null);
+  assert.equal(taskDone({ completed_at: '1796000000000' }), true);
+  assert.equal(taskDone({ completed_at: '0', status: 'todo' }), false);
+  assert.equal(taskDone({ status: 'done' }), true);
+});
+
 // ------------------------------------------------------------ explicit-sync audit
 test('no timer/automatic push exists in the calendar module', () => {
   assert.doesNotMatch(source, /setInterval|setTimeout/, 'calendar module must not schedule itself');
@@ -277,16 +295,17 @@ test('syncCalendarNow actually branches on resolveCalendarConflict', () => {
   assert.match(source, /isMissingEventError\(error\)/);
 });
 
-test('imported rows are only minted by the pull path, never by sync', () => {
-  // One site: the pull mapping. A second `imported: true` would mean sync can
+test('imported rows are only minted by the pull paths, never by sync', () => {
+  // Two sites: the calendar pull mapping and the task pull row. Sync must never
   // flip a Fairy-owned mapping (the bug that froze "预约牙医").
-  assert.equal((source.match(/imported: true/g) || []).length, 1);
+  assert.equal((source.match(/imported: true/g) || []).length, 2);
   assert.match(source, /const imported = !previous \|\| Boolean\(previous\.imported\)/);
 });
 
 // --------------------------------------------------------------- route-level run
-function feishuMock(seed = [], instances = {}) {
+function feishuMock(seed = [], instances = {}, tasks = []) {
   const state = new Map(seed.map((event) => [event.event_id, event]));
+  const taskState = new Map(tasks.map((task) => [task.guid, task]));
   const calls = [];
   let created = 0;
   let hook = null;
@@ -299,6 +318,17 @@ function feishuMock(seed = [], instances = {}) {
     calls.push({ method, href, body });
     if (href.includes('/oauth/v3/token')) {
       return { json: async () => ({ code: 0, access_token: 'token', refresh_token: 'refresh', expires_in: 7200 }) };
+    }
+    if (href.includes('/task/v2/tasks')) {
+      if (method === 'GET') {
+        return { json: async () => ({ code: 0, data: { items: [...taskState.values()], has_more: false } }) };
+      }
+      if (method === 'PATCH') {
+        const guid = decodeURIComponent(href.match(/\/task\/v2\/tasks\/([^/?]+)/)[1]);
+        const task = { ...taskState.get(guid), ...body.task };
+        taskState.set(guid, task);
+        return { json: async () => ({ code: 0, data: { task } }) };
+      }
     }
     if (!href.includes('/open-apis/calendar/v4/')) throw new Error(`unexpected fetch ${method} ${href}`);
     if (method === 'GET' && href.includes('/calendar/v4/calendars?')) {
@@ -352,7 +382,7 @@ function feishuMock(seed = [], instances = {}) {
   };
   // `instances` is live: a test can add a series after the mock was built.
   return {
-    state, calls, instances, created: () => created,
+    state, calls, instances, taskState, created: () => created,
     setHook: (fn) => { hook = fn; },
     setTruncated: (value) => { truncated = value === true; },
   };
@@ -427,8 +457,10 @@ async function runRouteTest() {
     let result = await sync();
     assert.equal(result.ok, true);
     assert.equal(result.created, 2);
-    assert.equal(result.skipped, 1, 'imported row skipped');
-    assert.equal(result.total, 3);
+    // The imported schedule row is not a push candidate at all: it is not even
+    // counted in `total`, so a calendar import can never be rewritten.
+    assert.equal(result.skipped, 0, 'imported row skipped');
+    assert.equal(result.total, 2);
     assert.equal(count(callsSince(mark), 'POST'), 2);
     assert.equal(count(callsSince(mark), 'GET', '/events/evt-'), 0, 'no detail GET before first create');
     assert.equal(result.imported, 0, 'the seed event is already imported');
@@ -518,7 +550,7 @@ async function runRouteTest() {
     // 7. Imported row is skipped without even reading it.
     mark = mock.calls.length;
     result = await sync();
-    assert.equal(result.skipped >= 1, true);
+    assert.equal(result.skipped, 0);
     assert.equal(callsSince(mark).some((call) => call.href.includes('evt-imported')), false);
 
     // 8. A concurrent owner write during a sync must survive: the sync used to
@@ -807,5 +839,83 @@ async function runPullTest() {
 await runPullTest();
 passed += 1;
 console.log(`ok ${passed} - route: pull retires deleted events, expands series, keeps the clock, leaves imported rows alone`);
+
+async function runTaskTest() {
+  await withTempHome('fairy-task-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    const homeFile = path.join(dir, 'home.json');
+    const configFile = path.join(dir, 'feishu.json');
+    const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+    const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const t0 = Date.now() - 120_000;
+    write(homeFile, {
+      personal: [
+        { id: 'task:g-old', text: '飞书里已完成的任务', done: false, due: beijingDate(1), kind: 'task', imported: true, createdAt: t0, updatedAt: t0 },
+        { id: 'todo-keep', text: 'Fairy 自己的待办', done: false, due: beijingDate(2), createdAt: t0, updatedAt: t0 },
+      ],
+    });
+    write(configFile, { calendarId: 'cal-1' });
+    const due = atSeconds(1, 9, 30) + '000';
+    const mock = feishuMock([], {}, [
+      { guid: 'g-1', summary: '交周报', due: { timestamp: due, is_all_day: false }, completed_at: '0', status: 'todo' },
+      { guid: 'g-2', summary: '报销', completed_at: '0', status: 'todo' },
+    ]);
+    const routes = [];
+    const ctx = createHostCtx({
+      services: {
+        credentials: credentials({
+          appId: 'cli-test',
+          domain: 'feishu',
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          expiresAt: Date.now() + 3600_000,
+          refreshExpiresAt: Date.now() + 86400_000,
+          scope: 'calendar:calendar:read task:task:read task:task:write',
+        }),
+      },
+    });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const pullRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar/pull');
+    const pull = async () => JSON.parse((await callRoute(pullRoute, { method: 'POST' })).payload);
+    const rows = () => read(homeFile).personal;
+
+    // 1. Incomplete tasks are imported (dated and undated), a task finished in
+    //    Feishu leaves, and a Fairy todo is never touched by the task pass.
+    let result = await pull();
+    assert.equal(result.ok, true);
+    assert.equal(result.tasks.ok !== false, true);
+    assert.equal(result.tasks.created, 2);
+    assert.equal(result.tasks.removed, 1);
+    const first = rows().find((row) => row.id === 'task:g-1');
+    assert.equal(first.kind, 'task');
+    assert.equal(first.imported, true);
+    assert.equal(first.due, beijingDate(1));
+    assert.equal(first.at, '09:30');
+    assert.ok(rows().some((row) => row.id === 'task:g-2' && row.due === ''), 'undated tasks still sync');
+    assert.equal(rows().some((row) => row.id === 'task:g-old'), false, 'a task completed in Feishu leaves');
+    assert.ok(rows().some((row) => row.id === 'todo-keep'), 'Fairy todos are untouched');
+
+    // 2. The mapping is stable: a second pull changes nothing.
+    result = await pull();
+    assert.equal(result.tasks.created, 0);
+    assert.equal(result.tasks.updated, 0);
+    assert.equal(result.tasks.removed, 0);
+
+    // 3. Completion is written back; reopen uses the documented "0".
+    const mark = mock.calls.length;
+    await completeFeishuTask(ctx, 'task:g-1', true);
+    let patches = mock.calls.slice(mark).filter((call) => call.method === 'PATCH');
+    assert.equal(patches.length, 1);
+    assert.match(patches[0].body.task.completed_at, /^\d+$/);
+    assert.deepEqual(patches[0].body.update_fields, ['completed_at']);
+    await completeFeishuTask(ctx, 'task:g-1', false);
+    patches = mock.calls.slice(mark).filter((call) => call.method === 'PATCH');
+    assert.equal(patches[1].body.task.completed_at, '0');
+  });
+}
+await runTaskTest();
+passed += 1;
+console.log(`ok ${passed} - route: Feishu tasks import, retire and write back completion`);
 
 console.log(`\n${passed} checks passed`);

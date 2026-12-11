@@ -152,8 +152,7 @@
         // keyboard. Lift the seat by exactly the covered height. Keying the
         // lift on a root attribute (not on a per-workspace node) makes a
         // freshly mounted workspace inherit it on its first frame.
-        let coarse = false;
-        try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (error) { /* ignore */ }
+        const coarse = coarsePointer();
         const layoutHeight = window.innerHeight;
         const visibleHeight = vv && vv.height ? vv.height : layoutHeight;
         const offsetTop = vv && vv.offsetTop ? vv.offsetTop : 0;
@@ -194,7 +193,7 @@
         if (viewportSyncHook) viewportSyncHook();
       };
       syncViewport();
-      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      if (coarsePointer()) {
         // Some tablet browsers report the large viewport on first paint. A
         // synthetic resize makes the host recompute its 100dvh layout, but it
         // forces a full relayout, so only do it when the viewport really
@@ -326,9 +325,6 @@
       document.addEventListener('keydown', markInteraction, true);
       track(() => document.removeEventListener('pointerdown', markInteraction, true));
       track(() => document.removeEventListener('keydown', markInteraction, true));
-      const coarsePointer = () => {
-        try { return window.matchMedia('(pointer: coarse)').matches; } catch (error) { return false; }
-      };
       const closeIdleComposerFocus = () => {
         if (!coarsePointer() || userInteracted || commandFocusActive) return;
         const active = document.activeElement;
@@ -500,6 +496,31 @@
         earlySheet.href = sheetHref;
       }
       ROOT.setAttribute('data-fairy-boot', earlyRev === cssRev ? 'early' : 'client');
+
+      // The effect half of the sheet (animations, transitions, compositing) is
+      // its own immutable resource. The head script fetches it only for the
+      // full-effects tier; this keeps a runtime tier change (or a missing head
+      // link after HMR) in step, so low power never downloads or matches it.
+      const fxRev = '__FAIRY_FX_CSS_REV__';
+      const fxHref = '/fairy-skin/early-fx.css?v=' + fxRev;
+      const syncFxSheet = (level) => {
+        let sheet = document.getElementById('fairy-early-fx');
+        if (level !== 'full') {
+          if (sheet) sheet.remove();
+          return;
+        }
+        if (!sheet) {
+          sheet = document.createElement('link');
+          sheet.id = 'fairy-early-fx';
+          sheet.rel = 'stylesheet';
+          sheet.href = fxHref;
+          document.head.appendChild(sheet);
+          return;
+        }
+        let rev = '';
+        try { rev = new URL(sheet.href, location.href).searchParams.get('v') || ''; } catch (error) { rev = ''; }
+        if (rev !== fxRev) sheet.href = fxHref;
+      };
 
       // ambient paint layer ───────────────────────────────────────────────
       const bg = document.createElement('div');
@@ -805,6 +826,7 @@
         const nextFx = low ? 'low' : 'full';
         const prevFx = ROOT.getAttribute('data-fairy-fx');
         setAttrIf(ROOT, 'data-fairy-fx', nextFx);
+        syncFxSheet(nextFx);
         if (prevFx !== nextFx && typeof onFxChange === 'function') onFxChange(nextFx);
       };
       // Assigned once the effects wiring exists (the function is hoisted but
@@ -2157,6 +2179,10 @@
         const hero = q('.fairy-hero'); const eye = q('.fairy-hero-eye');
         const composer = q('[data-fairy-composer]');
         if (!hero || !eye || !composer) return;
+        // One measurement for both the horizontal alignment and the vertical
+        // lift: the shift below only moves `left`, never the top or height the
+        // lift reads, so a second rect read would only force another layout.
+        const eyeRect = eye.getBoundingClientRect();
         // Align the eye horizontally to the gap between the two home cards.
         // The eye follows the hero centre (viewport), while the board is a
         // narrower centred column — so without this it sits right of the gap.
@@ -2164,9 +2190,15 @@
           const leftCard = q('.fairy-home-col-left .fairy-home-panel');
           const rightCard = q('.fairy-home-col-right .fairy-home-panel');
           if (leftCard && rightCard) {
-            const eyeNow = eye.getBoundingClientRect();
-            const shiftX = Math.round((leftCard.getBoundingClientRect().right + rightCard.getBoundingClientRect().left) / 2 - (eyeNow.left + eyeNow.width / 2));
-            ROOT.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
+            // The eye carries the previous shift in its `left`, so subtract it
+            // before deriving the target: reading the shifted rect made every
+            // pass compute the residual (s' = d - s) and flip the sign, which
+            // jittered the hero 9px left and right on each refresh.
+            const applied = parseFloat(ROOT.style.getPropertyValue('--fairy-eye-shift-x')) || 0;
+            const baseCenter = eyeRect.left + eyeRect.width / 2 - applied;
+            const target = (leftCard.getBoundingClientRect().right + rightCard.getBoundingClientRect().left) / 2;
+            const shiftX = Math.round(target - baseCenter);
+            if (shiftX !== Math.round(applied)) ROOT.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
           } else ROOT.style.removeProperty('--fairy-eye-shift-x');
         } else ROOT.style.removeProperty('--fairy-eye-shift-x');
         const body = q('.wSkVaW_scrollBody') || q('.pXSMma_root');
@@ -2180,8 +2212,7 @@
         // The hero itself carries the translate, so remove the previous lift
         // arithmetically instead of writing 0 and forcing a layout readback.
         const previousLift = parseFloat(ROOT.style.getPropertyValue('--fairy-hero-lift')) || 0;
-        const er = eye.getBoundingClientRect();
-        const baseCenter = er.top + er.height / 2 - previousLift;
+        const baseCenter = eyeRect.top + eyeRect.height / 2 - previousLift;
         const lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
         // Deadband: sub-pixel rounding used to flip the lift between N and N±1
         // on every runValues pass, which read as the hero twitching by a pixel.
@@ -2220,10 +2251,7 @@
       const chatWidthGripsAllowed = () => {
         if (ROOT.hasAttribute('data-fairy-compact')) return false;
         if (window.innerWidth <= 600) return false;
-        try {
-          if (window.matchMedia('(pointer: coarse)').matches) return false;
-          if (window.matchMedia('(hover: none)').matches) return false;
-        } catch (error) { /* no matchMedia: fall through to the width test */ }
+        if (coarsePointer() || noHoverPointer()) return false;
         // Keep the grips while dragging even past the budget, so the handle
         // cannot vanish under the pointer mid-gesture; the next pass decides.
         if (!widthDragging && chatWidthRoom() < CHAT_GRIP_EDGE_BUDGET) return false;
@@ -3047,8 +3075,7 @@
           // Tablets get a shorter ceiling: a 1112-tall viewport allowed a 340px
           // editor, which swallows half the conversation. Coarse-pointer wide
           // screens cap at 240 (≈30% of the viewport), desktop keeps 340/42%.
-          const coarseWide = () => typeof matchMedia === 'function'
-            && matchMedia('(pointer: coarse) and (min-width: 721px)').matches;
+          const coarseWide = () => coarsePointer() && window.innerWidth > 720;
           const maxHeight = () => {
             const cap = coarseWide() ? 240 : 340;
             const ratio = coarseWide() ? 0.30 : 0.42;
@@ -3251,44 +3278,32 @@
       let frameSessionId;
       const activeSessionId = () => {
         if (frameSessionActive && frameSessionReady) return frameSessionId;
-        let id = visibleSessionId();
-        if (!id) {
-          try {
-            const sessions = ctx.get('sessions');
-            const byId = sessions?.list?.getSnapshot?.()?.byId || {};
-            const items = Object.values(byId);
-            const main = items.find((item) => item && !item.blank && (item.retainedBy?.mainView || 0) > 0)
-              || items.find((item) => item && (item.retainedBy?.mainView || 0) > 0);
-            id = main?.id;
-          } catch (error) { id = undefined; }
-        }
+        const id = visibleSessionId() || fairyMainViewSessionId();
         if (frameSessionActive) { frameSessionReady = true; frameSessionId = id; }
         return id;
       };
-      const readContextInfo = () => {
-        const sessionId = activeSessionId();
-        let pressure; let breakdown; let usage = null;
+      /**
+       * One projection value for a Session: the live face first, then the
+       * list's cached values for a Session whose Agent is not resident (a
+       * passively opened conversation). Undefined when neither source has it.
+       */
+      const projectionValue = (sessionId, key) => {
+        if (!sessionId) return undefined;
         try {
           const sessions = ctx.get('sessions');
-          const binding = sessionId && sessions && sessions.binding && sessions.binding(sessionId);
-          const projections = binding && binding.session && binding.session.projections;
-          if (projections && typeof projections.faceOf === 'function') {
-            pressure = projections.faceOf('contextPressure').getSnapshot();
-            breakdown = projections.faceOf('contextBreakdown').getSnapshot();
-          }
-          if (pressure === undefined) {
-            const cached = sessions?.list?.getSnapshot?.()?.projectionsBySession?.[sessionId]?.values;
-            pressure = cached && cached.contextPressure;
-            breakdown = breakdown || (cached && cached.contextBreakdown);
-          }
-          try {
-            if (binding && binding.session && binding.session.projections && typeof binding.session.projections.faceOf === 'function') {
-              const face = binding.session.projections.faceOf('tokenUsage');
-              const snap = face && typeof face.getSnapshot === 'function' ? face.getSnapshot() : null;
-              if (snap && typeof snap === 'object') usage = snap;
-            }
-          } catch (error) { /* older hosts may not expose tokenUsage */ }
-        } catch (error) { /* fall through */ }
+          const face = sessions?.binding?.(sessionId)?.session?.projections?.faceOf?.(key);
+          const live = face && typeof face.getSnapshot === 'function' ? face.getSnapshot() : undefined;
+          if (live != null) return live;
+          const cached = sessions?.list?.getSnapshot?.()?.projectionsBySession?.[sessionId]?.values;
+          return cached ? cached[key] : undefined;
+        } catch (error) { return undefined; }
+      };
+      const readContextInfo = () => {
+        const sessionId = activeSessionId();
+        const pressure = projectionValue(sessionId, 'contextPressure');
+        const breakdown = projectionValue(sessionId, 'contextBreakdown');
+        const usageSnap = projectionValue(sessionId, 'tokenUsage');
+        const usage = usageSnap && typeof usageSnap === 'object' ? usageSnap : null;
         const used = pressure && (pressure.projectedTokens ?? pressure.pressureTokens);
         const total = pressure && pressure.contextWindow;
         if (typeof used === 'number' && typeof total === 'number' && total > 0) {
@@ -3306,21 +3321,8 @@
       // projection: turns/steps, model & tool wall time, and the per-step
       // first-token / decode accumulators behind the stock stats dialog.
       const readSessionStats = () => {
-        const sessionId = activeSessionId();
-        try {
-          const sessions = ctx.get('sessions');
-          const binding = sessionId && sessions && sessions.binding && sessions.binding(sessionId);
-          const projections = binding && binding.session && binding.session.projections;
-          if (projections && typeof projections.faceOf === 'function') {
-            const face = projections.faceOf('sessionStats');
-            const snap = face && typeof face.getSnapshot === 'function' ? face.getSnapshot() : null;
-            if (snap && typeof snap === 'object') return snap;
-          }
-          const cached = sessions?.list?.getSnapshot?.()?.projectionsBySession?.[sessionId]?.values;
-          const stats = cached && cached.sessionStats;
-          if (stats && typeof stats === 'object') return stats;
-        } catch (error) { /* older hosts may not expose sessionStats */ }
-        return null;
+        const stats = projectionValue(activeSessionId(), 'sessionStats');
+        return stats && typeof stats === 'object' ? stats : null;
       };
       const readContext = () => { const info = readContextInfo(); return info && info.pct != null ? info.pct : null; };
 
@@ -3338,18 +3340,9 @@
           const sessions = ctx.get('sessions');
           const listed = sessions?.list?.getSnapshot?.()?.byId?.[sessionId];
           if (listed?.origin === 'subagent') return { sessionId, available: false, enabled: false };
-          const binding = sessions?.binding?.(sessionId);
-          const face = binding?.session?.projections?.faceOf?.('agentTeam');
-          let snap = face && typeof face.getSnapshot === 'function' ? face.getSnapshot() : null;
-          if (!snap || typeof snap.enabled !== 'boolean') {
-            const cached = sessions?.list?.getSnapshot?.()?.projectionsBySession?.[sessionId]?.values?.agentTeam;
-            if (cached && typeof cached.enabled === 'boolean') snap = cached;
-          }
-          if (snap && typeof snap.enabled === 'boolean') {
-            available = true;
-            enabled = snap.enabled;
-          }
         } catch (error) { /* projection may not be mounted yet */ }
+        const snap = projectionValue(sessionId, 'agentTeam');
+        if (snap && typeof snap.enabled === 'boolean') { available = true; enabled = snap.enabled; }
         if (teamSeen && teamSeen.sessionId !== sessionId) teamSeen = null;
         if (teamSeen && teamSeen.sessionId === sessionId) {
           if (available && enabled === teamSeen.enabled) teamSeen = null;
@@ -3561,8 +3554,7 @@
         // card still needs the right layout, otherwise a tablet can flash the
         // native arrow under the wing.
         const compact = ROOT.hasAttribute('data-fairy-compact');
-        const tabletTouch = !compact && window.innerWidth > 720
-          && (((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
+        const tabletTouch = !compact && window.innerWidth > 720 && touchPointer();
         const mode = tabletTouch ? 'fairy' : 'native';
         setAttrIf(card, 'data-fairy-send-mode', mode);
         if (!primaries.length) return;
@@ -3832,8 +3824,8 @@
       // Round 3 (#5): the idle blink/glance loop is a full-effects feature.
       // Low power never starts a timer; high effects wait for data-fairy-perf
       // ="ready" so the first frames stay quiet.
-      const fxFull = () => ROOT.getAttribute('data-fairy-fx') === 'full';
-      const fxLive = () => fxFull() && ROOT.getAttribute('data-fairy-perf') === 'ready';
+      const fxLive = () => ROOT.getAttribute('data-fairy-fx') === 'full'
+        && ROOT.getAttribute('data-fairy-perf') === 'ready';
       const canBlink = () => fairySettings.eye !== false && fxLive() && !document.hidden && !busyPhase() && !['close', 'half'].includes(eyeNode()?.getAttribute('data-lid') || '');
       const doBlink = () => {
         if (!canBlink()) return;
@@ -4046,7 +4038,7 @@
           syncEye();
           if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
           ensureSettingsBack();
-          if (!composerKicked && composerCard && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+          if (!composerKicked && composerCard && coarsePointer()) {
             composerKicked = true;
             composerKickTimer = window.setTimeout(() => {
               syncViewport();
@@ -4200,7 +4192,7 @@
           if (!version || !Number.isFinite(version.ms) || !Number.isFinite(version.size)) { liveReadAt = 0; return; }
           // This endpoint's ms is the observation time, not the log mtime.
           // A nonempty log with the same byte size needs no repeat ACK.
-          const key = sessionId + ':' + (version.size > 0 ? 'size:' + version.size : 'empty:' + version.ms);
+          const key = sessionId + ':' + versionKey(version);
           if (key === liveReadKey) return;
           const result = await fairyHomeAct({ op: 'seen', sessionId, version, reply: 'ack' });
           if (current() && result?.ok === true) liveReadKey = key;

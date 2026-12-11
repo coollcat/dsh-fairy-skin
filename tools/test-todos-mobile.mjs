@@ -34,9 +34,9 @@ const WORKSPACE_OPTIONS = ['dsh-fairy-skin', `空白工作区 · ${EMPTY_WORKSPA
 const TODAY = '2026-11-30';
 const TOMORROW = '2026-12-01';
 const YESTERDAY = '2026-11-29';
-const BASE_PERSONAL = 6;
-const BASE_TOTAL = 7;      // after the batch write (5 visible + 2)
-const BASE_VISIBLE = 5;     // 4 personal reminders + 1 project row; history stays folded
+const BASE_PERSONAL = 4;   // overdue rows are not listed at all
+const BASE_TOTAL = 5;
+const BASE_VISIBLE = 5;     // 4 personal rows + 1 project row
 const HOME_FIXTURE = {
   ok: true,
   today: TODAY,
@@ -409,8 +409,8 @@ function assertPageGeometry(geometry, width, mobile, expected) {
   assert.equal(geometry.groups.length, expected.groups, `${width}px must render ${expected.groups} day groups`);
   assert.equal(geometry.projects.length, expected.projects ?? 1,
     `${width}px must render ${expected.projects ?? 1} project block(s)`);
-  // Four now: calendar push, calendar import, .ics export, Bitable push.
-  assert.equal(geometry.integrations.length, 4, `${width}px must expose both calendar actions, ics and bitable`);
+  // Two now: one Feishu sync (push + import) and the Bitable push.
+  assert.equal(geometry.integrations.length, 2, `${width}px must expose exactly the two sync actions`);
   // Five now: 全部 / 今天 / 未完成 / 已完成 / 无日期 (project rows may have no date).
   assert.equal(geometry.filterButtons.length, 5, `${width}px must retain all five filters`);
   for (const node of geometry.controls) {
@@ -479,7 +479,7 @@ async function verifyHomeSessionScroll(page, width, touch) {
   }
 }
 
-/** R4/R6: personal home board = yesterday overdue + today + tomorrow only. */
+/** R4/R6: personal home board = today + tomorrow; overdue is never shown. */
 async function verifyHomeBuckets(page) {
   const buckets = await page.locator('.fairy-home-cal-day').evaluateAll((nodes) => nodes.map((node) => ({
     key: node.getAttribute('data-day'),
@@ -490,25 +490,23 @@ async function verifyHomeBuckets(page) {
       due: row.querySelector('.fairy-home-due')?.textContent.trim() || '',
     })),
   })));
-  assert.deepEqual(buckets.map((bucket) => bucket.key), ['over', 'today', 'tomorrow'],
-    'the home board may only contain the overdue/today/tomorrow buckets');
-  assert.deepEqual(buckets.map((bucket) => bucket.label), ['逾期', '今天', '明天'],
-    'bucket labels must match the three actionable days');
-  assert.deepEqual(buckets[0].items.map((item) => item.text), ['逾期一天待办'],
-    'only yesterday belongs in 逾期');
-  assert.deepEqual(buckets[1].items.map((item) => item.text), ['提交移动端适配验收', 'Agent 自动整理的待办'],
+  assert.deepEqual(buckets.map((bucket) => bucket.key), ['today', 'tomorrow'],
+    'the home board may only contain today and tomorrow: overdue rows are hidden');
+  assert.deepEqual(buckets.map((bucket) => bucket.label), ['今天', '明天'],
+    'bucket labels must match the two shown days');
+  assert.deepEqual(buckets[0].items.map((item) => item.text), ['提交移动端适配验收', 'Agent 自动整理的待办'],
     'today must include unfinished personal rows in created order');
-  assert.deepEqual(buckets[2].items.map((item) => item.text), ['准备明日验收材料']);
-  assert.equal(buckets[1].items[1].agent, 'Agent', 'agent-authored rows must carry the Agent badge');
+  assert.deepEqual(buckets[1].items.map((item) => item.text), ['准备明日验收材料']);
+  assert.equal(buckets[0].items[1].agent, 'Agent', 'agent-authored rows must carry the Agent badge');
 
   const home = page.locator('.fairy-home');
   const homeText = await home.innerText();
-  assert.doesNotMatch(homeText, /更早的逾期只留待办页/, 'older overdue rows stay on the todo page');
+  assert.doesNotMatch(homeText, /逾期一天待办|更早的逾期只留待办页/, 'overdue rows are hidden, not bucketed');
   assert.doesNotMatch(homeText, /整理回归截图/, 'completed rows stay off the home board');
-  // Personal rows are calendar reminders: the panel reports the today/tomorrow
+  // Personal rows are schedule and todo entries: the panel reports the today/tomorrow
   // count and must never invent a done/total ratio.
-  assert.match(await page.locator('.fairy-home-cal-panel .fairy-home-head').innerText(), /条提醒 · 近三天$/,
-    'personal panel counts reminders, not completion');
+  assert.match(await page.locator('.fairy-home-cal-panel .fairy-home-head').innerText(), /条 · 今天与明天$/,
+    'personal panel counts entries, not completion');
   assert.doesNotMatch(await page.locator('.fairy-home-cal-panel .fairy-home-head').innerText(), /\d+\/\d+/,
     'no done/total ratio for reminders');
   assert.equal(await page.locator('.fairy-home-todo button').count(), 0, 'todo rows must complete via checkbox, not a row ✓ button');
@@ -568,7 +566,7 @@ async function verifyHomeEntries(page, width, touch) {
     `${width}px project entry must not inherit the personal due date`);
   await assertSingleForm(projectDialog);
   await assertEscapeClosesAndRestoresFocus(page, projectDialog, project);
-  results.homeEntries.push({ width, buckets: 3, noTree: true, agentBadge: true, emptyWorkspace: EMPTY_WORKSPACE });
+  results.homeEntries.push({ width, buckets: 2, noTree: true, agentBadge: true, emptyWorkspace: EMPTY_WORKSPACE });
 }
 
 async function waitForFilterCount(page, count) {
@@ -646,8 +644,8 @@ async function verifyWrites(page, failWrites) {
   // under the selected workspace with the selected date.
   await page.waitForFunction((count) => document.querySelectorAll('.fairy-ag-row').length === count, BASE_VISIBLE + 2);
   // Header reports the two sources separately: project done/total, then reminders.
-  assert.match(await page.locator('.fairy-ag-title').innerText(), /项目 0\/3 · 今天 2 条 · 逾期 2 条 · 提醒 6/,
-    'header must count project rows and reminders apart');
+  assert.match(await page.locator('.fairy-ag-title').innerText(), /项目 0\/3 · 今天 2 条 · 时间安排 2 条 · 待办 2 条/,
+    'header must count project rows, schedule and todos apart');
   assert.equal(await page.locator('.fairy-ag-row.is-personal').count(), 4,
     'the batch must not leak into the personal reminders');
   const emptyGroup = page.locator('.fairy-ag-proj[data-project="' + EMPTY_WORKSPACE + '"]');
@@ -701,7 +699,7 @@ async function verifyDeleteAndIntegrations(page, calendarRequests, feishuRequest
   assert.equal(await personalRows.locator('.fairy-ag-del').count(), 2,
     'calendar-owned rows must not offer delete; the two Fairy-owned ones do');
   assert.match(await page.locator('.fairy-ag-row.is-personal').filter({ hasText: '提交移动端适配验收' })
-    .locator('.fairy-ag-owned').innerText(), /日历/, 'imported rows carry a calendar badge');
+    .locator('.fairy-ag-owned').innerText(), /日程/, 'imported rows carry a schedule badge');
 
   // Project rows keep both, and delete must still send the existing payload.
   const projectRow = page.locator('.fairy-ag-proj .fairy-ag-row')
@@ -711,8 +709,8 @@ async function verifyDeleteAndIntegrations(page, calendarRequests, feishuRequest
   assert.deepEqual(removed, { op: 'remove', scope: 'project', project: 'dsh-fairy-skin', id: 'project-open' },
     'project delete must send the existing remove payload');
   await waitForFilterCount(page, 6);
-  assert.match(await page.locator('.fairy-ag-title').innerText(), /项目 0\/2 · 今天 2 条 · 逾期 2 条 · 提醒 6/,
-    'header must drop the deleted project row and keep the reminder count');
+  assert.match(await page.locator('.fairy-ag-title').innerText(), /项目 0\/2 · 今天 2 条 · 时间安排 2 条 · 待办 2 条/,
+    'header must drop the deleted project row and keep the personal counts');
 
   // 已完成 still filters; the only completed row is a calendar-owned reminder,
   // so it renders ticked, with no delete button to remove it from Fairy.
@@ -722,17 +720,16 @@ async function verifyDeleteAndIntegrations(page, calendarRequests, feishuRequest
     'a completed calendar event must stay undeletable');
   await page.getByRole('button', { name: '全部', exact: true }).click();
   await waitForFilterCount(page, 6);
-  // Day groups carry personal reminders only: today, tomorrow and the undated
-  // row; the two past days stay folded inside 历史.
+  // Day groups carry personal rows only: today, tomorrow and the undated row.
+  // The two overdue fixture rows are hidden, so no history block is rendered.
   assert.equal(await page.locator('.fairy-ag-day').count(), 3, 'personal days plus the undated block');
+  assert.equal(await page.locator('.fairy-ag-history').count(), 0, 'hidden overdue leaves no history block');
 
   const beforeCalendar = calendarRequests.length;
-  // Sync actions live behind the collapsed 「飞书同步与日历」 summary, so the
-  // page body stays about todos. Open it first, as a person would.
-  await page.locator('.fairy-todos-syncbox > summary').click();
-  // The label distinguishes the personal-calendar push from the calendar import.
-  await page.getByRole('button', { name: /同步.*日历/ }).click();
-  await page.waitForFunction(() => document.querySelector('.fairy-todos-syncstate')?.textContent.includes('日历已同步 1'));
+  // The sync box is always visible: no disclosure step hides the two actions.
+  assert.equal(await page.locator('.fairy-todos-syncbox > summary').count(), 0, 'sync box must not collapse');
+  await page.getByRole('button', { name: '同步飞书', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('.fairy-todos-syncstate')?.textContent.includes('已同步 1'));
   assert.equal(calendarRequests.length, beforeCalendar + 1, 'calendar sync must POST once');
   assert.equal(calendarRequests.at(-1).method, 'POST');
 
@@ -742,12 +739,9 @@ async function verifyDeleteAndIntegrations(page, calendarRequests, feishuRequest
     .some((node) => node.textContent.includes('已同步 2')));
   assert.equal(feishuRequests.length, beforeFeishu + 1, 'bitable sync must POST once');
   assert.equal(feishuRequests.at(-1).method, 'POST');
-  assert.equal(await page.getByRole('link', { name: '日历文件', exact: true }).getAttribute('href'), '/fairy-skin/todos.ics',
-    'ICS export link must remain available');
   results.integrations = {
     calendarPosts: calendarRequests.filter((request) => request.method === 'POST').length,
     feishuPosts: feishuRequests.filter((request) => request.method === 'POST').length,
-    icsHref: '/fairy-skin/todos.ics',
   };
   results.writes.push({ removed });
 }

@@ -55,21 +55,6 @@
       return fairyHomeFetch(body).then((next) => (next && next.ok ? next : null));
     }
 
-    /** The Conversation currently retained by the host's main view, if any. */
-    function fairyMainViewSessionId() {
-      try {
-        const sessions = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('sessions') : null;
-        const list = sessions && sessions.list && typeof sessions.list.getSnapshot === 'function'
-          ? sessions.list.getSnapshot()
-          : null;
-        const main = Object.values((list && list.byId) || {})
-          .find((row) => row && row.blank !== true && (row.retainedBy?.mainView || 0) > 0);
-        return main?.id;
-      } catch (error) {
-        return undefined;
-      }
-    }
-
     // A Session opened from the Workspace/sidebar never passes through the
     // home row click handler. The board is the only place that knows which log
     // version a Conversation had when it was rendered, so read acknowledgement
@@ -96,7 +81,7 @@
       if (!log || !Number.isFinite(log.ms)) return;
       if (!homeOpenedAt || !(log.ms < homeOpenedAt)) return;
       const previous = homeSeenRequests.get(current);
-      if (previous && !fairyVersionNewer(log, previous)) return;
+      if (previous && !logIsNewer(log, previous)) return;
       const version = { ...log, ms: Math.max(Date.now(), log.ms) };
       homeSeenRequests.set(current, version);
       fairyHomeAct({ op: 'seen', sessionId: current, version, reply: 'ack' }).then((result) => {
@@ -131,24 +116,28 @@
       }
     }
 
-    function fairyCalendarPull() {
-      try {
-        return window.fetch('/fairy-skin/feishu-calendar/pull', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: '{}',
-        }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
-      } catch (error) {
-        return Promise.resolve(null);
-      }
-    }
-
+    /**
+     * Show one Session in the main view. Returns whether a navigation owner
+     * accepted it: a board row may only be consumed as read after this
+     * succeeds, never before.
+     */
     function fairyOpenSession(id) {
       try {
         const workspace = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('uiWorkspace') : null;
-        if (workspace && typeof workspace.openSession === 'function') workspace.openSession(id);
-      } catch (error) { /* navigation is best-effort */ }
+        if (workspace && typeof workspace.openSession === 'function') {
+          workspace.openSession(id);
+          return true;
+        }
+        // Older hosts expose only the Session controller: retaining the
+        // Session as the main view is the same navigation without the
+        // Workspace layer, and the reference stays held by the host view.
+        const sessions = fairyCtx && typeof fairyCtx.get === 'function' ? fairyCtx.get('sessions') : null;
+        if (sessions && typeof sessions.retain === 'function') {
+          sessions.retain(id, { source: 'mainView' });
+          return true;
+        }
+      } catch (error) { return false; }
+      return false;
     }
 
     function fairyOpenWorkspaceNew(workspaceId) {
@@ -307,22 +296,6 @@
         return fairyRowLogMs(row);
       };
       return left - right || stamp(b) - stamp(a) || String(a.id || '').localeCompare(String(b.id || ''));
-    }
-
-    /**
-     * Did the log produce output at/after a version the owner just
-     * acknowledged? Mirrors the host cursor: known positive sizes decide;
-     * legacy/unknown sizes fall back to the timestamp.
-     */
-    function fairyVersionNewer(log, floor) {
-      const ms = Number(log && log.ms) || 0;
-      const base = Number(floor && floor.ms) || 0;
-      if (!ms) return false;
-      if (!floor) return true;
-      const size = Number(log && log.size);
-      const floorSize = Number(floor.size);
-      if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(floorSize) || floorSize <= 0) return ms > base;
-      return size > floorSize;
     }
 
     /**
@@ -604,7 +577,7 @@
           if (!row || typeof row.id !== 'string') return false;
           const floor = seenFloor.current.get(row.id);
           if (!floor) return true;
-          if (!fairyVersionNewer(row.log || { ms: row.updatedAt || 0 }, floor)) return false;
+          if (!logIsNewer(row.log || { ms: row.updatedAt || 0 }, floor)) return false;
           seenFloor.current.delete(row.id);
           return true;
         });
@@ -769,13 +742,13 @@
       const sessionTotal = sessionGroups.reduce((sum, group) => sum + group.list.length, 0);
       const sessionUnread = sessionGroups.reduce((sum, group) => sum + group.list.filter((row) => row.unread === true).length, 0);
       const sessionRunning = sessionGroups.reduce((sum, group) => sum + group.list.filter((row) => fairyRowRunning(row)).length, 0);
-      // Personal board = yesterday's overdue + today + tomorrow, unfinished
-      // only. Older overdue and completed rows stay on the 待办 page.
+      // Personal board = today + tomorrow, unfinished only. Overdue rows are
+      // not shown at all: a schedule that already happened is not a todo, and
+      // the owner asked for the red past pile to disappear.
       const tomorrow = personalTomorrow;
-      const yesterday = fairyDateOffset(today, -1);
-      const openPersonal = ordered(personalAll).filter((item) => !item.done && item.due);
+      const openPersonal = ordered(personalAll)
+        .filter((item) => !item.done && item.due && item.due >= today);
       const personalBuckets = [
-        { key: 'over', label: '逾期', hint: '仅昨天', items: openPersonal.filter((item) => item.due === yesterday) },
         { key: 'today', label: '今天', hint: today.slice(5).replace('-', '/'), items: openPersonal.filter((item) => item.due === today) },
         { key: 'tomorrow', label: '明天', hint: tomorrow.slice(5).replace('-', '/'), items: openPersonal.filter((item) => item.due === tomorrow) },
       ].filter((bucket) => bucket.items.length > 0);
@@ -828,6 +801,11 @@
         h('input', { type: 'checkbox', checked: item.done, onChange: () => toggleTodo(scope, projectName, item) }),
         h('span', { className: 'fairy-home-todo-text' }, item.text),
         item.origin === 'agent' ? h('span', { className: 'fairy-home-agent', title: '由 Agent 添加' }, 'Agent') : null,
+        scope === 'personal' && item.kind === 'schedule'
+          ? h('span', { className: 'fairy-home-agent', title: '来自飞书日历的时间安排' }, '日程')
+          : scope === 'personal' && item.kind === 'task'
+            ? h('span', { className: 'fairy-home-agent', title: '来自飞书任务' }, '任务')
+            : null,
         item.due ? h('span', {
           className: 'fairy-home-due' + (!item.done && item.due < today ? ' is-over' : ''),
           title: item.at ? item.due + ' ' + item.at : item.due,
@@ -839,26 +817,23 @@
         style: { background: 'conic-gradient(var(--fairy-brand) 0 ' + percent + '%, var(--fairy-line-2) ' + percent + '% 100%)' },
       }, h('i', null, label));
 
-      /** The log version this row was rendered from; the read cursor matches it. */
-      // A read ack must move the owner cursor forward. Some legacy cursors
-      // carry an ms later than the row (size 0); sending the row's own ms would
-      // be rejected by the Host's laterCursor and "mark all read" would do
-      // nothing. Stamp "now" and keep the exact byte size so the size-first
-      // comparison clears the row.
-      const versionOf = (row) => {
-        const log = (row && row.log) || {};
-        const version = { ms: Math.max(Date.now(), Number(log.ms) || 0) };
-        if (Number.isFinite(log.size)) version.size = log.size;
-        return version;
-      };
-
       /**
-       * Open = read. Remove the row before the request so the board reacts in
-       * the same frame as the click; put it back only if the host rejected the
-       * acknowledgement. Keyboard Enter/Space goes through the same path.
+       * Open = read. Navigate first: a row must never vanish as "read" while
+       * the conversation failed to open (a swallowed openSession error used to
+       * look exactly like that). Only a successful navigation consumes the
+       * row and advances the cursor; a rejected acknowledgement puts it back.
+       * Keyboard Enter/Space goes through the same path.
        */
       const openRow = (row) => {
-        const version = versionOf(row);
+        if (!fairyOpenSession(row.id)) {
+          notifyFairy('无法打开这个对话，请重试');
+          // The row may name a Session the board still lists but the host can
+          // no longer open (deleted, archived elsewhere). Re-read instead of
+          // leaving a clickable corpse or silently marking it read.
+          refresh();
+          return;
+        }
+        const version = ackVersion(row && row.log);
         if (Number.isFinite(version.ms) && version.ms > 0) seenFloor.current.set(row.id, version);
         setData((current) => {
           if (!current || !Array.isArray(current.sessions)) return current;
@@ -866,7 +841,6 @@
           if (sessions.length === current.sessions.length) return current;
           return { ...current, sessions };
         });
-        fairyOpenSession(row.id);
         fairyHomeAct({ op: 'seen', sessionId: row.id, version }).then((result) => {
           if (result) {
             if (!accept(result)) refresh();
@@ -933,7 +907,7 @@
 
       const markRead = (rows) => {
         if (!rows.length) return;
-        const items = rows.map((row) => ({ sessionId: row.id, version: versionOf(row) }));
+        const items = rows.map((row) => ({ sessionId: row.id, version: ackVersion(row && row.log) }));
         for (const item of items) seenFloor.current.set(item.sessionId, item.version);
         setData((current) => current ? { ...current, sessions: (current.sessions || []).filter((row) => !rows.some((item) => item.id === row.id)) } : current);
         fairyHomeAct({ op: 'markAll', items }).then((next) => {
@@ -982,7 +956,7 @@
           ))),
       );
 
-      // ── right: personal todo calendar, then the project plan ────────────
+      // ── right: personal schedule, then the project plan ─────────────────
       const personalCalendar = h('div', { className: 'fairy-home-cal' },
         personalBuckets.map((bucket) => {
           const shown = bucket.items.slice(0, TODO_ROWS);
@@ -1003,8 +977,8 @@
           h('div', { className: 'fairy-home-head' },
             // No ring: personal rows are calendar reminders, so there is no
             // "done" to score. A percentage here would be a lie.
-            h('b', null, '个人 · 飞书日历'),
-            h('span', null, personalCount + ' 条提醒 · 近三天'),
+            h('b', null, '个人 · 时间安排'),
+            h('span', null, personalCount + ' 条 · 今天与明天'),
           ),
           personalCalendar,
           h('button', { type: 'button', className: 'fairy-home-addentry', onClick: () => openTodo('personal') },
@@ -1080,11 +1054,10 @@
       );
     }
 
-    function useFairyBitableStatus(open) {
+    function useFairyBitableStatus() {
       const [status, setStatus] = React.useState({ label: '多维表格状态未读取', failed: false });
       const generation = React.useRef(0);
       React.useEffect(() => {
-        if (!open) return undefined;
         const request = ++generation.current;
         setStatus({ label: '读取表格配置…', failed: false });
         window.fetch('/fairy-skin/feishu-sync', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
@@ -1099,7 +1072,7 @@
           })
           .catch(() => { if (request === generation.current) setStatus({ label: '表格配置读取失败', failed: true }); });
         return () => { generation.current += 1; };
-      }, [open]);
+      }, []);
       const confirmConfigured = () => {
         generation.current += 1;
         setStatus({ label: '多维表格已配置', failed: false });
@@ -1121,11 +1094,10 @@
       const [streamDraft, setStreamDraft] = React.useState(null);
       const [yearOpen, setYearOpen] = React.useState(false);
       const [historyOpen, setHistoryOpen] = React.useState(false);
-      const [syncOpen, setSyncOpen] = React.useState(false);
       // Which project block is open, and the inline 「＋」 draft per stream.
       const [projOpen, setProjOpen] = React.useState({});
       const [quickDraft, setQuickDraft] = React.useState(null);
-      const [bitableStatus, confirmBitableConfigured] = useFairyBitableStatus(syncOpen);
+      const [bitableStatus, confirmBitableConfigured] = useFairyBitableStatus();
       React.useEffect(() => {
         let alive = true;
         fairyCalendarRequest('GET').then((next) => {
@@ -1197,36 +1169,19 @@
             return;
           }
           setCalendar((current) => ({ ...(current || {}), authorized: true, lastSyncAt: result.at, lastResult: result }));
-          setCalendarState('日历已同步 ' + result.total
+          const tasks = result.tasks || null;
+          const taskText = tasks && tasks.ok !== false
+            ? ' · 任务 ' + (tasks.created || 0) + ' 新增 / ' + (tasks.updated || 0) + ' 更新'
+              + (tasks.removed ? ' / ' + tasks.removed + ' 移除' : '')
+            : tasks && tasks.taskScope === false ? ' · 任务未授权'
+              : tasks && tasks.error ? ' · 任务失败' : '';
+          setCalendarState('已同步 ' + result.total + taskText
             + (result.imported ? ' · 导入 ' + result.imported : '')
             + (result.importRemoved ? ' · 移除 ' + result.importRemoved : ''));
-          notifyFairy('飞书日历：新推 ' + result.created + ' · 更新 ' + result.updated + ' · 删除 ' + result.removed
+          notifyFairy('飞书：新推 ' + result.created + ' · 更新 ' + result.updated + ' · 删除 ' + result.removed
             + (result.imported ? ' · 导入 ' + result.imported : '')
             + (result.pulled ? ' · 拉取 ' + result.pulled : '')
             + (result.importError ? ' · 导入失败：' + result.importError : ''));
-          refresh();
-        }).finally(() => setCalendarBusy(false));
-      };
-      const importCalendar = () => {
-        setCalendarBusy(true);
-        setCalendarState('导入日历中…');
-        fairyCalendarPull().then((result) => {
-          if (!result) { setCalendarState('日历导入失败'); notifyFairy('飞书日历导入失败，请重试'); return; }
-          if (!result.ok) {
-            const reauth = result.reauthRequired === true;
-            setCalendarState(reauth ? '需要重新授权' : '日历导入失败');
-            if (reauth) setCalendar((current) => ({ ...(current || {}), authorized: false, reauthRequired: true }));
-            notifyFairy(result.error || '飞书日历导入失败');
-            return;
-          }
-          setCalendar((current) => ({ ...(current || {}), authorized: true, lastPullAt: result.at, lastPullResult: result }));
-          setCalendarState('日历导入 ' + result.created + ' 条'
-            + (result.removed ? ' · 移除 ' + result.removed : '')
-            + (result.incomplete ? ' · 本轮不完整' : ''));
-          notifyFairy('日历导入：新增 ' + result.created + ' · 更新 ' + result.updated + ' · 未变 ' + result.skipped
-            + (result.removed ? ' · 已移除 ' + result.removed : '')
-            + (result.recurring ? ' · 展开重复日程 ' + result.recurring : '')
-            + (result.incomplete ? ' · 日历未读全，本次不删旧条目' : ''));
           refresh();
         }).finally(() => setCalendarBusy(false));
       };
@@ -1253,6 +1208,12 @@
         failed ? h('button', { type: 'button', onClick: refresh }, '加载失败，重试') : '加载中…'));
 
       const personalAll = (data.todos && data.todos.personal) || [];
+      // One list, two different things: calendar imports are the schedule,
+      // Feishu tasks and Fairy reminders are todos. `kind` is persisted by the
+      // host; the id prefix keeps older rows readable without a migration.
+      const kindOf = (item) => (item.kind === 'schedule' || item.kind === 'task' ? item.kind
+        : String(item.id || '').startsWith('cal:') ? 'schedule'
+          : String(item.id || '').startsWith('task:') ? 'task' : 'todo');
       // Projects with at least one stored line own a card; a bare workspace is
       // a sidebar concern and stays out of the page.
       const groups = [...new Set([...projects.map((item) => item.project), ...Object.keys(data.todos.projects || {})])]
@@ -1260,11 +1221,17 @@
       const projectGroups = groups.filter((name) => fairyProjectTodos(data, name).length > 0);
       const projectAll = projectGroups.flatMap((name) => fairyProjectTodos(data, name));
       const projectDone = projectAll.filter((item) => item.done).length;
-      const reminderCount = personalAll.length;
+      // Overdue rows are not listed in the personal area at all: the owner
+      // asked for them to disappear, and a past class is not a debt.
+      const overdueOf = (item) => !item.done && item.due && item.due < today;
+      const personalVisible = personalAll.filter((item) => !overdueOf(item));
+      const scheduleCount = personalVisible.filter((item) => kindOf(item) === 'schedule').length;
+      const personalTodoCount = personalVisible.length - scheduleCount;
+      const reminderCount = personalVisible.length;
       // Calendar-synced rows keep the event on Feishu; a local tick only marks
       // it done here, which the sync layer preserves instead of reviving it.
-      const calendarOwned = (item) => item.imported === true || String(item.id || '').startsWith('cal:');
-      const overduePersonal = personalAll.filter((item) => !item.done && item.due && item.due < today).length;
+      const calendarOwned = (item) => kindOf(item) === 'schedule'
+        && (item.imported === true || String(item.id || '').startsWith('cal:'));
       const dueToday = personalAll.filter((item) => !item.done && item.due === today).length
         + projectAll.filter((item) => !item.done && item.due === today).length;
 
@@ -1328,20 +1295,24 @@
       const personalRow = (row) => h('label', {
         key: row.key,
         className: 'fairy-ag-row is-personal' + (row.done ? ' is-done' : ''),
-        title: row.owned ? '勾选只在本机标记完成，不删除飞书日历事件' : undefined,
+        title: row.kind === 'schedule' ? '勾选只在本机标记完成，不删除飞书日历事件'
+          : row.kind === 'task' ? '来自飞书任务；勾选会把完成状态写回飞书' : undefined,
       },
         h('input', { type: 'checkbox', checked: row.done, onChange: () => toggle(row.item, '') }),
         // Calendar-synced rows keep the class time; without it a 08:10 lesson
         // and a 14:00 lesson looked identical on the same day.
         row.item.at ? h('span', { className: 'fairy-ag-at', title: '日程时间 ' + row.item.at }, row.item.at) : null,
         h('span', { className: 'fairy-ag-text' }, row.item.text),
-        row.owned ? h('span', { className: 'fairy-ag-owned', title: '来自飞书日历，事件本身不会被删除' }, '日历') : null,
-        row.due && row.due < today && !row.done ? h('span', { className: 'fairy-ag-bad' }, '逾期') : null,
-        row.owned ? null : h('button', {
+        row.kind === 'schedule'
+          ? h('span', { className: 'fairy-ag-owned', title: '来自飞书日历，事件本身不会被删除' }, '日程')
+          : row.kind === 'task'
+            ? h('span', { className: 'fairy-ag-owned', title: '来自飞书任务' }, '任务')
+            : null,
+        row.kind === 'todo' ? h('button', {
           className: 'fairy-ag-del',
           'aria-label': '删除提醒',
           onClick: (event) => { event.preventDefault(); event.stopPropagation(); remove(row.item, ''); },
-        }, '×'));
+        }, '×') : null);
 
       const projectRow = (item, projectName) => h('label', {
         key: item.id,
@@ -1509,9 +1480,9 @@
       // ── personal reminder agenda ───────────────────────────────────────
       // One row = one reminder. The date is the calendar day it belongs to;
       // project work lives in the blocks above, never in this agenda.
-      const personalRows = personalAll.map((item) => ({
+      const personalRows = personalVisible.map((item) => ({
         key: 'p:' + item.id, item, due: item.due || '',
-        done: !!item.done, owned: calendarOwned(item),
+        done: !!item.done, owned: calendarOwned(item), kind: kindOf(item),
       }));
       const shownRows = personalRows.filter((row) => {
         if (filter === 'today') return row.due === today;
@@ -1558,7 +1529,7 @@
       // the page already has, so it costs no request.
       const yearOf = Number((today || '').slice(0, 4)) || new Date().getFullYear();
       const perDate = new Map();
-      for (const item of [...personalAll, ...projectAll]) {
+      for (const item of [...personalVisible, ...projectAll]) {
         if (!item.due || !item.due.startsWith(yearOf + '-')) continue;
         perDate.set(item.due, (perDate.get(item.due) || 0) + 1);
       }
@@ -1589,7 +1560,13 @@
           h('div', { className: 'fairy-ag-bars' }, bars));
         }))) : null);
 
-      const calendarLabel = calendarState || (calendar ? (calendar.authorized ? '日历已授权' : '日历未授权') : '日历状态待确认');
+      const calendarLabel = calendarState || (calendar
+        ? (calendar.authorized
+          // A host that predates the task scope sends no field: say nothing
+          // rather than claiming tasks are unauthorized.
+          ? '日历已授权' + (calendar.taskScope === false ? ' · 任务未授权' : calendar.taskScope ? ' · 任务已授权' : '')
+          : '日历未授权')
+        : '日历状态待确认');
       const syncButton = (label, title, onClick, extra) => h('button', {
         className: 'fairy-todos-sync', type: 'button', title, onClick, ...(extra || {}),
       }, label);
@@ -1605,10 +1582,10 @@
               h('h1', null, '待办'),
               h('span', null, (today || '').replace(/-/g, '.') + ' · 项目 ' + projectDone + '/' + projectAll.length
                 + ' · 今天 ' + dueToday + ' 条'
-                + (overduePersonal ? ' · 逾期 ' + overduePersonal + ' 条' : '')
-                + ' · 提醒 ' + reminderCount)),
+                + ' · 时间安排 ' + scheduleCount + ' 条'
+                + ' · 待办 ' + personalTodoCount + ' 条')),
             h('button', { type: 'button', className: 'fairy-ag-new', onClick: () => openTodo('personal') },
-              h('span', { 'aria-hidden': 'true' }, '＋'), '新建提醒'),
+              h('span', { 'aria-hidden': 'true' }, '＋'), '新建待办'),
           ),
           yearStrip,
           h('div', { className: 'fairy-ag-filters' },
@@ -1621,10 +1598,11 @@
                 onClick: () => setFilter(key),
               }, label))),
           projectsSection,
-          h('section', { className: 'fairy-ag-reminders', 'aria-label': '个人提醒' },
+          h('section', { className: 'fairy-ag-reminders', 'aria-label': '个人时间安排与待办' },
             h('div', { className: 'fairy-ag-sechead' },
-              h('b', null, '个人提醒'),
-              h('span', null, reminderCount + ' 条 · 飞书日历' + (shownRows.length !== reminderCount ? ' · 符合 ' + shownRows.length : '')),
+              h('b', null, '时间安排'),
+              h('span', null, scheduleCount + ' 条日程 · ' + personalTodoCount + ' 条待办 · 飞书'
+                + (shownRows.length !== reminderCount ? ' · 符合 ' + shownRows.length : '')),
             ),
             h('div', { className: 'fairy-ag-days' },
               dayList.map(dayBlock),
@@ -1644,39 +1622,29 @@
                   h('summary', null,
                     h('b', null, '历史'),
                     h('span', null, pastCount + ' 条'),
-                    h('em', null, '过去的提醒 · 展开查看')),
+                    h('em', null, '已完成历史 · 展开查看')),
                   historyOpen ? h('div', { className: 'fairy-ag-history-body' }, historyDays.map(dayBlock)) : null)
                 : null,
               shownRows.length === 0
-                ? h('div', { className: 'fairy-ag-empty' }, '没有符合条件的待办')
+                ? h('div', { className: 'fairy-ag-empty' }, '没有符合条件的时间安排')
                 : null,
             ),
           ),
-          h('details', { className: 'fairy-todos-syncbox', open: syncOpen, onToggle: (event) => setSyncOpen(event.currentTarget.open) },
-            h('summary', null,
-              h('span', null, '飞书同步与日历'),
+          h('section', { className: 'fairy-todos-syncbox', 'aria-label': '飞书同步' },
+            h('div', { className: 'fairy-todos-synchead' },
+              h('span', null, '飞书同步'),
               syncState(calendarLabel,
                 /失败|未授权|重新授权/.test(calendarState))),
             h('div', { className: 'fairy-todos-syncbody' },
               h('p', { className: 'fairy-todos-integrations' },
-                '飞书日历：把全部日程（含课程）导入个人提醒，可在本地勾选完成、不删除日历事件；多维表格：只镜像项目待办，手动双向同步。'),
+                '一次同步：把 Fairy 待办写回个人日历，并导入飞书日程为「时间安排」、未完成任务为待办。多维表格只镜像项目待办。'),
               h('div', { className: 'fairy-todos-syncrow' },
-                syncButton(calendarBusy ? '处理中…' : calendar && calendar.authorized ? '同步个人日历' : calendar && calendar.reauthRequired ? '重新授权' : '授权并同步',
-                  '只把个人待办同步为私密全天日程；项目节点留在多维表格',
+                syncButton(calendarBusy ? '处理中…' : calendar && calendar.authorized ? '同步飞书' : calendar && calendar.reauthRequired ? '重新授权' : '授权并同步',
+                  '先把 Fairy 待办写回个人日历，再导入飞书日程与任务',
                   calendar && calendar.authorized ? syncCalendar : authorizeCalendar,
                   { disabled: calendarBusy, 'aria-busy': calendarBusy }),
-                syncButton(calendarBusy ? '处理中…' : '从日历导入',
-                  '从飞书日历拉取全部有效日程（含课程）为个人待办',
-                  importCalendar,
-                  { disabled: calendarBusy || !calendar || !calendar.authorized, 'aria-busy': calendarBusy }),
-                h('a', {
-                  className: 'fairy-todos-sync',
-                  href: '/fairy-skin/todos.ics',
-                  title: '下载 .ics，可导入飞书 / Apple / Google 日历',
-                  download: 'fairy-personal-todos.ics',
-                }, '日历文件'),
                 syncButton(bitableBusy ? '处理中…' : '同步项目表格',
-                  'Fairy 项目待办多维表格：双向同步；个人待办只走飞书日历',
+                  'Fairy 项目待办多维表格：双向同步；个人待办走飞书日历与任务',
                   syncFeishu,
                   { disabled: bitableBusy, 'aria-busy': bitableBusy }),
                 syncState(bitableStatus.label + (bitableState ? ' · ' + bitableState : ''), bitableStatus.failed || /失败/.test(bitableState)),
@@ -1721,7 +1689,7 @@
             h('span', null, '新对话页显示哪些面板；关掉的面板不渲染，也不留空位。')),
           h('div', { className: 'fairy-set-seg' },
             moduleChip('showSessions', '会话任务'),
-            moduleChip('showPersonal', '个人待办'),
+            moduleChip('showPersonal', '个人时间安排'),
             moduleChip('showProject', '项目待办'))),
         h('div', { className: 'fairy-set-row' },
           h('div', { className: 'fairy-set-copy' }, h('b', null, '默认项目'), h('span', null, '首页右侧优先展示的工作区。')),

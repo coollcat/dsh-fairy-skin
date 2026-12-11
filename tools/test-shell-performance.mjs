@@ -18,6 +18,9 @@ const slice = (start, end) => {
   assert.ok(a >= 0 && b > a, `source boundaries: ${start} -> ${end}`);
   return source.slice(a, b);
 };
+// The width block reads the shared pointer helpers from the core part.
+const coreSource = fs.readFileSync(new URL('../src/client/parts/00-core.js', import.meta.url), 'utf8');
+const pointerHelpers = coreSource.slice(coreSource.indexOf('    const coarsePointer'), coreSource.indexOf('    // `apply` receives'));
 const metrics = {}, passed = [], failed = [];
 const flushAsync = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const test = async (name, run) => {
@@ -195,7 +198,7 @@ await test('100 width reconciliation passes share one ResizeObserver', () => {
     activeSessionId: () => null, composerCardNode: () => null,
     fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
   });
-  vm.runInContext(slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
+  vm.runInContext(pointerHelpers + slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
   for (let i = 0; i < 100; i++) c.ensure();
   metrics.widthObservers = { created, disconnected }; assert.equal(created, 1); assert.equal(disconnected, 0);
 });
@@ -222,7 +225,7 @@ await test('The subagent page never owns the width column or its grips', () => {
       activeSessionId: () => null, composerCardNode: () => null,
       fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
     });
-    vm.runInContext(slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
+    vm.runInContext(pointerHelpers + slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
     c.ensure();
   };
   run();
@@ -249,7 +252,7 @@ await test('Width grips need the host edge budget around the dialog', () => {
     window: { innerWidth: 1200, matchMedia: () => ({ matches: false }) },
     document: { querySelectorAll: () => [] },
   });
-  vm.runInContext(slice('      let chatWidthColumn = null;', '      const dropChatGrips =')
+  vm.runInContext(pointerHelpers + slice('      let chatWidthColumn = null;', '      const dropChatGrips =')
     + '\nglobalThis.allowed = chatWidthGripsAllowed;'
     + '\nglobalThis.setNodes = (col, body) => { chatWidthColumn = col; chatWidthBody = body; };', c);
   c.setNodes(col, body);
@@ -301,7 +304,8 @@ function liveReads() {
     fairyHomeAct: async (body) => { acks.push(body); return failAck ? null : { ok: true }; },
     track: (fn) => cleanups.push(fn),
   });
-  vm.runInContext(slice("      let liveReadKey = '';", '      const heartbeat =') + '\nglobalThis.ack = ackLiveRead;', c);
+  const sharedCursor = fs.readFileSync(new URL('../lib/shared/read-cursor.js', import.meta.url), 'utf8').replace(/^export /gm, '');
+  vm.runInContext(sharedCursor + slice("      let liveReadKey = '';", '      const heartbeat =') + '\nglobalThis.ack = ackLiveRead;', c);
   return { c, acks, get requests() { return requests; }, set active(s) { active = s; }, set fail(v) { failAck = v; },
     set version(v) { version = v; }, set gate(v) { fetchGate = v; }, dispose() { c.timersDisposed = true; cleanups.forEach((fn) => fn()); } };
 }

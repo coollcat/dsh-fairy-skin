@@ -35,7 +35,14 @@ function host() {
     setTimeout(fn, ms) { if (ms === 1200) queueMicrotask(fn); return { unref() {} }; },
     clearTimeout() {}, setImmediate: (fn) => queueMicrotask(fn),
   });
-  const code = hostSource.replace(/^import .*;\n/gm, '').replace(/^export \{[\s\S]*?^\};\n/gm, '').replace(/^export /gm, '');
+  // The Host imports its cursor, storage and logging rules from shared
+  // modules; this VM strips imports, so inline the same sources instead of
+  // second copies.
+  const sharedCode = ['read-cursor.js', 'dsh-home.js', 'log.js', 'ctx.js']
+    .map((name) => readFileSync(path.join(root, 'lib/shared', name), 'utf8')
+      .replace(/^import .*;\n/gm, '').replace(/^export /gm, ''))
+    .join('');
+  const code = sharedCode + hostSource.replace(/^import .*;\n/gm, '').replace(/^export \{[\s\S]*?^\};\n/gm, '').replace(/^export /gm, '');
   vm.runInContext(code + `
     globalThis.api = { snapshot, mutate, readStore, writeStore, collectSessions, overlayLiveSessions,
       prime(rows = []) { scanCache = { at: Date.now(), rows, workspaces: [] }; },
@@ -252,13 +259,21 @@ test('client marks all read with one exact-version POST and folds expensive cont
   const open = clientSource.slice(clientSource.indexOf('      const openRow ='), clientSource.indexOf('      const rowEl ='));
   assert.match(open, /op: 'seen', sessionId: row\.id, version/);
   assert.doesNotMatch(open, /reply:\s*'ack'/, 'opening a board row still requests a complete snapshot');
+  // Navigation owns the row: a failed open keeps it (and its unread marker)
+  // instead of looking like a successful read.
+  assert.match(open, /if \(!fairyOpenSession\(row\.id\)\)/, 'a row is consumed only after navigation succeeds');
+  assert.ok(open.indexOf('fairyOpenSession(row.id)') < open.indexOf("op: 'seen'"), 'read acknowledgement follows navigation');
+  assert.ok(open.indexOf('fairyOpenSession(row.id)') < open.indexOf('seenFloor.current.set'), 'the unread floor follows navigation');
 });
 
 test('visible read acknowledgement compares full cursors and ignores an older failed request', async () => {
   const calls = [];
   const pending = [];
-  const code = clientSource.slice(clientSource.indexOf('    /** The Conversation currently retained'), clientSource.indexOf('    /** Push the board'));
-  const version = clientSource.slice(clientSource.indexOf('    function fairyVersionNewer'), clientSource.indexOf('    /**', clientSource.indexOf('    function fairyVersionNewer')));
+  const shellSource = readFileSync(path.join(root, 'src/client/parts/10-shell.js'), 'utf8');
+  const mainView = shellSource.slice(shellSource.indexOf('    const fairyMainViewSessionId'), shellSource.indexOf('    const readCurrentModel'));
+  const code = mainView + clientSource.slice(clientSource.indexOf('    // A Session opened from the Workspace/sidebar never passes'), clientSource.indexOf('    /** Push the board'));
+  // Same module the Host imports: the client gets it inlined by the build.
+  const version = readFileSync(path.join(root, 'lib/shared/read-cursor.js'), 'utf8').replace(/^export /gm, '');
   const context = vm.createContext({
     fairyCtx: { get: () => ({ list: { getSnapshot: () => ({ byId: { visible: { id: 'visible', retainedBy: { mainView: 1 } } } }) } }) },
     fairyHomeAct(body) { calls.push(body); const task = deferred(); pending.push(task); return task.promise; },
@@ -284,8 +299,10 @@ test('visible read acknowledgement compares full cursors and ignores an older fa
 
 test('year strip count and day buckets include only the displayed year', () => {
   const code = clientSource.slice(clientSource.indexOf('      const yearOf ='), clientSource.indexOf('      const yearStrip ='));
-  const result = Function('today', 'personalAll', 'projectAll', code + '\nreturn { yearOf, yearTotal, perDate };')('2026-12-05', [
+  const result = Function('today', 'personalAll', 'personalVisible', 'projectAll', code + '\nreturn { yearOf, yearTotal, perDate };')('2026-12-05', [
     { due: '2025-12-31' }, { due: '2026-01-01' }, { due: '' },
+  ], [
+    { due: '2026-01-01' },
   ], [
     { due: '2026-01-01' }, { due: '2026-12-31' }, { due: '2027-01-01' },
   ]);
@@ -294,7 +311,7 @@ test('year strip count and day buckets include only the displayed year', () => {
   assert.deepEqual([...result.perDate], [['2026-01-01', 2], ['2026-12-31', 1]]);
 });
 
-test('Bitable configuration is read only on expand and never claims an unverified connection', async () => {
+test('Bitable configuration is read on mount and never claims an unverified connection', async () => {
   const calls = [];
   const effects = [];
   const states = [];
@@ -309,13 +326,8 @@ test('Bitable configuration is read only on expand and never claims an unverifie
   });
   const code = clientSource.slice(clientSource.indexOf('    function useFairyBitableStatus'), clientSource.indexOf('    function FairyTodoPage'));
   vm.runInContext(code + '\nglobalThis.useStatus = useFairyBitableStatus;', context);
-  const render = (open) => { cursor = 0; return context.useStatus(open); };
-  render(false);
-  effects.pop()();
-  assert.equal(calls.length, 0, 'the collapsed integration section has no status request');
-  assert.equal(states[0].label, '多维表格状态未读取');
-
-  render(true);
+  const render = () => { cursor = 0; return context.useStatus(); };
+  render();
   const close = effects.pop()();
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, '/fairy-skin/feishu-sync');
@@ -326,7 +338,7 @@ test('Bitable configuration is read only on expand and never claims an unverifie
   assert.equal(states[0].label, '多维表格未配置');
   close();
 
-  render(true);
+  render();
   const dispose = effects.pop()();
   calls[1].resolve({ ok: false });
   await flush();
@@ -334,7 +346,7 @@ test('Bitable configuration is read only on expand and never claims an unverifie
   assert.equal(states[0].failed, true);
   dispose();
 
-  const [, confirmed] = render(true);
+  const [, confirmed] = render();
   const cleanup = effects.pop()();
   confirmed();
   calls[2].resolve({ ok: true, json: async () => ({ ok: true, configured: false }) });

@@ -34,9 +34,10 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `lib/session-open-accel.js` | 被动打开会话：读取历史时不激活常驻 Agent |
 | `lib/maplibre.js` | 构建产物：vendor MapLibre 资产 + 滚轮缩放/比例尺补丁（锚点断言，上游变更即构建失败） |
 | `lib/home.js` | 首页扫描、快照合成、live overlay、已读游标、`fairy_todo` 工具 |
-| `lib/feishu-calendar.js` | 飞书 OAuth、同步、冲突合并 |
+| `lib/feishu-calendar.js` | 飞书 OAuth、日程同步、任务导入与完成回写、冲突合并 |
 | `lib/list-accel.js` | 会话列表冷行缓存 / 头部 memo |
 | `lib/map-engine/` | 4 个 `fairy_map_*` 原生工具与高德/OSM 客户端（MIT，见 `NOTICE`） |
+| `lib/shared/` | 宿主与客户端共用的纯模块：`read-cursor.js`（已读游标）、`settings.js`（默认值与枚举）、`dsh-home.js`（DSH_HOME/存储路径）、`log.js`（stdout）、`ctx.js`（可选服务）。`tools/parts.mjs` 把需要的文件去 `export` 后内联进客户端，宿主直接 import；改一处两端同时生效 |
 | `vendor/session-manager`、`vendor/genui` | 逐字节 vendored，构建校验 sha256 |
 
 客户端不写 `index.js`：`tools/build.mjs` 按 `CLIENT_PARTS` 拼接并包一层模块加载器。
@@ -61,8 +62,8 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `/fairy-skin/maplibre.js` | GET | 构建期生成的 MapLibre 资产（PC 滚轮缩放 + 比例尺），带 ETag |
 | `/fairy-skin/session-manager-client.js` | GET | vendored 会话/工作区页面客户端（immutable） |
 | `/fairy-skin/session-manager/ready` | GET | 宿主侧 session-manager 就绪探针 |
-| `/fairy-skin/feishu-calendar` | GET/POST | 状态 / 显式同步（先回写本地改动，再导入日历新增与修改） |
-| `/fairy-skin/feishu-calendar/pull` | POST | 只导入：读取所有可读日历，按 eventId 去重 |
+| `/fairy-skin/feishu-calendar` | GET/POST | 状态 / 显式同步（先回写本地改动，再导入日程与飞书任务） |
+| `/fairy-skin/feishu-calendar/pull` | POST | 只导入：读取所有可读日历（按 eventId 去重）与我负责的未完成任务 |
 | `/fairy-skin/feishu-sync` | POST | 待办与日历批量同步 |
 | `/fairy-skin/feishu-oauth/start`、`/callback` | GET | OAuth；回调成功后主动同步一次 |
 
@@ -77,7 +78,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | 打开会话、已读全部、观看新输出 | 每行已渲染 `{ms,size}`；`/session-version` 获取当前可见会话的确切大小 | 打开调用 `seen`，批量一次 `markAll`；观看确认使用 `reply:"ack"`，同大小日志不重复写 |
 | 个人/项目待办、流水、完成状态 | `home.json`；项目名首先来自真实 `workspaceRegistry`；浏览器与 `fairy_todo` 共用宿主 mutation | UI 写入串行并接收新快照；focus/恢复可见重读；旧 GET、旧写回复和卸载后的回复不能回退 UI |
 | 待办历史、全年节奏 | 同一待办快照的派生视图 | 展开后才构造内部节点，默认关闭只渲染摘要 |
-| 飞书日历、项目表格 | 日历桥/多维表 API；凭据留在宿主 | 展开同步区才 GET `/feishu-sync` 的配置状态；明确同步或 OAuth 回调才读写远端；同步后只回放本轮 touched 的映射，保留并发编辑、删除、游标及日历导入（含 pull 删掉的导入行）；并发未推送差异保留至下次同步 |
+| 飞书日历、飞书任务、项目表格 | 日历/任务桥与多维表 API；凭据留在宿主 | 同步区常驻，进入待办页即 GET `/feishu-sync` 的配置状态；明确同步或 OAuth 回调才读写远端；同步后只回放本轮 touched 的映射，保留并发编辑、删除、游标及日历导入（含 pull 删掉的导入行）；并发未推送差异保留至下次同步 |
 | 设置、显隐、宽度、动效 | 宿主 `settings.json`；localStorage 只作首帧镜像 | 同值不写；250ms 合并，一个在途 POST；失败保留补丁，旧 GET 不覆盖本地新选择；主开关等保存成功再重载 |
 | 侧栏余额 | `/balance` 的凭据存在性与 provider 明细；宿主 30s 缓存/在途请求 | 首次挂载读取可用 provider，切换时读取明细；没有 provider 不画入口 |
 | 会话与工作区页面 | 按需加载 vendored manager，再使用宿主 sessions/workspaces | 打开页面才加载，直接等待加载 Promise；失败可重试，不使用常驻导出探针 |
@@ -101,7 +102,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 3. **首帧前完成测量**：首页 `fit()` 用 `useLayoutEffect`，在 paint 前写入限高；加载骨架也挂同一个 `ref`。只观察看板根、composer 与窗口 resize，**不要**观察 `document.body` 的子树：任何 toast/流式 token 都会触发一次布局读+样式写，元素就会「自己抖一下」。值不变时不写；数据到达后补两次 settle 测量（160/700ms）以接住 composer 的落位。
 4. **看板限高公式**：`height = max(0, composerTop - boardTop - 14)`；单列让根滚动；双列右列整体限高（用自己的 `top`，因为 compact 下两列是上下叠的），左列只给 `.fairy-home-sessions` 限高（`height - 表头 - 8`），表头保持固定。compact 单列时由看板自己滚动，不再给两列写列高。
 5. **撤回在动作行里**：pending 气泡 = 当前主会话 `[data-chat-flow]` 内的 `[data-pending-steering]` 或 `[data-submission-echo]`，动作行 = 该气泡的 `[data-clock="start"]`；按归一化文案与 `inbox` 行匹配，把 `.fairy-recall` 追加在复制按钮之后。没有 `position:fixed`、没有坐标计算，也没有本标签页的 seen 基线：宿主投影里还有这一行就显示，被领取就移除，换设备打开同一会话结果一致。带 image/file 块的队列行不提供撤回。
-6. **已读游标**：客户端 `versionOf` 必须 `ms = max(now, log.ms)` 前推；宿主 `logIsNewer` 先比 size，size 为 0 视为未知只比 ms。不要用「等于旧值」的方式确认已读。
+6. **已读游标只有一份**：`lib/shared/read-cursor.js`（宿主 import，客户端由构建内联）里的 `logIsNewer` 先比 size，size 为 0 视为未知只比 ms；`ackVersion` 必须 `ms = max(now, log.ms)` 前推；`versionKey` 用 size 做去重键。不要在任何一端另写一份比较，也不要用「等于旧值」的方式确认已读。
 7. **首页写 store**：任何宿主写路径都用 `updateHomeStore(mutator)`（读-改-写加锁），禁止整份旧 store 覆盖；飞书同步与待办操作并发时尤其如此。
 8. **去重**：`composeSnapshot` 按会话 id 去重，保留最新 log；overlay 只追加缺失行，不覆盖已有行。
 9. **定时器有主**：客户端所有 `setInterval` / `setTimeout` / observer 都要进 `track()` 清理；飞书模块不许有定时器（只显式同步）。
@@ -110,7 +111,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 12. **没有一次性探针**：不给某个 bug 留常驻 `MutationObserver`/定时轮询，除非它是该功能的真实前提（如首页的低频轮询）。
 13. **动作行是一条右端铁轨，锚点不依赖插件宽度**：composer 右端顺序固定为 `[conversation.input.right 簇][语音座 .uV2eYG_activity][发送]`，三者都钉在卡片右缘（右簇 `+86px` 向左生长、语音座 `+50px`、发送 `+12px`，间距 8px）。不要用「实测右簇宽度再反推语音座位置」（晚几帧、resize 时追赶），也不要假设右簇只有 28px：dsh-armory 的快捷调用会把它撑到 62px 以上，armory 与语音按钮就是这么重合的。紧凑语音座只允许过渡 `opacity`，`right/bottom/height` 一旦加 transition，窗口缩放时它会一路追着别人跑。
 14. **空槽位不占位**：`conversation.input.left/right` 里插件当前无内容时仍会挂一个空的 `[data-slot-item]`（宿主给的是 `display:contents`）。chip 外壳规则 `> *` 会把它画成 2px 边框竖杠并多付两段 6px gap，所以 `> :empty` 必须恢复 `display:contents` 并清掉边框/底色；记忆开关左侧的竖杠即此。
-15. **个人待办分两类**：导入的日历行（`imported:true` 或 id 以 `cal:` 开头）只能本地勾选完成，不能删除/改文案/改日期；Fairy 自建提醒可完整编辑删除。同步保留导入行的 `done` 且不推送；HTTP `/fairy-skin/home` 不接受 `origin:"agent"`，只有 `fairy_todo` 工具能写入 Agent 来源。
+15. **个人行分三类**：日程行（`kind:"schedule"`，id `cal:`）只能本地勾选完成，不能删除/改文案/改日期；飞书任务行（`kind:"task"`，id `task:`）勾选先 PATCH 飞书任务再改本地；Fairy 自建待办（`kind:"todo"`）可完整编辑删除。同步保留日程行的 `done` 且不推送；HTTP `/fairy-skin/home` 不接受 `origin:"agent"`，只有 `fairy_todo` 工具能写入 Agent 来源。
 15b. **日历是导入行的权威**：pull 收尾删掉「`imported` 且本轮 live 集合里没有」的行（cancelled 也算消失），但只在 due 落在拉取窗口、映射日历属于本轮扫到的日历、且本轮列表完整时删；不完整就标 `incomplete` 一条不删。重复日程走 instances 接口展开（≤700 天分段），主事件本身不建行。定时事件保留 `at:"HH:mm"`，`readStore` 的字段白名单必须放行 `at`，否则下一轮会判成「变了」并每轮重写。
 16. **快照与写入有顺序**：异步扫描/overlay 结束后才读 store；批量已读提交行版本，不取一份新快照盲清。设置和首页的在途读取共享，写入串行，卸载和较旧请求都不能发布过期状态。Bitable 同步只合并本轮差异，不能把 await 前的整份 store 写回。
 17. **启停对称**：恢复策略只在皮肤启用时安装；`/fairy-skin/settings` 写入 `enabled` 或 `passiveSessionOpen` 后，宿主必须销毁/重建列表与被动打开子 fiber。关闭皮肤不得保留 `activate:false`、多会话不恢复或皮肤样式。
@@ -129,7 +130,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 ```bash
 node tools/verify.mjs                  # 65 项：调度、STOP、面板、召回、样式 token、侧栏单滚动、首帧接管、设置、飞书契约
 node tools/test-home-workspaces.mjs    # 29 项：真实工作区、空工作区、overlay、去重、legacy size:0、session-version、组百分比口径、个人行语义、origin 防伪
-node tools/test-feishu-calendar.mjs    # 26 项：OAuth、显式同步、冲突、并发写
+node tools/test-feishu-calendar.mjs    # 28 项：OAuth、显式同步、冲突、并发写、任务导入与回写
 node tools/test-home-performance.mjs   # 请求合并、精确批量已读、单读快照、冷扫描、活跃行更新
 node tools/test-feishu-sync.mjs        # 多维表差异合并、连续同步竞争、显式清空与失败保留
 node tools/test-feishu-pull-live.mjs   # 真机沙箱只拉取：删除清理、重复日程展开、at 保真（需 /tmp/grant.json，不在 verify 里）
@@ -159,9 +160,9 @@ node tools/bench-list.mjs              # 列表耗时（可选）
 
 - **首页** 360 / 390 / 834 / 900 / 1024 / 1254：看板不压输入框注入行；双列时滚动会话列表表头不动（compact 单列由看板滚动）；打开右栏后看板自动单列、不压右栏；空态只留 Hero；已读会话立即消失且刷新不回。
 - **会话**：正在跑时发第二条（插话）→ 消息动作行里、复制旁边出现「撤回」；换个宽度或换台设备打开同一会话仍然出现；点撤回 → 行消失、草稿恢复、toast「已撤回」；等 Agent 读取 → 自动消失。
-- **待办**：首页三桶只显示昨天/今天/明天未完成；待办页今天在最上、过去收进「历史」；个人提醒可勾选，导入行无删除按钮；Fairy 自建提醒可删除；手机弹窗底部抽屉与 44px 触控。
+- **待办**：首页个人区只显示今天/明天，逾期不展示；待办页今天在最上、已完成收进「历史」；日程与任务行可勾选，导入行无删除按钮；Fairy 自建待办可删除；手机弹窗底部抽屉与 44px 触控。
 - **设置**：单开关；余额无 `off`、单 provider 不切换；地图配置保存后刷新仍在。
-- **飞书**：点同步才请求；事件删除后本地按规则删除/重建一次；不出现重复事件。
+- **飞书**：点同步才请求；事件删除后本地按规则删除/重建一次；不出现重复事件；任务完成状态能回写并在下一轮消失。
 - **亮色**：切换宿主主题，面板、撤回按钮、弹窗都保持可读。
 
 ## 6. 常见故障
@@ -195,7 +196,7 @@ node tools/bench-list.mjs              # 列表耗时（可选）
 | 侧栏滑到插件栏消失就停住，第二下才继续 | 宿主两级滚动 + scroll-state 把内层 overflow 改成 hidden，触摸手势锁在外层 | 把树展开进 `.hHd-Xa_scrollArea`（`max-height:none`、`overflow:visible`），见 §4.21 |
 | 侧栏下拉变成整页刷新 | 侧栏 `overscroll-behavior` 是 auto，越界后链到文档层 | 侧栏 `contain` + `html/body` `none`；见 §4.21 |
 | 打开先闪 HARNESS 原版 boot 页/白屏 | boot 页样式只在客户端 bundle 里，首帧还是宿主默认 | boot 接管写进 `early.css`（宽高、FAIRY 字样、spinner、画布背景）；见 §4.22 |
-| 老提醒越积越多、今天要翻很久 | 过去日期按天平铺且 `done` 被强制为 false | 今天优先；`due<today` 收进「历史」折叠；个人行读取真实 done |
+| 老提醒越积越多、今天要翻很久 | 过去日期按天平铺且 `done` 被强制为 false | 今天优先；未完成的逾期行不展示，已完成收进「历史」；个人行读取真实 done |
 
 ## 7. 文档规则
 

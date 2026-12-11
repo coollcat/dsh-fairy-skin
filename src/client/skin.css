@@ -286,12 +286,12 @@ html[data-fairy-skin="on"] .pI_x6G_centerCol,
 html[data-fairy-skin="on"] .pI_x6G_mainPanel { background: transparent !important; }
 
 html[data-fairy-skin="on"] ::selection { background: rgba(90, 208, 255, .28); color: var(--fairy-text); }
-html[data-fairy-skin="on"] * { scrollbar-color: var(--fairy-line) transparent; }
+/* scrollbar-color inherits, so the root carries it for every scroller. A
+   universal rightmost selector here forced a match attempt on every element. */
+html[data-fairy-skin="on"] { scrollbar-color: var(--fairy-line) transparent; }
 
 /* ── sidebar ─────────────────────────────────────────────────────────── */
 html[data-fairy-skin="on"] .pI_x6G_sidebarCol { background: transparent !important; }
-html[data-fairy-skin="on"] .hHd-Xa_root,
-html[data-fairy-skin="on"] .hHd-Xa_root * { scrollbar-width: none; }
 html[data-fairy-skin="on"] .hHd-Xa_root ::-webkit-scrollbar { width: 0; height: 0; }
 html[data-fairy-skin="on"] .hHd-Xa_root [class*="scroll"],
 html[data-fairy-skin="on"] .hHd-Xa_root [class*="list"] { overflow-x: hidden !important; }
@@ -393,7 +393,7 @@ html[data-fairy-skin="on"] .YDXeBa_chevron { color: var(--fairy-text-3) !importa
 html[data-fairy-skin="on"] .YDXeBa_projectText { font: 500 var(--fairy-fs-micro)/1.3 var(--fairy-sans) !important; }
 html[data-fairy-skin="on"] .YDXeBa_sessionRow {
   height: 28px !important; border-radius: 5px !important;
-  padding-right: 7px !important; padding-block: 0 !important;
+   
   padding-inline-start: calc(9px + var(--dsh-workspace-indent, 0px)) !important;
   gap: 7px !important;
   color: var(--fairy-text-3) !important; font: 400 var(--fairy-fs-micro)/1.35 var(--fairy-sans) !important; position: relative;
@@ -711,17 +711,17 @@ html[data-fairy-surface="hero"] .pXSMma_root { flex: 1 1 auto !important; displa
    wings — which clipped the placeholder to "发…". No native flash: the boot
    gate below hides every [data-composer-card] until that marker+wings land. */
 html[data-fairy-skin="on"] [data-fairy-composer] {
-  position: relative !important; box-sizing: border-box !important;
+   box-sizing: border-box !important;
   display: grid !important;
   grid-template-columns: var(--fairy-wing-l) minmax(0, 1fr) var(--fairy-wing-r) !important;
   grid-template-rows: minmax(0, 1fr) !important;
   align-items: stretch !important; gap: 0 !important;
-  width: 100% !important; max-width: var(--dsh-composer-card-max-width) !important; min-height: var(--fairy-dock-min) !important; height: auto !important;
+  width: 100% !important; max-width: var(--dsh-composer-card-max-width) !important;  height: auto !important;
   margin: 0 auto !important; padding: 0 !important; border-radius: var(--fairy-radius) !important;
   border: 1px solid var(--fairy-card-edge) !important;
   background: linear-gradient(160deg, #0c1c2e, #060e18) !important;
   box-shadow: var(--fairy-shadow) !important;
-  overflow: visible !important;
+  
 }
 /* Default composer width = transcript width. The host derives the card's
    max-width from `--dsh-chat-content-width + 32px`, leaving two 16px gutters;
@@ -751,7 +751,7 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll] {
   min-height: 92px !important; max-height: none !important; height: auto !important;
   margin: 0 !important; padding: 15px 10px 6px 4px !important; border: 0 !important;
   background: transparent !important; box-shadow: none !important;
-  overflow-y: auto !important; scrollbar-width: thin;
+   
 }
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input] {
   font: 400 var(--fairy-fs-body)/1.62 var(--fairy-sans) !important; color: var(--fairy-text) !important;
@@ -772,10 +772,14 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
    made React's later removeChild throw, which unmounted the composer for good
    (see docs/REGRESSION.md 2026-11-29). Keep host children in place, just
    invisible, and draw the label on a pseudo element. */
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] > * {
+/* Hide the host's placeholder copy (bare text node or slot span) without a
+   universal rightmost selector: the parent turns visibility off and the label
+   below opts back in. `> *` was tested against every element on the page. */
+html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
   visibility: hidden !important;
 }
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder]::before {
+  visibility: visible;
   content: attr(data-fairy-ph); position: absolute; inset: 0; display: block;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
   color: var(--fairy-text-3); font: 400 var(--fairy-fs-body)/1.62 var(--fairy-sans);
@@ -797,10 +801,6 @@ html[data-fairy-skin="on"] .fairy-wing-r::before {
 }
 html[data-fairy-skin="on"] .fairy-wing-l::after { right: 0; }
 html[data-fairy-skin="on"] .fairy-wing-r::before { left: 0; }
-/* main profile ships a fixed MCP board FAB in the bottom-right corner; the
-   full-width dock now reaches it, so reserve the corner instead of covering
-   the bars or the phone summary row. */
-html[data-fairy-skin="on"] .fairy-wrow-think { padding-right: 0 !important; }
 html[data-fairy-skin="on"] .fairy-wrow {
   display: flex; align-items: center; gap: 8px; min-width: 0; border-radius: 7px; padding: 0 8px;
   color: var(--fairy-text-2); font: 400 var(--fairy-fs-micro)/1 var(--fairy-sans);
@@ -866,7 +866,7 @@ html[data-fairy-skin="on"] .fairy-tool-name { font-size: var(--fairy-fs-micro); 
 
 html[data-fairy-skin="on"] .fairy-wing-r .fairy-wrow { background: transparent; border: 0; padding: 0 2px; }
 html[data-fairy-skin="on"] .fairy-wing-r .fairy-wrow-model {
-  margin: 0; padding: 0 8px; border-radius: 6px !important;
+   padding: 0 8px; border-radius: 6px !important;
   background: rgba(110, 205, 255, .05) !important; border: 1px solid var(--fairy-line-2) !important;
 }
 html[data-fairy-theme="light"] .fairy-wing-r .fairy-wrow-model { background: rgba(10, 114, 171, .04) !important; }
@@ -883,12 +883,12 @@ html[data-fairy-skin="on"] .fairy-wrow-think:hover { background: rgba(90, 208, 2
 
 /* row 1: segmented volume meter, shaped after Fairy-DSH's wave bars */
 html[data-fairy-skin="on"] .fairy-wave {
-  flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 2px;
-  height: 22px; width: 100%; pointer-events: none;
+  flex: 0 0 auto;  align-items: flex-end;  
+    pointer-events: none;
 }
 html[data-fairy-skin="on"] .fairy-wave i { flex: 1 1 0; max-width: 5px; }
 html[data-fairy-skin="on"] .fairy-wave i {
-  flex: 0 0 4px; width: 4px; height: 100%; border-radius: 2px; transform-origin: bottom;
+  flex: 0 0 4px;  height: 100%;  
   background: linear-gradient(180deg, #cdf4ff 0%, #63d6ef 38%, #1f74c4 100%);
   opacity: .16; box-shadow: 0 0 0 rgba(90, 200, 255, 0);
 }
@@ -1328,7 +1328,7 @@ html[data-fairy-skin="on"] .fairy-set-action:hover:not(:disabled) { border-color
 html[data-fairy-skin="on"] .fairy-set-action.primary { border-color: var(--fairy-line); color: var(--fairy-brand); background: var(--fairy-row-active); }
 html[data-fairy-skin="on"] .fairy-set-action:disabled { opacity: .5; cursor: default; }
 
-html[data-fairy-skin="on"] .fairy-think-bar { width: 100% !important; flex: 1 1 100% !important; }
+html[data-fairy-skin="on"] .fairy-think-bar {  flex: 1 1 100% !important; }
 
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { padding-left: 0 !important; }
@@ -1381,13 +1381,13 @@ html[data-fairy-skin="on"] .hHd-Xa_regionArea,
 html[data-fairy-skin="on"] .hHd-Xa_panelList { flex: 1 1 auto !important; min-height: 0 !important; }
 html[data-fairy-skin="on"] .hHd-Xa_footArea,
 html[data-fairy-skin="on"] .hHd-Xa_settingsArea {
-  margin-top: auto !important; padding-bottom: 0 !important;
+  margin-top: auto !important; 
 }
 
 /* give the dock an explicit three-row height; prevent the last row clipping */
 html[data-fairy-skin="on"] [data-fairy-composer] {
   height: var(--fairy-dock-min) !important; min-height: var(--fairy-dock-min) !important;
-  max-height: none !important; overflow: visible !important;
+  max-height: none !important; 
 }
 html[data-fairy-skin="on"] .wSkVaW_composerSeat,
 html[data-fairy-skin="on"] .wSkVaW_composerStack { overflow: visible !important; }
@@ -1405,7 +1405,6 @@ html[data-fairy-skin="on"][data-fairy-theme="dark"] .VOzbGW_navCell.VOzbGW_activ
 }
 
 @media (pointer: coarse) and (min-width: 721px) {
-  html[data-fairy-skin="on"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
 }
 html[data-fairy-skin="on"] .hHd-Xa_footArea,
 html[data-fairy-skin="on"] .hHd-Xa_settingsArea {
@@ -1421,7 +1420,6 @@ html[data-fairy-skin="on"] .hHd-Xa_root .bhn1Oq_treeBody::-webkit-scrollbar { wi
 
 /* tighter plugin rows, clearer plugin/workspace separation */
 html[data-fairy-skin="on"] .hHd-Xa_panelRow { height: 28px !important; }
-html[data-fairy-skin="on"] .hHd-Xa_panelList { padding-bottom: 0 !important; margin-bottom: 0 !important; }
 html[data-fairy-skin="on"] .hHd-Xa_regionArea {
   border-top: 1px solid var(--fairy-line-2) !important; padding-top: 4px !important; margin-top: 4px !important;
 }
@@ -1946,7 +1944,6 @@ html[data-fairy-skin="on"] .wSkVaW_scrollBody::after { display: none !important;
 html[data-fairy-skin="on"] .wSkVaW_composerSeat { background: transparent !important; border: 0 !important; }
 html[data-fairy-skin="on"] .fairy-wave { position: relative !important; }
 html[data-fairy-skin="on"] .fairy-wave::after { content: none !important; display: none !important; }
-html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
 
 /* follow the host UI font scale, and remove the redundant top-left new chat button */
 html[data-fairy-skin="on"] .hHd-Xa_newSession { display: none !important; }
@@ -2013,11 +2010,11 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] body::after { background: #
 /* #43 normal web compatibility: avoid fixed dvh/coarse paddings that clip in WebView */
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_scrollBody {
   display: flex !important; flex-direction: column !important;
-  min-height: 0 !important; height: 100% !important; max-height: 100% !important;
+   height: 100% !important; max-height: 100% !important;
 }
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerStack {
   display: flex !important; flex-direction: column !important; justify-content: flex-end !important;
-  flex: 1 1 auto !important; min-height: 0 !important;
+   
 }
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerSeat {
   flex: 0 0 auto !important; margin-top: auto !important;
@@ -2034,11 +2031,11 @@ html[data-fairy-skin="on"] .hHd-Xa_footArea {
 html[data-fairy-skin="on"] .pI_x6G_frame { overflow: hidden !important; }
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_scrollBody {
   height: var(--fairy-vvh, 100%) !important; max-height: var(--fairy-vvh, 100%) !important;
-  min-height: 0 !important; overflow: hidden !important;
+   
 }
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .wSkVaW_composerStack {
-  flex: 1 1 auto !important; min-height: 0 !important;
-  max-height: calc(var(--fairy-vvh, 100dvh) - 32px) !important; overflow: hidden !important;
+  flex: 1 1 auto !important; 
+  max-height: calc(var(--fairy-vvh, 100dvh) - 32px) !important; 
 }
 
 /* IME (tablet / Android WebView): the keyboard shrinks visualViewport while
@@ -2137,11 +2134,8 @@ html[data-fairy-skin="on"] [data-width-handle] { display: none !important; }
 /* #51 keep long input text inside its own scroll area, away from the action row */
 html[data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll] {
   max-height: calc(var(--fairy-dock-min, 154px) - 46px) !important;
-  overflow-y: auto !important;
+  
   scrollbar-width: thin;
-}
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input] {
-  max-height: 100% !important; overflow-y: auto !important;
 }
 
 /* #53 dark sidebar plugin list labels whiter */
@@ -2157,14 +2151,14 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll][data-fairy-
   height: var(--fairy-input-h, 52px) !important; max-height: none !important; overflow-y: auto !important;
 }
 html[data-fairy-skin="on"] .fairy-input-grip {
-  position: absolute; top: -4px; left: 50%; width: 64px; height: 10px; transform: translateX(-50%);
+  position: absolute; top: -4px;  width: 64px; height: 10px; 
   z-index: 12; cursor: ns-resize; touch-action: none;
 }
 html[data-fairy-skin="on"] .fairy-input-grip::after {
   content: ""; position: absolute; left: 16px; right: 16px; top: 4px; height: 2px; border-radius: 2px;
-  background: var(--fairy-line-2); opacity: .35; transition: opacity .15s, background .15s;
+   opacity: .35; transition: opacity .15s, background .15s;
 }
-html[data-fairy-skin="on"] .fairy-input-grip:hover::after { opacity: .95; background: var(--fairy-brand); }
+html[data-fairy-skin="on"] .fairy-input-grip:hover::after { opacity: .95;  }
 @media (pointer: coarse) {
   html[data-fairy-skin="on"] .fairy-input-grip { display: none !important; }
 }
@@ -2538,13 +2532,13 @@ html[data-fairy-skin="on"][data-fairy-surface="hero"] .pI_x6G_mainPanel .wSkVaW_
   html[data-fairy-compact][data-fairy-skin="on"] { --fairy-wing-l: 0px; --fairy-wing-r: 0px; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-wing { display: none !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_activity, html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_activityExpanded { position: static !important; left: auto !important; right: auto !important; bottom: auto !important; height: auto !important; }
-  html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] { display: flex !important; flex-direction: column !important; min-height: 0 !important; border-radius: 10px !important; }
+  html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] { display: flex !important; flex-direction: column !important;  border-radius: 10px !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll] { order: 1; padding: 10px 12px 4px !important; min-height: 52px !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] [data-composer-input] { padding-right: 0 !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_tools { position: static !important; order: 2; display: flex !important; width: auto !important; height: auto !important; opacity: 1 !important; padding: 2px 8px 6px !important; pointer-events: auto !important; gap: 8px !important; align-items: center !important; flex-wrap: wrap !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_tools .uV2eYG_add { width: 28px !important; height: 28px !important; flex: 0 0 28px; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_modes { display: none !important; }
-  html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_trailing { display: flex !important; order: 4; align-items: center !important; gap: 6px !important; padding: 0 8px 8px !important; justify-content: flex-end !important; flex-wrap: wrap !important; }
+  html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_trailing { display: flex !important;  align-items: center !important; gap: 6px !important; padding: 0 8px 8px !important; justify-content: flex-end !important; flex-wrap: wrap !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_standardControls { position: static !important; display: flex !important; opacity: 1 !important; width: auto !important; height: auto !important; padding: 0 !important; pointer-events: auto !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] [data-slot="conversation.input.model"] { display: none !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_primary { position: static !important; width: 30px !important; height: 30px !important; margin-left: auto !important; }
@@ -2561,9 +2555,6 @@ html[data-fairy-skin="on"][data-fairy-surface="hero"] .pI_x6G_mainPanel .wSkVaW_
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] [data-slot="conversation.input.right"] { position: static !important; right: auto !important; bottom: auto !important; height: 28px !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] { height: auto !important; min-height: 0 !important; padding-bottom: 0 !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_trailing { order: 4 !important; }
-  html[data-fairy-compact][data-fairy-skin="on"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
-  html[data-fairy-compact][data-fairy-skin="on"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
-  html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] { margin-bottom: 0 !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll] { min-height: 46px !important; padding: 8px 12px 2px 4px !important; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .uV2eYG_tools { padding: 1px 8px 2px !important; }
   html[data-fairy-compact][data-fairy-skin="on"] .wSkVaW_composerSeat { padding-bottom: 0 !important; }
@@ -2601,7 +2592,7 @@ html[data-fairy-skin="on"][data-fairy-surface="active"] .pXSMma_root {
 
 /* ── Base 2: scheduled-send bar above the input text ─────────────────── */
 html[data-fairy-skin="on"] .fairy-timer-bar {
-  position: relative; flex: 0 0 auto; box-sizing: border-box; width: 100%; margin: 0 0 6px;
+  position: relative;    
   z-index: 30; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; min-height: 30px; padding: 4px 8px;
   border-radius: 8px; border: 1px solid var(--fairy-timer-edge);
   background: var(--fairy-timer-bg); color: var(--fairy-text-2);
@@ -2615,7 +2606,6 @@ html[data-fairy-skin="on"] .fairy-timer-bar .fairy-timer-actions { margin-left: 
 html[data-fairy-theme="light"] .fairy-timer-bar { background: var(--fairy-timer-bg); border-color: var(--fairy-timer-edge); }
 html[data-fairy-skin="on"] .fairy-timer-ico { display: inline-flex; color: var(--fairy-brand); opacity: .75; }
 html[data-fairy-skin="on"] .fairy-timer-label { color: var(--fairy-text-2); font-weight: 400; }
-html[data-fairy-skin="on"] .fairy-timer-meta { color: var(--fairy-text-2); }
 html[data-fairy-skin="on"] .fairy-timer-pop {
   position: fixed; z-index: 10002; width: min(320px, calc(100vw - 16px)); max-height: min(52vh, 420px);
   display: flex; flex-direction: column; padding: 6px; border-radius: 10px;
@@ -2653,7 +2643,7 @@ html[data-fairy-skin="on"][data-fairy-collapsed] .bhn1Oq_sectionHeader {
   width: 100% !important; justify-content: center !important; padding: 10px 0 8px !important;
 }
 html[data-fairy-skin="on"][data-fairy-collapsed] .bhn1Oq_headerActions {
-  width: 100% !important; justify-content: center !important; gap: 0 !important;
+    gap: 0 !important;
 }
 html[data-fairy-skin="on"][data-fairy-collapsed] .bhn1Oq_searchButton { margin-left: auto !important; margin-right: auto !important; }
 html[data-fairy-skin="on"][data-fairy-collapsed] .bhn1Oq_root.bhn1Oq_rail { align-items: center !important; }
@@ -2761,7 +2751,7 @@ html[data-fairy-compact] .fairy-height-chip { display: none !important; }
 html[data-fairy-compact] [data-fairy-composer] { overflow: visible !important; }
 html[data-fairy-compact] .fairy-timer-bar {
   position: relative !important;
-  margin: 0 0 6px !important; width: 100% !important;
+   width: 100% !important;
 }
 html[data-fairy-compact] .fairy-wing { display: none !important; }
 
@@ -3859,8 +3849,6 @@ html[data-fairy-skin="on"] .fairy-home-more {
 }
 html[data-fairy-skin="on"] .fairy-home-head { padding: 7px 12px; }
 html[data-fairy-skin="on"] .fairy-home-todo { padding: 4px 12px; }
-/* ── home dashboard: quick add + responsive ───────────────────────────── */
-html[data-fairy-skin="on"] .fairy-home-grid.single { grid-template-columns: 1fr; }
 html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-col { flex-direction: row; flex-wrap: wrap; }
 html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { flex: 1 1 300px; }
 
@@ -3902,12 +3890,8 @@ html[data-fairy-skin="on"] .fairy-todos-page {
   -webkit-overflow-scrolling: touch; scrollbar-gutter: stable;
 }
 html[data-fairy-skin="on"] .fairy-todos-syncbox { margin-top: 22px; border: 1px solid var(--fairy-line-2); border-radius: 12px; background: var(--fairy-card); overflow: hidden; }
-html[data-fairy-skin="on"] .fairy-todos-syncbox > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; cursor: pointer; color: var(--fairy-text-2); font: 500 12.5px var(--fairy-sans); list-style: none; }
-html[data-fairy-skin="on"] .fairy-todos-syncbox > summary::-webkit-details-marker { display: none; }
-html[data-fairy-skin="on"] .fairy-todos-syncbox > summary::before { content: '›'; color: var(--fairy-text-3); transition: transform .15s; }
-html[data-fairy-skin="on"] .fairy-todos-syncbox[open] > summary::before { transform: rotate(90deg); }
-html[data-fairy-skin="on"] .fairy-todos-syncbox[open] > summary { border-bottom: 1px solid var(--fairy-line-2); }
-html[data-fairy-skin="on"] .fairy-todos-syncbox > summary .fairy-todos-syncstate { margin-left: auto; }
+html[data-fairy-skin="on"] .fairy-todos-synchead { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--fairy-line-2); color: var(--fairy-text-2); font: 500 12.5px var(--fairy-sans); }
+html[data-fairy-skin="on"] .fairy-todos-synchead .fairy-todos-syncstate { margin-left: auto; }
 html[data-fairy-skin="on"] .fairy-todos-syncbody { padding: 6px 14px 14px; }
 html[data-fairy-skin="on"] .fairy-todos-syncrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 html[data-fairy-skin="on"] .fairy-todos-syncrow .fairy-todos-syncstate { flex-basis: 100%; }
@@ -4205,7 +4189,6 @@ html[data-fairy-skin="on"] .fairy-todos-sync {
 }
 html[data-fairy-skin="on"] .fairy-todos-sync:hover { color: var(--fairy-brand); border-color: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-home-due.is-over { color: #d4574e; }
-html[data-fairy-skin="on"] a.fairy-todos-sync { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* Integration controls get their own phone row and 44px touch targets. */
 html[data-fairy-skin="on"] .fairy-todos-integrations {

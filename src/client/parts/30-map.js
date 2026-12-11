@@ -518,6 +518,15 @@
         }
         inflight.current.clear();
       }, []);
+      // Same-origin JSON with the transport guarded once: a failed body read
+      // is an error reply, not an exception before the ok/data check. Search
+      // and route used to repeat this chain verbatim.
+      const requestJson = (url, signal) => window.fetch(url, {
+        credentials: 'same-origin', cache: 'no-store', signal,
+      }).then((response) => response.json()
+        .then((data) => ({ ok: response.ok, data }))
+        .catch(() => ({ ok: false, data: null })));
+
       const beginRequest = () => {
         const controller = new AbortController();
         inflight.current.add(controller);
@@ -563,16 +572,7 @@
               savedView.current = null;
               initialView.current = null;
             }
-            if (pendingSelect.current) {
-              const id = pendingSelect.current;
-              pendingSelect.current = '';
-              if (pendingFit.current) setSelected(id);
-              else focusLocation(id);
-            }
-            if (pendingFit.current) {
-              pendingFit.current = false;
-              fitMap(api, nodeRef.current, selectedRef.current);
-            }
+            flushPending(api, nodeRef.current, selectedRef.current);
           };
           try {
             api = asset.mountMap(canvas, seed, selectedRef.current, {
@@ -629,10 +629,11 @@
         }
       };
 
-      React.useEffect(() => {
-        const api = mapRef.current;
-        if (!api || !mapSettled.current) return;
-        api.update(node, selected);
+      // Apply the navigation queued before the map was ready. The first-ready
+      // settle and the later node/selection effect used to repeat this block
+      // verbatim; they differ only in where api/node/selection come from.
+      const flushPending = (mapApi, mapNode, mapSelected) => {
+        if (!mapApi) return;
         if (pendingSelect.current) {
           const id = pendingSelect.current;
           pendingSelect.current = '';
@@ -641,8 +642,15 @@
         }
         if (pendingFit.current) {
           pendingFit.current = false;
-          fitMap(api, node, selected);
+          fitMap(mapApi, mapNode, mapSelected);
         }
+      };
+
+      React.useEffect(() => {
+        const api = mapRef.current;
+        if (!api || !mapSettled.current) return;
+        api.update(node, selected);
+        flushPending(api, node, selected);
       }, [node, selected]);
 
       // One leg row per gap, kept by position while the stop list changes.
@@ -742,9 +750,6 @@
         setExportState('');
         pendingFit.current = true;
       };
-      const focusItem = (id) => {
-        focusLocation(id);
-      };
       const addStop = (place) => {
         if (!place || !Array.isArray(place.coordinates)) return;
         if (stops.length >= FAIRY_MAP_MAX_STOPS) {
@@ -824,12 +829,7 @@
         setSearchState('搜索中…');
         setQuery(value);
         const params = new URLSearchParams({ q: value });
-        window.fetch('/fairy-skin/map-search?' + params.toString(), {
-          credentials: 'same-origin', cache: 'no-store', signal: request.controller.signal,
-        })
-          .then((response) => response.json()
-            .then((data) => ({ ok: response.ok, data }))
-            .catch(() => ({ ok: false, data: null })))
+        requestJson('/fairy-skin/map-search?' + params.toString(), request.controller.signal)
           .then(({ ok, data }) => {
             if (!request.current()) return;
             if (!ok || !data || data.ok !== true) throw new Error((data && data.error) || '搜索失败');
@@ -871,12 +871,7 @@
           stops: stops.map((stop) => stop.coordinates.join(',')).join(';'),
           modes: legs.map((leg) => leg.mode).join(','),
         });
-        window.fetch('/fairy-skin/map-route?' + params.toString(), {
-          credentials: 'same-origin', cache: 'no-store', signal: request.controller.signal,
-        })
-          .then((response) => response.json()
-            .then((data) => ({ ok: response.ok, data }))
-            .catch(() => ({ ok: false, data: null })))
+        requestJson('/fairy-skin/map-route?' + params.toString(), request.controller.signal)
           .then(({ ok, data }) => {
             if (!request.current()) return;
             if (!ok || !data || data.ok !== true) throw new Error((data && data.error) || '路线规划失败');
@@ -997,7 +992,7 @@
                   h('button', {
                     type: 'button',
                     'aria-pressed': selected === item.id,
-                    onClick: () => focusItem(item.id),
+                    onClick: () => focusLocation(item.id),
                   },
                     h('span', null,
                       h('b', null, item.label || '未命名地点'),
@@ -1046,7 +1041,7 @@
                       }, '↓'),
                       h('button', {
                         type: 'button', 'aria-label': '定位' + stop.label,
-                        onClick: () => focusItem(stop.id),
+                        onClick: () => focusLocation(stop.id),
                       }, '◎'),
                       h('button', {
                         type: 'button', 'aria-label': '移除' + stop.label,
