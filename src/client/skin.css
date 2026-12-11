@@ -285,6 +285,11 @@ html[data-fairy-skin="on"] [data-conversation-content],
 html[data-fairy-skin="on"] .pI_x6G_centerCol,
 html[data-fairy-skin="on"] .pI_x6G_mainPanel { background: transparent !important; }
 
+/* A classic (non-overlay) scrollbar browser cannot fit a full-width row beside
+   the vertical bar: 100%-wide rows then poke out and the page grows a second,
+   horizontal scrollbar under the composer. Nothing in the shell scrolls
+   sideways, so clip the horizontal axis at the root. */
+html[data-fairy-skin="on"] { overflow-x: clip; overflow-y: visible; }
 html[data-fairy-skin="on"] ::selection { background: rgba(90, 208, 255, .28); color: var(--fairy-text); }
 /* scrollbar-color inherits, so the root carries it for every scroller. A
    universal rightmost selector here forced a match attempt on every element. */
@@ -605,7 +610,7 @@ html[data-fairy-skin="on"] .pXSMma_fish,
 html[data-fairy-skin="on"] .pXSMma_titleGroup { display: none !important; }
 html[data-fairy-skin="on"] .pXSMma_headline { display: flex !important; align-items: center !important; justify-content: center !important; width: 100% !important; padding: 0 !important; }
 html[data-fairy-skin="on"] .pXSMma_fishHitbox { display: block !important; width: auto !important; height: auto !important; max-width: none !important; }
-html[data-fairy-skin="on"] .fairy-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 24px; }
+html[data-fairy-skin="on"] .fairy-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 24px; max-width: 100%; box-sizing: border-box; }
 html[data-fairy-skin="on"] .fairy-eye { position: relative; }
 html[data-fairy-skin="on"] .fairy-hero-eye {
   width: min(232px, 26vh); height: min(232px, 26vh); flex: 0 0 auto;
@@ -682,7 +687,7 @@ html[data-fairy-skin="on"] .fairy-hero-sub {
 html[data-fairy-skin="on"] .fairy-hero { animation: fairy-in .6s cubic-bezier(.22, 1, .36, 1) both; }
 
 /* hero workspace strip stays functional, only re-dressed */
-html[data-fairy-skin="on"] [data-fairy-hero-ws] { justify-content: flex-end !important; gap: 10px !important; padding: 14px 6px 8px 0 !important; }
+html[data-fairy-skin="on"] [data-fairy-hero-ws] { justify-content: flex-end !important; gap: 10px !important; padding: 14px 6px 8px 0 !important; box-sizing: border-box !important; max-width: 100% !important; }
 /* The row's content-box width would otherwise inherit 6px right padding,
    shifting the injected git chip 3px inside the composer's right edge. */
 html[data-fairy-skin="on"]:not([data-fairy-composer-width="full"]) [data-fairy-hero-ws] { padding-right: 0 !important; }
