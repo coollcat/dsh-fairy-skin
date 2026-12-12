@@ -961,12 +961,24 @@
         const input = active.closest('[data-composer-input]');
         return !!(input && (!card || card.contains(input)));
       };
+      // A chip click moves focus to the chip itself before its click handler
+      // runs, so read the editor's focus on pointerdown (before that default
+      // action) and let the click consume the reading.
+      let toolsPointerFocused = false;
+      const armToolsFocus = (node, card) => node.addEventListener('pointerdown', () => {
+        toolsPointerFocused = composerFocused(card);
+      }, true);
+      const takeToolsFocus = (card) => {
+        const focused = toolsPointerFocused || composerFocused(card);
+        toolsPointerFocused = false;
+        return focused;
+      };
       const openAttachmentPicker = (card) => {
         const input = card?.querySelector('input[type="file"]');
         if (input) { input.click(); return true; }
         // The "+" menu focuses the editor, so it is only a fallback while the
         // composer already owns focus; otherwise the file entry stays closed.
-        if (!composerFocused(card)) { showFairyToast('先点输入框，再添加文件'); return false; }
+        if (!takeToolsFocus(card)) { showFairyToast('先点输入框，再添加文件'); return false; }
         const add = card?.querySelector('.uV2eYG_add') || document.querySelector('.uV2eYG_add');
         if (!add) return false;
         add.click();
@@ -2533,7 +2545,7 @@
           // The host menu anchors to the caret, so opening it always focuses
           // the editor. Never do that from here: keep the shortcut as a
           // one-click menu only while the composer is already focused.
-          if (!composerFocused(card)) { showFairyToast('先点输入框，再使用命令'); return; }
+          if (!takeToolsFocus(card)) { showFairyToast('先点输入框，再使用命令'); return; }
           // Native "+" first: it opens the command menu at the caret and keeps
           // whatever is already typed. See openCommandMenu for the old bug.
           openCommandMenuOrToast(card);
@@ -2542,7 +2554,8 @@
         // The chips must not steal focus from the editor before their click
         // handler runs: focus state is exactly what decides whether the host
         // menu may open (see composerFocused).
-        for (const chip of [attach, cmd]) chip.addEventListener('mousedown', (event) => event.preventDefault());
+        // Focus is read on pointerdown, before the chip's own focus steal.
+        for (const chip of [attach, cmd]) armToolsFocus(chip, card);
         left.append(project, perm, tools);
 
         const right = make('div', 'fairy-wing fairy-wing-r', { 'aria-hidden': 'true' });
@@ -3038,7 +3051,7 @@
         mobileTeamBtn.append(mTeamDot, mTeamName);
         mobileTeamBtn.addEventListener('click', toggleTeam);
         mobileRow.append(mobileModelBtn, mobileTeamBtn, mobileThinkBtn, mobileCmd, mobileUpload);
-        for (const btn of [mobileCmd, mobileUpload]) btn.addEventListener('mousedown', (event) => event.preventDefault());
+        for (const btn of [mobileCmd, mobileUpload]) armToolsFocus(btn, card);
         const blurComposer = () => {
           userInteracted = false;
           endCommandFocus();
@@ -3069,7 +3082,7 @@
         });
         mobileCmd.addEventListener('click', (event) => {
           event.preventDefault(); event.stopPropagation();
-          if (!composerFocused(card)) { showFairyToast('先点输入框，再使用命令'); return; }
+          if (!takeToolsFocus(card)) { showFairyToast('先点输入框，再使用命令'); return; }
           // Same path as desktop: native "+" preserves the draft. Do not blur
           // first — the native handler refocuses the editor and restores the
           // caret span the menu anchors to.

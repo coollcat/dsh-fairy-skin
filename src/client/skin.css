@@ -292,12 +292,21 @@ html[data-fairy-skin="on"] .pI_x6G_mainPanel { background: transparent !importan
 html[data-fairy-skin="on"] { overflow-x: clip; overflow-y: visible; }
 /* On a classic-scrollbar browser the viewport bars are two heavy grey rails
    around the whole UI. The skin keeps the scrolling but draws its own frame;
-   inner panes keep the thin Fairy scrollbars. */
-html[data-fairy-skin="on"]::-webkit-scrollbar { display: none; }
+   inner panes keep the thin Fairy scrollbars. Chromium ignores `display` for
+   these bars and only drops the gutter at width 0, so zero both axes. The
+   root's overflow is visible, so the body's overflow is the real viewport
+   scroller: hide its bar too. */
+html[data-fairy-skin="on"]::-webkit-scrollbar,
+html[data-fairy-skin="on"] body::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
 html[data-fairy-skin="on"] ::selection { background: rgba(90, 208, 255, .28); color: var(--fairy-text); }
-/* scrollbar-color inherits, so the root carries it for every scroller. A
-   universal rightmost selector here forced a match attempt on every element. */
-html[data-fairy-skin="on"] { scrollbar-color: var(--fairy-line) transparent; }
+/* Any standard scrollbar-* property disables ::-webkit-scrollbar for that
+   element in Chromium, so the Fairy bars below only survive when these stay
+   Firefox-only. scrollbar-color inherits, so the root carries it for every
+   scroller there. A universal rightmost selector here forced a match attempt
+   on every element. */
+@supports (-moz-appearance: none) {
+  html[data-fairy-skin="on"] { scrollbar-color: var(--fairy-line) transparent; }
+}
 
 /* ── sidebar ─────────────────────────────────────────────────────────── */
 html[data-fairy-skin="on"] .pI_x6G_sidebarCol { background: transparent !important; }
@@ -1140,7 +1149,9 @@ html[data-fairy-skin="on"] .lXshSW_title { font: 500 var(--fairy-fs-micro)/1 var
 html[data-fairy-skin="on"] .lXshSW_progress { font: 400 var(--fairy-fs-micro)/1 var(--fairy-mono) !important; color: var(--fairy-text-3) !important; }
 
 /* ── conversation surface ────────────────────────────────────────────── */
-html[data-fairy-skin="on"] [data-fairy-scroll] { scrollbar-width: thin; }
+/* none, not thin: thin swaps the styled bar for a native 10px one (see the
+   conversation surface rules below, which hide this bar entirely). */
+html[data-fairy-skin="on"] [data-fairy-scroll] { scrollbar-width: none; }
 html[data-fairy-skin="on"] [data-conversation-content] { font-family: var(--fairy-sans); }
 html[data-fairy-skin="on"] [data-chat-flow-kind="turn-trigger"] [data-turn-trigger] {
   border-radius: 8px !important; border: 1px solid var(--fairy-line-2) !important;
@@ -2145,8 +2156,6 @@ html[data-fairy-skin="on"] [data-width-handle] { display: none !important; }
 /* #51 keep long input text inside its own scroll area, away from the action row */
 html[data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll] {
   max-height: calc(var(--fairy-dock-min, 154px) - 46px) !important;
-  
-  scrollbar-width: thin;
 }
 
 /* #53 dark sidebar plugin list labels whiter */
@@ -3464,7 +3473,7 @@ html[data-fairy-skin="on"] .fairy-map-aside {
   min-width: 0; min-height: 0; overflow-y: auto; padding: 12px;
   display: flex; flex-direction: column; gap: 12px;
   border-left: 1px solid var(--fairy-line-2);
-  background: var(--fairy-card); scrollbar-width: thin;
+  background: var(--fairy-card);
 }
 html[data-fairy-skin="on"] .fairy-map-card {
   min-width: 0; padding: 10px 12px 12px;
