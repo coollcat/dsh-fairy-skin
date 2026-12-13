@@ -177,7 +177,7 @@
 
 ## 3. 验收基线
 
-- 自动：`node tools/build.mjs` 两次字节一致；`node tools/verify.mjs` 65 项全过；`tools/test-*.mjs` 全过（清单见 MAINTENANCE §5）。
+- 自动：`node tools/build.mjs` 两次字节一致；`node tools/verify.mjs` 67 项全过；`tools/test-*.mjs` 全过（清单见 MAINTENANCE §5）。
 - 手动：360 / 390 / 834 / 900 / 1024 / 1254 / 1440 七档宽度；暗色 + 亮色；触控 + 鼠标；首页、会话、待办页、右侧栏地图标签页、设置页、地图卡。
 - 每次改动只动一个面：客户端 CSS/JS 刷新页面即可；宿主 `lib/*.js` 必须重启 `dsh web` 才生效，重启前不要下结论。
 

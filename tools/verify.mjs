@@ -1137,6 +1137,15 @@ await test('Fairy map engine stays host-owned, credential-safe and free-form', (
   }
   assert.match(skill, /13 项验收单/, 'travel planning routes through the acceptance checklist');
   assert.match(genuiBridgeSource, /travel-plan\.md/);
+  // The diagram analysis skill ships with the plugin, stays model-invocable so a
+  // subagent can load it without the user typing a command, and must keep the
+  // validate-before-emitting rule that the dsh-ui fence protocol depends on.
+  const diagramSkill = fs.readFileSync(path.join(root, 'skills/fairy-diagram/SKILL.md'), 'utf8');
+  assert.match(diagramSkill, /^---\nname: fairy-diagram\n/mu);
+  assert.match(diagramSkill, /validate_dsh_ui/);
+  assert.match(diagramSkill, /≤ 12 个节点/);
+  assert.match(genuiBridgeSource, /FAIRY_DIAGRAM_SKILL_FILE/);
+  assert.match(genuiBridgeSource, /loadSkill\(FAIRY_DIAGRAM_SKILL_FILE, 'fairy-diagram'\)/);
 });
 await test('GenUI client disposer and optional service gates are correct', () => {
   assert.match(source, /disposeGenui = genuiModule\.apply\(ctx\)/);
