@@ -38,7 +38,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `lib/list-accel.js` | 会话列表冷行缓存 / 头部 memo |
 | `lib/install-root.js` | 定位运行中的 DSH 安装（`DSH_INSTALL_DIR` → argv 上溯 → Desktop 运行时根），供 `lib/index.js`、地图引擎与 GenUI Host 解析随装模块 |
 | `lib/map-engine/` | 4 个 `fairy_map_*` 原生工具与高德/OSM 客户端（MIT，见 `NOTICE`） |
-| `lib/shared/` | 宿主与客户端共用的纯模块：`read-cursor.js`（已读游标）、`settings.js`（默认值与枚举）、`dsh-home.js`（DSH_HOME/存储路径）、`log.js`（stdout）、`ctx.js`（可选服务）。`tools/parts.mjs` 把需要的文件去 `export` 后内联进客户端，宿主直接 import；改一处两端同时生效 |
+| `lib/shared/` | 宿主与客户端共用的纯模块：`read-cursor.js`（已读游标）、`settings.js`（默认值与枚举）、`host-classes.js`（宿主 CSS module 哈希族的等价映射）、`dsh-home.js`（DSH_HOME/存储路径）、`log.js`（stdout）、`ctx.js`（可选服务）。`tools/parts.mjs` 把需要的文件去 `export` 后内联进客户端，宿主直接 import；改一处两端同时生效 |
 | `vendor/session-manager`、`vendor/genui` | 逐字节 vendored，构建校验 sha256 |
 
 客户端不写 `index.js`：`tools/build.mjs` 按 `CLIENT_PARTS` 拼接并包一层模块加载器。
@@ -121,8 +121,9 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 20. **嵌入会话隔离**：`[data-sidebar-chat]` 内的发送键、输入与菜单保持原生；Fairy 的右键菜单只接管已装饰的主 composer 卡片。
    子代理页（右侧边栏对话）同时被排除在宽度体系之外：`isEmbeddedConversation()` 剔除 `[data-sidebar-chat]` 内的列和 `data-conversation-variant="embedded"` 的 body，宽度列、把手、`--fairy-chat-width` 覆盖与 `columnWidth()` 的 compact 判据都不读它们，避免中列没有对话时把子代理对话当成主列。
 
-21. **侧栏只有一个滚动面**：`.hHd-Xa_scrollArea` 是唯一滚动容器，工作区树（`.bhn1Oq_root` / `listArea`）必须展开到它里面（`max-height:none`、`overflow:visible`），不要与宿主的两级滚动抢手势。宿主用 `scroll-state(scrollable:bottom)` 在内层还能滚时把它的 `overflow` 改成 hidden，触摸手势会锁在外层：表现就是「滑到插件栏消失就卡住」和「下拉到顶直接刷新页面」。侧栏与文档层都要 `overscroll-behavior` 兜底（侧栏 `contain`、`html/body` `none`），固定高度壳不需要下拉刷新。
+21. **侧栏只有一个滚动面**：侧栏的 `_scrollArea`（两套构建的名字见 `host-classes.js`）是唯一滚动容器，工作区树（`_root` / `listArea`）必须展开到它里面（`max-height:none`、`overflow:visible`），不要与宿主的两级滚动抢手势。宿主用 `scroll-state(scrollable:bottom)` 在内层还能滚时把它的 `overflow` 改成 hidden，触摸手势会锁在外层：表现就是「滑到插件栏消失就卡住」和「下拉到顶直接刷新页面」。侧栏与文档层都要 `overscroll-behavior` 兜底（侧栏 `contain`、`html/body` `none`），固定高度壳不需要下拉刷新。
 22. **首帧就是 Fairy**：内核 boot 页由 `early.css` 在 `<head>` 接管 —— `html` 画布、boot 卡背景、`FAIRY` 字样、spinner 与提示色全部在客户端 bundle 之前生效；宿主的产品名用结构选择器换掉（卡片首个子元素），不靠会随构建变化的哈希类名。失败列表不得被隐藏。真·换壳（换 React 外壳/入口）不是插件能力：宿主固定服务 `@deepseek-ai/dsh-web-frontend/dist`，完整替换是 fork 前端包并在组合层换 `frontend-static` 的 `distIndex`，或直接替换 nginx 静态目录，升级需自维护。
+23. **宿主哈希类名只认映射表**：DSH 的 CSS module 前缀是构建产物，Web 与 Desktop 不是同一套哈希（同一个 header 可能是 `an3WzG_header` 或 `wSkVaW_header`）。源码里可以继续写可读的 `family_local`，但等价族必须登记在 `lib/shared/host-classes.js`：构建期把 skin.css 的 `.family_local` 统一展开成 `:is(.a_local,.b_local)`（`client.js`、`early.css`、`early-fx.css` 同一来源），客户端代码用 `hostSelector()` / `hasHostClass()`，不要写死某一套前缀，也不要另写一份映射。升级或新增宿主时先补表、再改选择器，并跑一遍 live 布局回归。
 
 ## 5. 回归清单
 

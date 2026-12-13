@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { addAuthCookie, authenticate, browserConfig, launchBrowser } from './support/browser.mjs';
+import { hostSelector } from '../lib/shared/host-classes.js';
 
 const outDir = process.argv[2] || '.tmp/header-mobile';
 const widths = process.env.WIDTHS ? process.env.WIDTHS.split(',').map(Number) : [360, 393, 412, 600, 900, 1440];
@@ -26,9 +27,13 @@ const results = {};
 const TARGETS = [
   ['sessionPanel', '[data-session-panel-toggle]'],
   ['bottomPanel', '[data-dsh-bottom-toggle]'],
-  ['more', '[aria-label="更多操作"], .an3WzG_headerMenuButton'],
+  ['more', `[aria-label="更多操作"], ${hostSelector('an3WzG_headerMenuButton')}`],
   ['rightSidebar', '[data-sidebar-right-expand]'],
 ];
+const HEADER = hostSelector('an3WzG_header');
+const HEADER_UTILITIES = hostSelector('an3WzG_headerUtilities');
+const TITLE_ROW = hostSelector('an3WzG_titleRow');
+const TITLE_CLUSTER = hostSelector('an3WzG_titleCluster');
 
 // One row of four 28px controls, inside the header, never fixed. Shared by the
 // window-width sweep and the forced-compact check so both keep one contract.
@@ -62,7 +67,7 @@ async function openSession(page) {
   const hasVisibleRows = () => page.evaluate(() => [...document.querySelectorAll('[data-row-key^="session:"]')]
     .some((node) => node.getBoundingClientRect().height > 0 && node.getBoundingClientRect().width > 0));
   if (!await hasVisibleRows()) {
-    const opener = page.locator('[data-sidebar-opener], .wtg9ga_toggle').first();
+    const opener = page.locator(`[data-sidebar-opener], ${hostSelector('wtg9ga_toggle')}`).first();
     if (await opener.count() && await opener.isVisible()) await opener.click();
     await page.waitForTimeout(300);
   }
@@ -77,13 +82,13 @@ async function openSession(page) {
     if (!row) throw new Error('no session row found');
     row.click();
   });
-  await page.waitForFunction(() => {
-    const header = [...document.querySelectorAll('.an3WzG_header')]
+  await page.waitForFunction((headerSelector) => {
+    const header = [...document.querySelectorAll(headerSelector)]
       .find((node) => node.getBoundingClientRect().width > 0);
     return header
       && document.documentElement.getAttribute('data-fairy-surface') === 'active'
-      && header.querySelector('.an3WzG_headerUtilities')?.getBoundingClientRect().width > 0;
-  }, null, { timeout: 60000 });
+      && [...header.querySelectorAll('[class*="headerUtilities"]')].some((node) => node.getBoundingClientRect().width > 0);
+  }, HEADER, { timeout: 60000 });
   await page.waitForTimeout(1800);
 }
 
@@ -98,13 +103,13 @@ async function openSessionWithRetry(page) {
   }
 }
 
-function readHeader({ targets, forceCompact = false }) {
+function readHeader({ targets, forceCompact = false, headerSelector, titleRowSelector, titleClusterSelector }) {
   // `forceCompact` flips the column attribute and measures in the same task, so
   // no heartbeat can recompute it between the write and the read.
   const root = document.documentElement;
   const hadCompact = root.hasAttribute('data-fairy-compact');
   if (forceCompact) root.setAttribute('data-fairy-compact', '');
-  const header = [...document.querySelectorAll('.an3WzG_header')]
+  const header = [...document.querySelectorAll(headerSelector)]
     .find((node) => node.getBoundingClientRect().width > 0);
   if (!header) return null;
   const rect = (node) => {
@@ -117,9 +122,9 @@ function readHeader({ targets, forceCompact = false }) {
       display: s.display, position: s.position, wrap: s.flexWrap, gap: s.gap,
     };
   };
-  const row = header.querySelector('.an3WzG_titleRow');
-  const utilities = header.querySelector('.an3WzG_headerUtilities');
-  const title = header.querySelector('.an3WzG_titleCluster');
+  const row = header.querySelector(titleRowSelector);
+  const utilities = header.querySelector('[class*="headerUtilities"]');
+  const title = header.querySelector(titleClusterSelector);
   const buttons = Object.fromEntries(targets.map(([key, selector]) => [key, rect(header.querySelector(selector))]));
   const out = {
     viewport: { w: innerWidth, h: innerHeight },
@@ -151,9 +156,9 @@ try {
     for (const width of group.widths) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(350);
-      const geometry = await page.evaluate(readHeader, { targets: TARGETS });
+      const geometry = await page.evaluate(readHeader, { targets: TARGETS, headerSelector: HEADER, titleRowSelector: TITLE_ROW, titleClusterSelector: TITLE_CLUSTER });
       assertControlRow(geometry, `${width}px`);
-      const header = page.locator('.an3WzG_header').filter({ visible: true }).first();
+      const header = page.locator(HEADER).filter({ visible: true }).first();
       await header.screenshot({ path: path.join(outDir, `header-${width}.png`) });
       results[width] = geometry;
       console.log('checked', width);
@@ -164,7 +169,7 @@ try {
     for (const width of group.mobile ? [] : [900, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(300);
-      const compact = await page.evaluate(readHeader, { targets: TARGETS, forceCompact: true });
+      const compact = await page.evaluate(readHeader, { targets: TARGETS, forceCompact: true, headerSelector: HEADER, titleRowSelector: TITLE_ROW, titleClusterSelector: TITLE_CLUSTER });
       assert.equal(compact.compact, true, `${width}px forced compact must take effect`);
       assertControlRow(compact, `${width}px compact`);
       results[`${width}-compact`] = compact;

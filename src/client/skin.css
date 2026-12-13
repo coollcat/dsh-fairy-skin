@@ -1608,7 +1608,7 @@ html[data-fairy-skin="on"] .mP3x-q_sidebarCol * {
 
 /* the white strip was the host's light bottom fade span, not a scrollbar */
 html[data-fairy-skin="on"] .wtg9ga_root .GAkraW_fade,
-html[data-fairy-skin="on"] .wtg9ga_root [class*="GAkraW_fade"] { display: none !important; }
+html[data-fairy-skin="on"] .wtg9ga_root [class*="_fade"] { display: none !important; }
 
 /* ── sidebar: one gesture, one scroller ─────────────────────────────────
    The host stacks two scrollers: `.wtg9ga_scrollArea` (panel list + the
@@ -3417,6 +3417,62 @@ html[data-fairy-skin="on"] [data-fairy-composer] {
 .genui-map-marker[aria-pressed="true"] {
   background: var(--dsl-g-accent, #315fa8); color: #fff;
 }
+
+/* ── GenUI diagrams: inline pan/zoom + node focus ──────────────────────────
+   Mermaid renders a sanitized static SVG. Fairy makes it operable in place:
+   drag to pan, wheel/pinch to zoom, click a node to focus it and its direct
+   neighbours. Not scoped to html[data-fairy-skin] because GenUI stays on with
+   the skin off. */
+.fairy-diagram-stage {
+  position: relative; overflow: hidden; touch-action: none;
+  cursor: grab; border-radius: 8px;
+}
+.fairy-diagram-stage[data-fairy-dragging] { cursor: grabbing; }
+.fairy-diagram-stage > svg { transform-origin: 0 0; will-change: transform; }
+.fairy-diagram-stage svg g.node { cursor: pointer; outline: none; }
+.fairy-diagram-stage svg g.node:focus-visible { filter: drop-shadow(0 0 3px var(--dsl-g-accent, #5ad0ff)); }
+.fairy-diagram-has-selection g.node[data-fairy-focus=""] { opacity: .22; }
+.fairy-diagram-has-selection path[data-edge]:not([data-fairy-edge]) { opacity: .16; }
+.fairy-diagram-has-selection g.edgeLabel:not([data-fairy-edge-label]) { opacity: .16; }
+.fairy-diagram-has-selection g.cluster { opacity: .45; }
+.fairy-diagram-has-selection g.node[data-fairy-focus="selected"] rect,
+.fairy-diagram-has-selection g.node[data-fairy-focus="selected"] circle,
+.fairy-diagram-has-selection g.node[data-fairy-focus="selected"] polygon,
+.fairy-diagram-has-selection g.node[data-fairy-focus="selected"] path {
+  stroke: var(--dsl-g-accent, #5ad0ff) !important; stroke-width: 2.5px !important;
+}
+.fairy-diagram-has-selection g.node[data-fairy-focus="neighbor"] rect,
+.fairy-diagram-has-selection g.node[data-fairy-focus="neighbor"] circle,
+.fairy-diagram-has-selection g.node[data-fairy-focus="neighbor"] polygon,
+.fairy-diagram-has-selection g.node[data-fairy-focus="neighbor"] path {
+  stroke: var(--dsl-g-accent, #5ad0ff) !important; stroke-width: 1.5px !important;
+}
+.fairy-diagram-has-selection path[data-fairy-edge] {
+  stroke: var(--dsl-g-accent, #5ad0ff) !important; stroke-width: 2.5px !important;
+}
+.fairy-diagram-zoom {
+  position: absolute; right: 8px; bottom: 8px; z-index: 2;
+  min-width: 44px; padding: 3px 8px; border-radius: 999px;
+  border: 1px solid var(--dsl-g-border, rgba(120, 160, 200, .3));
+  background: var(--dsl-g-surface, rgba(20, 26, 36, .82));
+  color: var(--dsw-alias-label-secondary, #9db0c2);
+  font: 600 11px/1.2 var(--fairy-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.fairy-diagram-zoom:hover { color: var(--dsw-alias-label-primary, #e6f1fa); }
+.fairy-diagram-chip {
+  position: absolute; left: 8px; bottom: 8px; z-index: 2; max-width: calc(100% - 76px);
+  display: flex; gap: 8px; align-items: baseline;
+  padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--dsl-g-border, rgba(120, 160, 200, .3));
+  background: var(--dsl-g-surface, rgba(20, 26, 36, .82));
+  color: var(--dsw-alias-label-primary, #e6f1fa);
+  font-size: 11px; line-height: 1.3; pointer-events: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fairy-diagram-chip-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.fairy-diagram-chip-meta { color: var(--dsw-alias-label-tertiary, #657b90); flex: none; }
+.fairy-diagram-zoom[hidden], .fairy-diagram-chip[hidden] { display: none; }
 
 /* PC 地图：滚轮缩放由构建补丁启用，比例尺也由同一补丁注入（MapLibre 的
    ScaleControl 在资产包里被 tree-shake 掉了，所以按实时 zoom/lat 自己算）。

@@ -7,7 +7,8 @@
 //      CHROME_PATH (default /opt/google/chrome/chrome).
 // Uses disposable browser contexts only; no Host/profile state is changed.
 import assert from 'node:assert/strict';
-import { addAuthCookie, authenticate, browserConfig, launchBrowser } from './support/browser.mjs';
+import { addAuthCookie, addHostClassInit, authenticate, browserConfig, launchBrowser } from './support/browser.mjs';
+import { hostSelector } from '../lib/shared/host-classes.js';
 
 const { base, token, tokenFile } = browserConfig();
 if (!token) throw new Error(`no token: set TOKEN or provide ${tokenFile}`);
@@ -23,6 +24,7 @@ async function contextFor(viewport, { mobile = false, touch = false, noAnchor = 
     viewport, isMobile: mobile, hasTouch: touch, locale: 'zh-CN', colorScheme: 'light',
   });
   await addAuthCookie(context, base, auth);
+  await addHostClassInit(context);
   await context.addInitScript((forceNoAnchor) => {
     try { localStorage.setItem('dsh-fairy-settings', JSON.stringify({ motion: 'low' })); } catch (error) { /* ignore */ }
     if (forceNoAnchor) {
@@ -53,7 +55,7 @@ async function openSession(page) {
       .find((node) => node.getBoundingClientRect().height > 0 && node.getAttribute('aria-selected') !== 'true');
     if (row) row.click();
   });
-  await page.waitForSelector('.V4vHZW_column[data-fairy-chat-column]', { state: 'visible', timeout: 30000 }).catch(() => {});
+  await page.waitForSelector(`${hostSelector('V4vHZW_column')}[data-fairy-chat-column]`, { state: 'visible', timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(2200);
 }
 async function openHero(page) {
@@ -90,17 +92,17 @@ try {
     });
     await page.waitForTimeout(1200);
     await page.evaluate(() => {
-      const active = document.querySelector('.V4vHZW_column[data-fairy-chat-column]');
+      const active = document.querySelector(__hostSel('V4vHZW_column') + '[data-fairy-chat-column]');
       if (!active) throw new Error('active width column missing');
       const stale = document.createElement('div');
-      stale.className = 'V4vHZW_column fairy-test-stale-column';
+      stale.className = __hostClassNames('V4vHZW_column')[0] + ' fairy-test-stale-column';
       stale.style.cssText = 'position:absolute;left:-9999px;top:0;width:100px;height:10px;';
       stale.innerHTML = '<div class="fairy-chat-resizer fairy-chat-resizer-left"></div><div class="fairy-chat-resizer fairy-chat-resizer-right"></div>';
       active.before(stale);
     });
     await page.waitForTimeout(1800);
     const widthState = await page.evaluate(() => {
-      const marked = [...document.querySelectorAll('.V4vHZW_column[data-fairy-chat-column]')];
+      const marked = [...document.querySelectorAll(__hostSel('V4vHZW_column') + '[data-fairy-chat-column]')];
       const col = marked[0];
       const body = col.closest('[data-conversation-content]');
       const cr = col.getBoundingClientRect();
@@ -131,7 +133,7 @@ try {
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.waitForTimeout(1800);
     const narrowState = await page.evaluate(() => {
-      const col = document.querySelector('.V4vHZW_column[data-fairy-chat-column]');
+      const col = document.querySelector(__hostSel('V4vHZW_column') + '[data-fairy-chat-column]');
       const body = col?.closest('[data-conversation-content]');
       return {
         compact: document.documentElement.hasAttribute('data-fairy-compact'),
@@ -157,7 +159,7 @@ try {
       body.setAttribute('data-conversation-variant', 'embedded');
       body.style.cssText = 'width:420px;height:600px;';
       const col = document.createElement('div');
-      col.className = 'V4vHZW_column';
+      col.className = __hostClassNames('V4vHZW_column')[0];
       col.style.cssText = 'width:320px;height:600px;margin:0 auto;';
       body.appendChild(col);
       wrap.appendChild(body);
@@ -168,12 +170,12 @@ try {
     const embeddedState = await page.evaluate(() => {
       const wrap = document.querySelector('.fairy-test-sidebar-chat');
       const body = wrap?.querySelector('[data-conversation-content]');
-      const col = wrap?.querySelector('.V4vHZW_column');
+      const col = wrap?.querySelector(__hostSel('V4vHZW_column'));
       return {
         marked: col?.hasAttribute('data-fairy-chat-column') ?? null,
         grips: col?.querySelectorAll('.fairy-chat-resizer').length ?? null,
         override: body?.hasAttribute('data-fairy-chat-width') ?? null,
-        mainMarked: document.querySelectorAll('.V4vHZW_column[data-fairy-chat-column]').length,
+        mainMarked: document.querySelectorAll(__hostSel('V4vHZW_column') + '[data-fairy-chat-column]').length,
       };
     });
     await page.evaluate(() => document.querySelector('.fairy-test-sidebar-chat')?.remove());
@@ -321,17 +323,17 @@ try {
     const page = await context.newPage();
     await ready(page);
     if (scenario.compact) {
-      await page.evaluate(() => { const main = document.querySelector('.mP3x-q_mainPanel'); if (main) main.style.width = '600px'; });
+      await page.evaluate(() => { const main = document.querySelector(__hostSel('mP3x-q_mainPanel')); if (main) main.style.width = '600px'; });
       await page.waitForTimeout(600);
     }
     const state = await page.evaluate(() => {
       const card = document.querySelector('[data-composer-card]');
-      const old = card && card.querySelector('.GRgSLq_primary');
+      const old = card && card.querySelector(__hostSel('GRgSLq_primary'));
       if (!card || !old) throw new Error('composer primary missing before replacement');
       const fresh = old.cloneNode(true);
       fresh.removeAttribute('data-fairy-send');
       old.replaceWith(fresh);
-      const native = card.querySelector('.GRgSLq_primary');
+      const native = card.querySelector(__hostSel('GRgSLq_primary'));
       const proxy = card.querySelector('.fairy-send');
       const nr = native.getBoundingClientRect();
       const cr = card.getBoundingClientRect();

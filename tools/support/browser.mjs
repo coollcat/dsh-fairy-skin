@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { globalModuleRoots, requireAt } from './dsh.mjs';
+import { HOST_CLASS_FAMILIES } from '../../lib/shared/host-classes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -127,6 +128,31 @@ export async function authenticate(base, token) {
 
 export async function addAuthCookie(context, base, auth) {
   await context.addCookies([{ name: auth.name, value: auth.value, url: base }]);
+}
+
+/**
+ * Expose the host-class alias helper to page scripts:
+ *   window.__hostSel('an3WzG_header') -> ':is(.an3WzG_header,.wSkVaW_header)'
+ * Live tests can then keep readable `family_local` names while matching
+ * whichever DSH build the server runs.
+ */
+export async function addHostClassInit(target) {
+  await target.addInitScript((families) => {
+    const aliases = new Map();
+    for (const group of families) for (const family of group) aliases.set(family, group);
+    const names = (token) => {
+      const index = token.lastIndexOf('_');
+      const family = index > 0 ? token.slice(0, index) : '';
+      const local = index > 0 ? token.slice(index + 1) : token;
+      const group = family && local ? aliases.get(family) : null;
+      return group ? group.map((name) => `${name}_${local}`) : [token];
+    };
+    window.__hostClassNames = names;
+    window.__hostSel = (token) => {
+      const list = names(token);
+      return list.length === 1 ? `.${list[0]}` : `:is(${list.map((name) => `.${name}`).join(',')})`;
+    };
+  }, HOST_CLASS_FAMILIES);
 }
 
 export async function launchBrowser({ chromium, env = process.env, chromePath } = {}) {

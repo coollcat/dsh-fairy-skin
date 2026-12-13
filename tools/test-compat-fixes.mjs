@@ -7,10 +7,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { hostSelector } from '../lib/shared/host-classes.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { readFileSync } = await import('node:fs');
 const source = readFileSync(join(root, 'src/client/parts/40-apply.js'), 'utf8');
+// Client slices call the host-class helper; every VM context must expose it.
+const sendSelector = `${hostSelector('GRgSLq_primary')}, .fairy-send`;
+const hostContext = (globals = {}) => vm.createContext({ hostSelector, ...globals });
 const slice = (start, end) => {
   const a = source.indexOf(start);
   const b = source.indexOf(end, a);
@@ -41,12 +45,12 @@ function contextmenuHarness() {
   const anchor = {
     closest: (selector) => {
       if (selector === '[data-sidebar-chat]') return null;
-      if (selector === '.GRgSLq_primary, .fairy-send') return anchor;
+      if (selector === sendSelector) return anchor;
       if (selector === '[data-composer-card]') return card;
       return null;
     },
   };
-  const c = vm.createContext({
+  const c = hostContext({
     composerCard: card,
     openSendMenu: (node) => calls.push(['menu', node]),
     event: { target: anchor, clientX: 1, clientY: 2, preventDefault() { calls.push('prevent'); }, stopPropagation() {} },
@@ -68,7 +72,12 @@ test('send context menu ignores embedded Sidebar chats and undecorated cards', (
   assert.equal(h.calls.length, 0, 'sidebar chat keeps its native menu');
   fire(h.anchor);
   assert.equal(h.calls.filter((entry) => entry === 'prevent').length, 1, 'main composer opens the Fairy menu');
-  const foreign = { closest: (selector) => selector === '[data-sidebar-chat]' || selector === '.GRgSLq_primary, .fairy-send' ? (selector.startsWith('.') ? foreign : null) : selector === '[data-composer-card]' ? { id: 'other' } : null };
+  const foreign = { closest: (selector) => {
+    if (selector === '[data-sidebar-chat]') return null;
+    if (selector === sendSelector) return foreign;
+    if (selector === '[data-composer-card]') return { id: 'other' };
+    return null;
+  } };
   fire(foreign);
   assert.equal(h.calls.filter((entry) => entry === 'prevent').length, 1, 'another composer card is not hijacked');
 });
@@ -83,7 +92,7 @@ function queueHarness({ attachments = false, session = true } = {}) {
   const binding = {
     session: session ? { prompt: async (content, mode) => { prompts.push([content, mode]); return { ok: true }; } } : null,
   };
-  const c = vm.createContext({
+  const c = hostContext({
     menuCard: card,
     menuSessionId: 's1',
     composerCardNode: () => card,
@@ -119,7 +128,7 @@ test('queue send submits text only when the native attachment slot is empty', as
 });
 
 test('recall payload refuses durable attachments', () => {
-  const c = vm.createContext({});
+  const c = hostContext({});
   vm.runInContext(slice('      const recallPayloadOf =', '      const recallText =')
     + '\nglobalThis.payload = recallPayloadOf;', c);
   assert.equal(c.payload({ content: [{ type: 'text', text: ' hi ' }] }).hasAttachment, false);
@@ -127,7 +136,7 @@ test('recall payload refuses durable attachments', () => {
 });
 
 function recallMatchHarness() {
-  const c = vm.createContext({});
+  const c = hostContext({});
   vm.runInContext(slice('      const recallPayloadOf =', '      const recallBubbleText =')
     + '\nglobalThis.match = recallMatch;', c);
   return c.match;
@@ -184,7 +193,7 @@ function recallReconcileHarness(rows) {
     state.last = node;
     return node;
   };
-  const c = vm.createContext({
+  const c = hostContext({
     activeSessionId: () => 's1',
     ctx: { get: () => ({ binding: () => ({ session }) }) },
     composerCardNode: () => ({ closest: () => ({ querySelector: () => flow }) }),
@@ -224,7 +233,7 @@ test('hero surface ignores hidden retained and Sidebar-embedded heroes', () => {
   });
   const run = (nodes) => {
     const attrs = new Map();
-    const c = vm.createContext({
+    const c = hostContext({
       document: { querySelectorAll: () => nodes },
       ROOT: {
         setAttribute: (key, value) => attrs.set(key, value),

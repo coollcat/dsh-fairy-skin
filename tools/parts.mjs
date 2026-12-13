@@ -11,6 +11,7 @@ export const CLIENT_PARTS = [
   'src/client/parts/10-shell.js',
   'src/client/parts/20-home.js',
   'src/client/parts/30-map.js',
+  'src/client/parts/35-diagram-interactive.js',
   'src/client/parts/40-apply.js',
 ];
 
@@ -22,6 +23,7 @@ export const CLIENT_PARTS = [
 export const SHARED_PARTS = [
   'lib/shared/settings.js',
   'lib/shared/read-cursor.js',
+  'lib/shared/host-classes.js',
 ];
 
 const inlineShared = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8')

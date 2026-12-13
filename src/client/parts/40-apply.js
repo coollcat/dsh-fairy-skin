@@ -423,7 +423,7 @@
       };
       const afterSendClick = (event) => {
         const target = event.target;
-        if (!target || !target.closest || !target.closest('.GRgSLq_primary, .fairy-send')) return;
+        if (!target || !target.closest || !target.closest(`${hostSelector('GRgSLq_primary')}, .fairy-send`)) return;
         suppressFocusAfterSend();
         // While a turn runs the primary is STOP, so a click is not a send.
         if (typeof queueRecallProbe === 'function'
@@ -449,7 +449,7 @@
           if (seq !== pendingEnterSeq || !input.isConnected) return;
           const next = composerInputText(input);
           const card = input.closest('[data-composer-card]');
-          const sending = card && card.querySelector('.GRgSLq_primary[data-sending], .GRgSLq_primary[aria-busy="true"]');
+          const sending = card && card.querySelector(`${hostSelector('GRgSLq_primary')}[data-sending], ${hostSelector('GRgSLq_primary')}[aria-busy="true"]`);
           if (!next.trim() || sending) {
             suppressFocusAfterSend();
             cancelPendingEnter();
@@ -599,6 +599,13 @@
         gateObserverStop = window.setTimeout(dropGateObserver, 30000);
         track(dropGateObserver);
       }
+      // Mermaid renders a static SVG; make flowcharts operable in place
+      // (drag/zoom/focus) without patching the hash-locked GenUI bundle.
+      try {
+        track(installDiagramInteractivity());
+      } catch (error) {
+        console.warn('[fairy-skin] diagram interactivity failed', error);
+      }
       if (typeof window.requestIdleCallback === 'function') {
         const idle = window.requestIdleCallback(markReady, { timeout: 1200 });
         track(() => { try { window.cancelIdleCallback(idle); } catch (error) { /* ignore */ } });
@@ -687,7 +694,7 @@
         notifyFairy(feishuResult === 'calendar-authorized' ? '飞书日历已授权并同步' : reason || '飞书日历授权失败');
         let tries = 0;
         const openTodos = () => {
-          const button = [...document.querySelectorAll('.wtg9ga_panelEntry button')]
+          const button = [...document.querySelectorAll(`${hostSelector('wtg9ga_panelEntry')} button`)]
             .find((node) => node.getAttribute('aria-label') === '待办');
           if (!button) return false;
           button.click();
@@ -940,7 +947,7 @@
           lockPhoneControl(button, recipe, square);
         }
       };
-      const workspaceTrigger = () => document.querySelector('.an3WzG_heroWorkspaceRow button.WOwLGG_workspace') || document.querySelector('button.WOwLGG_workspace') || null;
+      const workspaceTrigger = () => document.querySelector(`${hostSelector('an3WzG_heroWorkspaceRow')} button${hostSelector('WOwLGG_workspace')}`) || document.querySelector(`button${hostSelector('WOwLGG_workspace')}`) || null;
       const FOLDER = 'M1.8 4.2A1.2 1.2 0 0 1 3 3h3l1.4 1.6H13a1.2 1.2 0 0 1 1.2 1.2v6A1.2 1.2 0 0 1 13 13H3a1.2 1.2 0 0 1-1.2-1.2z';
       const CHEVRON = 'M4.5 6.2 8 9.7l3.5-3.5';
       const MODE_ICON = 'M3.2 4.4h9.6M3.2 8h9.6M3.2 11.6h6';
@@ -983,7 +990,7 @@
         // The "+" menu focuses the editor, so it is only a fallback while the
         // composer already owns focus; otherwise the file entry stays closed.
         if (!takeToolsFocus(card)) { showFairyToast('先点输入框，再添加文件'); return false; }
-        const add = card?.querySelector('.GRgSLq_add') || document.querySelector('.GRgSLq_add');
+        const add = card?.querySelector(hostSelector('GRgSLq_add')) || document.querySelector(hostSelector('GRgSLq_add'));
         if (!add) return false;
         add.click();
         window.setTimeout(() => {
@@ -1168,7 +1175,7 @@
         return true;
       };
       const openModeMenu = (anchor) => {
-        const trigger = document.querySelector('.m2hUqa_seat');
+        const trigger = document.querySelector(hostSelector('m2hUqa_seat'));
         if (!trigger) return false;
         openNativeMenu(anchor, trigger, () => trigger.click());
         return true;
@@ -1488,8 +1495,8 @@
       const recallFlow = () => {
         const card = composerCardNode();
         const host = (card && card.closest('[data-conversation-session]'))
-          || (card && card.closest('.mP3x-q_mainPanel'))
-          || document.querySelector('.mP3x-q_mainPanel');
+          || (card && card.closest(hostSelector('mP3x-q_mainPanel')))
+          || document.querySelector(hostSelector('mP3x-q_mainPanel'));
         return (host && host.querySelector('[data-chat-flow]')) || document.querySelector('[data-chat-flow]');
       };
       const recallRowsOf = (binding) => {
@@ -1786,7 +1793,7 @@
       // falls back to writing "/", and a non-empty draft is never destroyed.
       const openCommandMenu = (card) => {
         const root = card || composerCardNode();
-        const add = root ? root.querySelector('button.GRgSLq_add') : null;
+        const add = root ? root.querySelector(`button${hostSelector('GRgSLq_add')}`) : null;
         if (add && !add.disabled) {
           if (coarsePointer()) beginCommandFocus(add);
           add.click();
@@ -2220,7 +2227,7 @@
             if (shiftX !== Math.round(applied)) ROOT.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
           } else ROOT.style.removeProperty('--fairy-eye-shift-x');
         } else ROOT.style.removeProperty('--fairy-eye-shift-x');
-        const body = q('.an3WzG_scrollBody') || q('.WOwLGG_root');
+        const body = q(hostSelector('an3WzG_scrollBody')) || q(hostSelector('WOwLGG_root'));
         const top = Math.max(0, body ? body.getBoundingClientRect().top : 0);
         const composerTop = composer.getBoundingClientRect().top;
         if (composerTop <= top + 80) return;
@@ -2325,7 +2332,7 @@
             && rect.bottom > 0 && rect.top < window.innerHeight
             && style.visibility !== 'hidden' && style.display !== 'none';
         };
-        const allColumns = [...document.querySelectorAll('.V4vHZW_column')];
+        const allColumns = [...document.querySelectorAll(hostSelector('V4vHZW_column'))];
         // The subagent page and other sidebar chats are embedded conversation
         // occurrences: the Host sizes them from their own frame, keeps their
         // send control and menus native, and Fairy must not claim their column
@@ -2374,13 +2381,13 @@
           delete col.dataset.fairyIntendedW;
         }
         setAttrIf(col, 'data-fairy-chat-column', '');
-        const columnRoot = col.closest('.mP3x-q_mainPanel') || document.body;
+        const columnRoot = col.closest(hostSelector('mP3x-q_mainPanel')) || document.body;
         if (columnRoot !== chatWidthDomRoot && window.MutationObserver) {
           chatWidthDomObserver?.disconnect();
           chatWidthDomRoot = columnRoot;
           chatWidthDomObserver = new MutationObserver((records) => {
             const columnChanged = records.some((record) => [...record.addedNodes, ...record.removedNodes].some((node) =>
-              node.nodeType === 1 && (node.matches('.V4vHZW_column') || node.querySelector?.('.V4vHZW_column'))));
+              node.nodeType === 1 && (node.matches(hostSelector('V4vHZW_column')) || node.querySelector?.(hostSelector('V4vHZW_column')))));
             if (columnChanged) queueStructure();
           });
           chatWidthDomObserver.observe(columnRoot, { childList: true, subtree: true });
@@ -2686,7 +2693,7 @@
               }
               return;
             }
-            const add = card.querySelector('.GRgSLq_add');
+            const add = card.querySelector(hostSelector('GRgSLq_add'));
             if (add) add.click();
             window.setTimeout(() => {
               const item = [...document.querySelectorAll('[role="menuitem"], button')]
@@ -3284,15 +3291,15 @@
       const text = (node) => (node && node.textContent ? node.textContent.trim() : '');
 
       const readWorkspaceName = () => {
-        const heroLabel = q('.WOwLGG_workspaceLabel');
+        const heroLabel = q(hostSelector('WOwLGG_workspaceLabel'));
         if (heroLabel) return text(heroLabel);
-        const selected = q('[data-row-key^="session:"][aria-selected="true"]') || q('.wnFoaW_sessionRow.wnFoaW_selected');
+        const selected = q('[data-row-key^="session:"][aria-selected="true"]') || q(`${hostSelector('wnFoaW_sessionRow')}${hostSelector('wnFoaW_selected')}`);
         if (selected) {
-          const group = selected.closest('.GAkraW_groupSection');
-          const project = group && group.querySelector('.wnFoaW_projectText');
+          const group = selected.closest(hostSelector('GAkraW_groupSection'));
+          const project = group && group.querySelector(hostSelector('wnFoaW_projectText'));
           if (project) return text(project);
         }
-        const firstProject = q('[data-row-key^="workspace:"] .wnFoaW_projectText');
+        const firstProject = q(`[data-row-key^="workspace:"] ${hostSelector('wnFoaW_projectText')}`);
         return firstProject ? text(firstProject) : '';
       };
 
@@ -3342,7 +3349,7 @@
           return { pct: Math.max(0, Math.min(100, Math.round(used / total * 100))), used, total, breakdown: breakdown || null, usage };
         }
         if (typeof used === 'number') return { pct: null, used, total: null, breakdown: breakdown || null, usage };
-        const btn = document.querySelector('[data-composer-dock="true"] .JObwrW_root button') || document.querySelector('.JObwrW_root button');
+        const btn = document.querySelector(`[data-composer-dock="true"] ${hostSelector('JObwrW_root')} button`) || document.querySelector(`${hostSelector('JObwrW_root')} button`);
         if (!btn) return null;
         const own = (btn.textContent || '').trim();
         const match = own.match(/(\d+(?:\.\d+)?)\s*%/) || (btn.getAttribute('aria-label') || '').match(/(\d+(?:\.\d+)?)\s*%/);
@@ -3489,9 +3496,9 @@
       const refreshChromeRoots = () => {
         chromeRoots = [
           q('[data-composer-seat]'),
-          q('.wtg9ga_root'),
+          q(hostSelector('wtg9ga_root')),
           q('[data-slot="conversation.header"]'),
-          q('.AnXs9G_overlay'),
+          q(hostSelector('AnXs9G_overlay')),
           q('.sm-panelModal'),
         ].filter(Boolean);
       };
@@ -3512,7 +3519,7 @@
       // the send button. Read the real DOM signal instead of guessing.
       const SEND_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
       const STOP_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
-      const nativePrimaries = (card) => card ? Array.prototype.slice.call(card.querySelectorAll('.GRgSLq_primary')) : [];
+      const nativePrimaries = (card) => card ? Array.prototype.slice.call(card.querySelectorAll(hostSelector('GRgSLq_primary'))) : [];
       const isStopButton = (btn) => {
         if (!btn) return false;
         const label = btn.getAttribute('aria-label') || '';
@@ -3615,7 +3622,7 @@
       const columnWidth = () => {
         let width = 0;
         let found = false;
-        for (const node of [q('.mP3x-q_mainPanel'), q('[data-fairy-composer]'), q('[data-composer-seat]')]) {
+        for (const node of [q(hostSelector('mP3x-q_mainPanel')), q('[data-fairy-composer]'), q('[data-composer-seat]')]) {
           // A subagent page keeps its own Conversation seat in the right
           // Sidebar; its narrower frame must not decide the centre's compact
           // state, so only the main occurrence is measured.
@@ -3634,7 +3641,7 @@
         const panel = q('[data-sidebar-right-panel="push"][data-sidebar-right-open]');
         if (panel && width) {
           const panelRect = panel.getBoundingClientRect();
-          const holder = q('.mP3x-q_centerCol') || q('.mP3x-q_mainPanel');
+          const holder = q(hostSelector('mP3x-q_centerCol')) || q(hostSelector('mP3x-q_mainPanel'));
           const holderRect = holder && holder.getBoundingClientRect();
           if (holderRect && panelRect.width > 0) {
             width = Math.min(width, Math.max(0, panelRect.left - holderRect.left));
@@ -3732,9 +3739,9 @@
         }
         toggleAttrIf(inputs.project, 'data-static', !workspaceTrigger());
 
-        const modeSeats = [...document.querySelectorAll('.m2hUqa_seat')].filter((node) => node.getClientRects().length);
+        const modeSeats = [...document.querySelectorAll(hostSelector('m2hUqa_seat'))].filter((node) => node.getClientRects().length);
         const modeBtn = modeSeats.find((node) => node.closest('[data-composer-card]')) || modeSeats[0] || null;
-        const modeLabel = text(modeBtn && modeBtn.querySelector('.m2hUqa_seatLabel'))
+        const modeLabel = text(modeBtn && modeBtn.querySelector(hostSelector('m2hUqa_seatLabel')))
           || text(modeBtn)
           || (modeBtn && (modeBtn.getAttribute('aria-label') || modeBtn.getAttribute('title')))
           || '';
@@ -3750,7 +3757,7 @@
         }
 
         const perm = q('[data-slot="conversation.input.permission"] button');
-        const permLabel = perm && (perm.querySelector('.mCj6Eq_triggerLabel') || perm);
+        const permLabel = perm && (perm.querySelector(hostSelector('mCj6Eq_triggerLabel')) || perm);
         const permAria = (perm && perm.getAttribute('aria-label')) || '';
         const permAriaMatch = permAria.match(/current:\s*(.+)$/i);
         const permText = displayLabel(((permAriaMatch ? permAriaMatch[1] : text(permLabel)) || '').trim()) || '权限';
@@ -3812,7 +3819,7 @@
       // Plugin rows only exist while a sidebar panel is open; scanning the
       // whole document for them on every settle was pure waste.
       const syncPluginChrome = () => {
-        if (!q('.wtg9ga_panelTitle, .wtg9ga_panelRow')) return;
+        if (!q(`${hostSelector('wtg9ga_panelTitle')}, ${hostSelector('wtg9ga_panelRow')}`)) return;
         rememberPluginRows();
         applyPluginVisibility();
       };
@@ -3820,7 +3827,7 @@
       const syncSurfaceFlags = () => {
         // Only the main conversation's visible hero counts: a retained or
         // Sidebar-embedded hero must not flip the whole page's surface rules.
-        const hero = [...document.querySelectorAll('.an3WzG_composerHero')].some((node) => {
+        const hero = [...document.querySelectorAll(hostSelector('an3WzG_composerHero'))].some((node) => {
           if (node.closest('[data-sidebar-chat]')) return false;
           const rect = node.getBoundingClientRect();
           return rect.width > 0 && rect.height > 0;
@@ -3828,7 +3835,7 @@
         setAttrIf(ROOT, 'data-fairy-surface', hero ? 'hero' : 'active');
         setAttrIf(q('[data-conversation-scroll]'), 'data-fairy-scroll', '');
         setAttrIf(q('[data-slot="conversation.header"]'), 'data-fairy-header', '');
-        setAttrIf(q('.an3WzG_heroWorkspaceRow'), 'data-fairy-hero-ws', '');
+        setAttrIf(q(hostSelector('an3WzG_heroWorkspaceRow')), 'data-fairy-hero-ws', '');
       };
 
       // eye motion: random blinks, a half-lid beat, a long close on click, and
@@ -3942,7 +3949,7 @@
       let lastSidebarWidth = -1;
 
       const syncSidebarWidth = () => {
-        const side = q('.wtg9ga_root');
+        const side = q(hostSelector('wtg9ga_root'));
         if (!side) return;
         const width = Math.round(side.getBoundingClientRect().width);
         if (width !== lastSidebarWidth) {
@@ -3976,14 +3983,14 @@
       // The sidebar and the composer seat are observed directly, so width
       // changes never require polling or a full-document read.
       const attachObservers = () => {
-        const side = q('.wtg9ga_root');
+        const side = q(hostSelector('wtg9ga_root'));
         if (side && side !== observedSidebar && window.ResizeObserver) {
           if (sidebarObserver) sidebarObserver.disconnect();
           observedSidebar = side;
           sidebarObserver = new ResizeObserver(() => syncSidebarWidth());
           sidebarObserver.observe(side);
         }
-        const center = q('.mP3x-q_mainPanel');
+        const center = q(hostSelector('mP3x-q_mainPanel'));
         if (center && center !== observedCenter && window.ResizeObserver) {
           if (centerObserver) centerObserver.disconnect();
           observedCenter = center;
@@ -4145,8 +4152,8 @@
           queueValues();
         });
       };
-      const shellBoundaries = '[data-composer-card], [data-composer-seat], .mP3x-q_mainPanel, .wtg9ga_root, [data-sidebar-right-panel], .V4vHZW_column';
-      const shellChrome = '[data-slot="conversation.header"], .AnXs9G_overlay, .AnXs9G_panel, .sm-panelModal, .wtg9ga_panelTitle, .wtg9ga_panelRow, .an3WzG_heroWorkspaceRow, .an3WzG_composerHero';
+      const shellBoundaries = `[data-composer-card], [data-composer-seat], ${hostSelector('mP3x-q_mainPanel')}, ${hostSelector('wtg9ga_root')}, [data-sidebar-right-panel], ${hostSelector('V4vHZW_column')}`;
+      const shellChrome = `[data-slot="conversation.header"], ${hostSelector('AnXs9G_overlay')}, ${hostSelector('AnXs9G_panel')}, .sm-panelModal, ${hostSelector('wtg9ga_panelTitle')}, ${hostSelector('wtg9ga_panelRow')}, ${hostSelector('an3WzG_heroWorkspaceRow')}, ${hostSelector('an3WzG_composerHero')}`;
       const fairyChrome = '.fairy-wing, .fairy-mobile-chips, .fairy-mobile-row, .fairy-input-grip, .fairy-send, .fairy-height-chip, .fairy-timer-bar, .fairy-timer-pop, .fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-optimize-btn, .fairy-chat-resizer, .fairy-toast, .fairy-settings, #fairy-bg';
       const elementOf = (node) => node?.nodeType === 1 ? node : node?.parentElement;
       const fairyOwns = (node) => Boolean(elementOf(node)?.closest(fairyChrome));
@@ -4167,7 +4174,7 @@
             // Conversation hosts can become visible by phase alone. Message
             // and tool phases inside that host do not replace its composer.
             if (record.attributeName === 'data-phase' || record.attributeName === 'data-content-phase') {
-              if (target.matches('.mP3x-q_mainPanel, [data-composer-seat], [data-conversation-session]')) structural = true;
+              if (target.matches(`${hostSelector('mP3x-q_mainPanel')}, [data-composer-seat], [data-conversation-session]`)) structural = true;
               else continue;
             }
             if (target === ROOT || target === document.body || inChrome(target)) relevant = true;
@@ -4309,9 +4316,9 @@
       track(() => window.removeEventListener('resize', queueValues));
 
       const ensureSettingsBack = () => {
-        const panel = document.querySelector('.AnXs9G_panel');
+        const panel = document.querySelector(hostSelector('AnXs9G_panel'));
         if (!panel || panel.querySelector('.fairy-settings-back')) return;
-        const title = panel.querySelector('.AnXs9G_navTitle');
+        const title = panel.querySelector(hostSelector('AnXs9G_navTitle'));
         if (!title) return;
         const back = document.createElement('button');
         back.type = 'button';
@@ -4342,7 +4349,7 @@
         // Embedded Sidebar chats reuse the native primary button but belong to
         // another Session: their context menu must stay native.
         if (target.closest('[data-sidebar-chat]')) return;
-        const anchor = target.closest('.GRgSLq_primary, .fairy-send');
+        const anchor = target.closest(`${hostSelector('GRgSLq_primary')}, .fairy-send`);
         if (!anchor) return;
         // Only the decorated primary composer owns this menu.
         const card = anchor.closest('[data-composer-card]');
@@ -4353,7 +4360,7 @@
       document.addEventListener('contextmenu', onSendContextMenu, true);
       track(() => document.removeEventListener('contextmenu', onSendContextMenu, true));
       const blockPluginPin = (event) => {
-        const row = event.target && event.target.closest && event.target.closest('.wtg9ga_panelEntry, .wtg9ga_panelRow');
+        const row = event.target && event.target.closest && event.target.closest(`${hostSelector('wtg9ga_panelEntry')}, ${hostSelector('wtg9ga_panelRow')}`);
         if (!row) return;
         const pin = event.target.closest && event.target.closest('svg, [href*="pin"]');
         if (pin && (pin.matches('[href*="pin"]') || pin.querySelector && pin.querySelector('[href*="pin"]'))) {

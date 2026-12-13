@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClientBody } from './parts.mjs';
+import { hostSelector, hasHostClass } from '../lib/shared/host-classes.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = readClientBody(root);
 const hostSource = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
@@ -14,6 +15,8 @@ const genuiBuildSource = fs.readFileSync(path.join(root, 'tools/build.mjs'), 'ut
 const builtClientSource = fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8');
 // Exercise the exact scheduler and reasoning calculations without a browser,
 // model request, running Host, or real clock. Rendering is outside this test.
+// Client slices call the host-class helper; the VM contexts must expose it.
+const hostContext = (globals = {}) => vm.createContext({ hostSelector, hasHostClass, ...globals });
 const between = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
 // Shared pointer helpers live in the core part. Every VM test that slices the
 // client and exercises them must include the real definitions, not a stub.
@@ -31,7 +34,7 @@ function scheduler(storage = new Map()) {
       return fail ? { ok: false, error: { message: 'offline' } } : { ok: true, value: { accepted: true } };
     } } }), release() { if (!releasedOnce) released++; releasedOnce = true; } };
   } };
-  const context = vm.createContext({
+  const context = hostContext({
     Date, JSON, Number, String, AbortController, crypto: { randomUUID },
     window: { sessionStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
       setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, ms }); return id; }, clearTimeout: (id) => timers.delete(id) },
@@ -110,7 +113,7 @@ await test('Long deadlines rearm instead of firing before their actual due time'
 });
 await test('Startup restoration keeps the home board while several conversations exist', () => {
   const code = between('const fairyShouldRestoreSession =', '/**\n     * Wrap the one-shot startup restore');
-  const context = vm.createContext({ Set });
+  const context = hostContext({ Set });
   vm.runInContext(code + '\nglobalThis.shouldRestore = fairyShouldRestoreSession;', context);
   const row = (id, extra = {}) => [id, { id, blank: false, ...extra }];
   const state = (rows, archived = []) => ({
@@ -136,7 +139,7 @@ await test('Native STOP detection: rect icon / stop label wins; send arrow never
   const stop = btn(true, '停止生成');
   const stopByLabel = btn(false, 'Stop generating');
   const send = btn(false, '发送消息');
-  const ctx = vm.createContext({});
+  const ctx = hostContext({});
   vm.runInContext(code + '\nglobalThis.card = { querySelectorAll: () => [stop, send] }; globalThis.card2 = { querySelectorAll: () => [stopByLabel, send] }; globalThis.card3 = { querySelectorAll: () => [send] };', Object.assign(ctx, { stop, send, stopByLabel }));
   ctx.card = { querySelectorAll: () => [stop, send] };
   ctx.card2 = { querySelectorAll: () => [stopByLabel, send] };
@@ -153,7 +156,7 @@ await test('Native STOP detection: rect icon / stop label wins; send arrow never
 await test('Panel fixed labels: both zh and en fixed entries classified correctly', () => {
   const code = between('    const PANEL_ROWS =', '    const applyFairySettings =')
     + '\nglobalThis.fns = { panelLabel, isFixedLabel };';
-  const c = vm.createContext({ document: { querySelectorAll: () => [] } });
+  const c = hostContext({ document: { querySelectorAll: () => [] } });
   vm.runInContext(code, c);
   for (const label of ['插件', 'Plugins', 'Plugin', '更多', 'More']) {
     assert.equal(c.fns.isFixedLabel(label), true, label);
@@ -167,7 +170,7 @@ await test('Panel fixed labels: both zh and en fixed entries classified correctl
 await test('Configured reasoning IDs map one-to-one, including off and xhigh', () => {
   const code = between('        const pctForLevel =', '        const pctFromThinkEvent =');
   for (const levels of [[], ['high'], ['off', 'low', 'high', 'xhigh', 'max'], ['minimal', 'medium', 'high']]) {
-    const c = vm.createContext({ reasoning: { levels } }); vm.runInContext(code + '\nglobalThis.fns = {pctForLevel,levelIndexAt};', c);
+    const c = hostContext({ reasoning: { levels } }); vm.runInContext(code + '\nglobalThis.fns = {pctForLevel,levelIndexAt};', c);
     for (let i = 0; i < levels.length; i++) { const pct = c.fns.pctForLevel(i); assert(Number.isFinite(pct)); assert.equal(c.fns.levelIndexAt(pct), i); }
     assert(Number.isFinite(c.fns.pctForLevel(0)));
   }
@@ -205,8 +208,9 @@ await test('附件 / 命令 never steal focus: the IME is only reused, never sum
   const harness = ({ withFile = false } = {}) => {
     const input = { clicks: 0, click() { this.clicks += 1; } };
     const add = { clicks: 0, click() { this.clicks += 1; } };
+    const addSelector = hostSelector('GRgSLq_add');
     const card = {
-      querySelector: (sel) => sel === 'input[type="file"]' ? (withFile ? input : null) : sel === '.GRgSLq_add' ? add : null,
+      querySelector: (sel) => sel === 'input[type="file"]' ? (withFile ? input : null) : sel === addSelector ? add : null,
       contains: () => true,
     };
     const editor = { closest: () => ({}) };
@@ -214,8 +218,8 @@ await test('附件 / 命令 never steal focus: the IME is only reused, never sum
     const chip = { handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; } };
     let active = body;
     const toasts = [];
-    const c = vm.createContext({
-      document: { get activeElement() { return active; }, querySelectorAll: () => [] },
+    const c = hostContext({
+      document: { get activeElement() { return active; }, querySelectorAll: () => [], querySelector: () => null },
       window: { setTimeout: (fn) => { fn(); } },
       showFairyToast: (text) => toasts.push(text),
     });
@@ -241,7 +245,7 @@ await test('Command menu helper keeps a non-empty draft and only falls back on e
   const code = between('      const openCommandMenu = (card) => {', '      const openCommandMenuOrToast =');
   const run = (add, draft) => {
     let wrote = null;
-    const c = vm.createContext({
+    const c = hostContext({
       composerCardNode: () => ({ querySelector: () => null }),
       readComposerText: () => draft,
       writeComposerText: (value) => { wrote = value; return true; },
@@ -306,7 +310,7 @@ await test('Workspace view sync: host normalizes shape, head script seeds localS
   assert.match(host, /dsh\.workspace\.view\.v5/);
   assert.match(host, /path: '\/fairy-skin\/workspace-view'/);
   assert.match(host, /webserver\/index-inject/);
-  const c = vm.createContext({});
+  const c = hostContext({});
   vm.runInContext(
     "const WORKSPACE_VIEW_KEY = 'dsh.workspace.view.v5';"
     + host.slice(host.indexOf('function boundedKeys'), host.indexOf('const workspaceViewStore'))
@@ -326,7 +330,7 @@ await test('Workspace view sync: host normalizes shape, head script seeds localS
   assert.doesNotMatch(script, /\n/);
   // Rehydration REPLACES state, so the seed must carry every native field.
   let captured = null;
-  const capture = vm.createContext({ localStorage: { setItem: (key, value) => { captured = { key, value: JSON.parse(value) }; } } });
+  const capture = hostContext({ localStorage: { setItem: (key, value) => { captured = { key, value: JSON.parse(value) }; } } });
   vm.runInContext(script, capture);
   assert.equal(captured.key, 'dsh.workspace.view.v5');
   assert.deepEqual(Object.keys(captured.value).sort(), ['archivedFilter', 'groupBy', 'groupExpansion', 'orderBy', 'sessionOrderByAccount']);
@@ -353,7 +357,7 @@ await test('Workspace view client: wraps setItem, posts the native store writes,
     fetch: (url, options) => { posts.push({ url, body: JSON.parse(options.body) }); return Promise.resolve({ ok: true }); },
   };
   const cleanups = [];
-  const c = vm.createContext({ window: win, JSON, Object, Array, String, console });
+  const c = hostContext({ window: win, JSON, Object, Array, String, console });
   vm.runInContext(code + '\nglobalThis.fn = installWorkspaceViewSync;', c);
   c.fn((fn) => cleanups.push(fn));
   // The boot seed posts the current localStorage snapshot once.
@@ -459,7 +463,7 @@ await test('Right-sidebar map tab mounts the shared engine; PC map keeps width a
   assert.match(genuiBuildSource, /fairy-skin\/maplibre\.js/);
 });
 await test('Conversation map card data feeds the sidebar map without coordinate noise', () => {
-  const context = vm.createContext({});
+  const context = hostContext({});
   const coord = source.match(/const FAIRY_MAP_COORD = .*;/)[0];
   const code = between('    function fairyMapButtonData(button) {', '    function installMapNavLinks()');
   vm.runInContext(coord + '\n' + code + '\nglobalThis.parseCard = fairyMapCardData;', context);
@@ -646,6 +650,7 @@ await test('Visible primary composer wins over hidden and embedded cards', () =>
     + '\nglobalThis.fn = findComposerCard; globalThis.visibleId = findVisibleConversationId;';
   const rect = { width: 320, height: 80, top: 20, bottom: 100, left: 10, right: 330 };
   const zero = { width: 0, height: 0, top: 0, bottom: 0, left: 0, right: 0 };
+  const mainPanelSelector = `${hostSelector('mP3x-q_mainPanel')}, [data-composer-seat]`;
   const card = (name, opts = {}) => ({
     name,
     isConnected: opts.connected !== false,
@@ -656,13 +661,13 @@ await test('Visible primary composer wins over hidden and embedded cards', () =>
       if (selector === '[hidden]') return opts.hidden ? {} : null;
       if (selector === '[data-sidebar-chat]') return opts.sidebar ? {} : null;
       if (selector === '[data-conversation-session]') return opts.session ? { getAttribute: () => opts.session } : null;
-      if (selector === '.mP3x-q_mainPanel, [data-composer-seat]') return opts.primary === false ? null : {};
+      if (selector === mainPanelSelector) return opts.primary === false ? null : {};
       return null;
     },
   });
   let cards = [];
   let sessions = [];
-  const c = vm.createContext({
+  const c = hostContext({
     document: { querySelectorAll: (selector) => selector === '[data-composer-card]' ? cards : sessions },
     getComputedStyle: (node) => ({ display: 'block', visibility: node.visibility }),
     window: { innerWidth: 1000, innerHeight: 800 },
@@ -738,8 +743,8 @@ await test('Conversation phase changes re-select the composer without waiting fo
   const observerEnd = source.indexOf('      observer.observe(document.body', observerStart);
   const observer = source.slice(observerStart, observerEnd);
   assert.match(observer, /record\.attributeName === 'data-phase' \|\| record\.attributeName === 'data-content-phase'/);
-  assert.ok(observer.includes("target.matches('.mP3x-q_mainPanel, [data-composer-seat], [data-conversation-session]')"));
-  assert.doesNotMatch(observer, /target\.closest\??\.\('\.mP3x-q_mainPanel, \[data-composer-seat\]'\)/,
+  assert.match(observer, /target\.matches\(`\$\{hostSelector\('mP3x-q_mainPanel'\)\}, \[data-composer-seat\], \[data-conversation-session\]`\)/);
+  assert.doesNotMatch(observer, /target\.closest\??\.\(/,
     'message phases inside a conversation must not rebuild its composer');
   assert.match(observer, /if \(structural\) queueStructure\(\);/);
 });
@@ -757,7 +762,7 @@ await test('IME lift measures the signed composer gap to the visual viewport bot
         setProperty: (key, value) => values.set(key, value),
       },
     };
-    const c = vm.createContext({
+    const c = hostContext({
       window: {
         visualViewport: { height: visibleHeight, offsetTop, scale: 1 },
         innerHeight,
@@ -862,7 +867,7 @@ await test('Client repeated readers and controls share helpers', () => {
 });
 await test('Width grips belong only to the active visible conversation column', () => {
   const block = between('      const ensureChatResizer =', '      const ensureWings =');
-  assert.match(block, /const allColumns = \[\.\.\.document\.querySelectorAll\('\.V4vHZW_column'\)\];/);
+  assert.match(block, /const allColumns = \[\.\.\.document\.querySelectorAll\(hostSelector\('V4vHZW_column'\)\)\];/);
   assert.match(block, /const columns = allColumns\.filter\(\(node\) => visible\(node\) && !isEmbeddedConversation\(node\)\);/);
   assert.match(source, /const isEmbeddedConversation = \(node\) => \{/);
   assert.match(source, /node\.closest\('\[data-sidebar-chat\]'\)\) return true;/);
@@ -877,7 +882,7 @@ await test('Width grips belong only to the active visible conversation column', 
   assert.match(block, /chatWidthBody = col\.closest\('\[data-conversation-content\]'\);/);
   assert.match(block, /columnRoot !== chatWidthDomRoot/);
   assert.match(block, /chatWidthDomObserver = new MutationObserver/);
-  assert.match(block, /node\.matches\('\.V4vHZW_column'\)/);
+  assert.match(block, /node\.matches\(hostSelector\('V4vHZW_column'\)\)/);
   assert.match(source, /if \(chatWidthColumn && \(!chatWidthColumn\.isConnected \|\| !chatWidthBody\?\.isConnected\)\) ensureChatResizer\(\);/);
   assert.match(source, /const onInput = queueComposerInput;/);
   assert.match(source, /if \(structural \|\| relevant\) pendingValues = true;/);
@@ -932,7 +937,7 @@ await test('Touch focus permission is scoped to editor intent and revoked after 
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
   };
-  const context = vm.createContext({ document, window, track: (fn) => cleanups.push(fn), getComputedStyle: () => ({ display: 'flex', visibility: 'visible' }) });
+  const context = hostContext({ document, window, track: (fn) => cleanups.push(fn), getComputedStyle: () => ({ display: 'flex', visibility: 'visible' }) });
   const block = between('      // Touch must not open the IME', '      // Decorated rows');
   // afterSendKey reads the composer through the real helper; include it
   // instead of stubbing a second copy.
@@ -1076,7 +1081,7 @@ await test('Optimizer writes through host setDraft: no focus, works before any e
   const window = { setTimeout: (fn) => { fn(); return 1; } };
   const readComposerText = () => draft;
   const writeComposerText = (value) => { focusCount += 1; draft = value; return true; };
-  const context = vm.createContext({
+  const context = hostContext({
     window, readComposerText, writeComposerText,
     Promise, String, Error,
   });
@@ -1232,7 +1237,7 @@ await test('Composer card is opaque and typed text is capped inside its scroll b
 });
 await test('Todo projects come from real workspaces before legacy stored names', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
-  const context = vm.createContext({ Date });
+  const context = hostContext({ Date });
   vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects, fairyProjectTodos, fairyValidDate };', context);
   const data = {
     workspaces: [
@@ -1254,7 +1259,7 @@ await test('Todo projects come from real workspaces before legacy stored names',
 
 await test('Home project board renders only projects that own todo rows', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
-  const context = vm.createContext({ Date });
+  const context = hostContext({ Date });
   vm.runInContext(code + '\nglobalThis.fns = { fairyTodoProjects };', context);
   const data = {
     workspaces: [
@@ -1319,7 +1324,7 @@ await test('Home refreshes a stale scan automatically instead of showing an expi
     clearTimeout: (id) => { timers.delete(id); },
   };
   const document = { hidden: false };
-  const context = vm.createContext({
+  const context = hostContext({
     window, document, refreshRef, staleRetry, HOME_REFRESH_MS: 30000, Math,
     React: { useCallback: (fn) => fn },
   });
@@ -1348,7 +1353,7 @@ await test('Home refreshes a stale scan automatically instead of showing an expi
 
 await test('Home rows follow v2 rank, tree and no-tree progress rules', () => {
   const code = between('function fairyPathBasename', '/**\n     * One composer');
-  const context = vm.createContext({ Date, Number, String, Math });
+  const context = hostContext({ Date, Number, String, Math });
   vm.runInContext(code + '\nglobalThis.f = { fairyRowRunning, fairyRowHasTree, fairyRowPercent, fairyCompareRows };', context);
   const f = context.f;
   assert.equal(f.fairyRowRunning({ phase: 'running' }), true);
@@ -1475,7 +1480,7 @@ await test('Home new-chat actions use the native startSession entry point', () =
     startSession: (id) => calls.push(['start', id]),
     openWorkspace: (...args) => { calls.push(['open', ...args]); return Promise.resolve(); },
   };
-  const context = vm.createContext({
+  const context = hostContext({
     fairyCtx: { get: () => workspace },
     notifyFairy: (text) => notices.push(text),
     Promise,
@@ -1491,7 +1496,7 @@ await test('Home new-chat actions use the native startSession entry point', () =
   assert.doesNotMatch(source, /openWorkspace\(workspaceId,\s*true\)/);
 
   const fallbackCalls = [];
-  const fallback = vm.createContext({
+  const fallback = hostContext({
     fairyCtx: { get: () => ({ openWorkspace: (...args) => { fallbackCalls.push(args); return Promise.resolve(); } }) },
     notifyFairy: (text) => notices.push(text),
     Promise,
@@ -1534,7 +1539,7 @@ await test('Workspace-opened sessions acknowledge only output that predates the 
     { id: 'other', log: { ms: 50, size: 500 } },
     { id: 'blank', log: { ms: 40, size: 40 } },
   ] };
-  const context = vm.createContext({
+  const context = hostContext({
     fairyCtx: { get: (name) => name === 'sessions' ? { list: { getSnapshot: () => list } } : null },
     fairyHomeAct: (body) => { calls.push(body); return Promise.resolve({ ok: true }); },
     Date: { now: () => 1000 },
@@ -1577,7 +1582,7 @@ await test('Workspace-opened sessions acknowledge only output that predates the 
 
   // A board that never opened carries no reference point and writes nothing.
   const coldCalls = [];
-  const cold = vm.createContext({
+  const cold = hostContext({
     fairyCtx: { get: () => ({ list: { getSnapshot: () => ({ byId: { viewed: { id: 'viewed', blank: false, retainedBy: { mainView: 1 } } } }) } }) },
     fairyHomeAct: (body) => { coldCalls.push(body); return Promise.resolve({ ok: true }); },
     Date: { now: () => 1000 },

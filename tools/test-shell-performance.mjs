@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { hostSelector } from '../lib/shared/host-classes.js';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const baseline = process.argv.includes('--baseline');
@@ -21,6 +22,8 @@ const slice = (start, end) => {
 // The width block reads the shared pointer helpers from the core part.
 const coreSource = fs.readFileSync(new URL('../src/client/parts/00-core.js', import.meta.url), 'utf8');
 const pointerHelpers = coreSource.slice(coreSource.indexOf('    const coarsePointer'), coreSource.indexOf('    // `apply` receives'));
+// Client slices call the host-class helper; every VM context must expose it.
+const hostContext = (globals = {}) => vm.createContext({ hostSelector, ...globals });
 const metrics = {}, passed = [], failed = [];
 const flushAsync = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const test = async (name, run) => {
@@ -52,13 +55,22 @@ class Node {
     if (parent) parent.children.push(this);
   }
   matches(selector) {
-    return selector.split(',').some((part) => {
+    // The client composes host selectors as `:is(.old,.new)`: expand those
+    // alternatives before matching the simple selector grammar below.
+    const expand = (value) => {
+      const found = /:is\(([^()]*)\)/.exec(value);
+      if (!found) return [value];
+      const head = value.slice(0, found.index);
+      const tail = value.slice(found.index + found[0].length);
+      return found[1].split(',').flatMap((part) => expand(head + part.trim() + tail));
+    };
+    return expand(selector).some((expanded) => expanded.split(',').some((part) => {
       const s = part.trim();
       if (s.startsWith('.')) return this.classList.contains(s.slice(1));
       if (s.startsWith('#')) return this.getAttribute('id') === s.slice(1);
       const m = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(s);
       return m ? this.hasAttribute(m[1]) && (m[2] === undefined || this.getAttribute(m[1]) === m[2]) : this.tagName.toLowerCase() === s;
-    });
+    }));
   }
   closest(s) { for (let p = this; p; p = p.parentElement) if (p.matches(s)) return p; return null; }
   contains(n) { for (let p = n; p; p = p.parentElement) if (p === this) return true; return false; }
@@ -91,7 +103,7 @@ function shellObserver() {
   const message = new Node({ parent: flow });
   const counts = { structure: 0, values: 0, input: 0 };
   let observe;
-  const c = vm.createContext({
+  const c = hostContext({
     window: t, ROOT: root, document: { body }, composerCard: card, wings: { left, right }, timersDisposed: false, pendingValues: false,
     inChrome: (n) => seat.contains(n),
     queueValues: () => counts.values++, queueComposerInput: () => counts.input++,
@@ -151,7 +163,7 @@ await test('Nested composer mounts, removals, session switches and damaged wings
 await test('100 unrelated clicks schedule no values or layout timers; layout fallback disposes', () => {
   const t = clock(), doc = new Node(), cleanups = []; let values = 0, compact = 0;
   const win = Object.assign(t, { addEventListener() {}, removeEventListener() {} });
-  const c = vm.createContext({ document: doc, window: win, track: (fn) => cleanups.push(fn), timersDisposed: false,
+  const c = hostContext({ document: doc, window: win, track: (fn) => cleanups.push(fn), timersDisposed: false,
     queueComposerInput() {}, queueValues: () => values++, syncCompact: () => compact++ });
   vm.runInContext(slice('      const onInput = queueComposerInput;', '      const ensureSettingsBack ='), c);
   for (let i = 0; i < 100; i++) doc.emit('click', { target: new Node() });
@@ -165,7 +177,7 @@ await test('100 equal model-mode paints write localStorage once; a changed mode 
   let writes = 0;
   const label = new Node({ cls: 'm2hUqa_seatLabel', text: 'Standard mode' });
   const seat = new Node(); label.parentElement = seat; seat.children.push(label);
-  const c = vm.createContext({ document: { querySelectorAll: () => [seat] }, text: (n) => n?.textContent || '',
+  const c = hostContext({ document: { querySelectorAll: () => [seat] }, text: (n) => n?.textContent || '',
     displayLabel: (s) => s, cachedModeLabel: '', localStorage: { setItem: () => writes++ },
     lastValues: { mode: null }, inputs: {}, setTextIf() {} });
   const run = new vm.Script(`{ ${slice('        const modeSeats =', '        const perm =')} }`);
@@ -192,8 +204,8 @@ await test('100 width reconciliation passes share one ResizeObserver', () => {
   const col = new Node({ cls: 'V4vHZW_column', parent: body });
   let created = 0, disconnected = 0;
   const ResizeObserver = class { constructor() { created++; } observe() {} disconnect() { disconnected++; } };
-  const c = vm.createContext({ ROOT: root, window: { innerWidth: 500, innerHeight: 900, ResizeObserver, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }, ResizeObserver,
-    document: { body: root, querySelectorAll: (s) => s === '.V4vHZW_column' ? [col] : [] },
+  const c = hostContext({ ROOT: root, window: { innerWidth: 500, innerHeight: 900, ResizeObserver, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }, ResizeObserver,
+    document: { body: root, querySelectorAll: (s) => s === hostSelector('V4vHZW_column') ? [col] : [] },
     getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
     activeSessionId: () => null, composerCardNode: () => null,
     fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
@@ -216,11 +228,11 @@ await test('The subagent page never owns the width column or its grips', () => {
   }
   const make = (tag, cls) => new Node({ tag, cls });
   const run = () => {
-    const c = vm.createContext({
+    const c = hostContext({
       ROOT: root, make,
       window: { innerWidth: 1400, innerHeight: 900, matchMedia: () => ({ matches: false }),
         getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
-      document: { body: root, querySelectorAll: (s) => (s === '.V4vHZW_column' ? [mainCol, embeddedCol] : []) },
+      document: { body: root, querySelectorAll: (s) => (s === hostSelector('V4vHZW_column') ? [mainCol, embeddedCol] : []) },
       getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
       activeSessionId: () => null, composerCardNode: () => null,
       fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
@@ -247,7 +259,7 @@ await test('Width grips need the host edge budget around the dialog', () => {
   Object.defineProperty(body, 'clientWidth', { get: () => 1200 });
   let colWidth = 900;
   col.getBoundingClientRect = () => ({ left: 0, top: 0, right: colWidth, bottom: 600, width: colWidth, height: 600 });
-  const c = vm.createContext({
+  const c = hostContext({
     ROOT: root,
     window: { innerWidth: 1200, matchMedia: () => ({ matches: false }) },
     document: { querySelectorAll: () => [] },
@@ -267,7 +279,7 @@ await test('Width grips need the host edge budget around the dialog', () => {
 await test('Lazy popovers and send proxy are removed when the composer is cleared', () => {
   const card = new Node(), left = new Node({ parent: card }), right = new Node({ parent: card });
   const send = new Node({ cls: 'fairy-send', parent: card });
-  const c = vm.createContext({ card, left, right, ctxPop: null, modelPop: null, mobileThinkPop: null,
+  const c = hostContext({ card, left, right, ctxPop: null, modelPop: null, mobileThinkPop: null,
     document: { querySelectorAll: () => [] }, closeFairyPopovers() {}, reasoningUnsubscribe: null, reasoningDirectory: null,
     COMPOSER_ATTR: 'data-fairy-composer', inputs: {}, placeInputGrip: () => {}, placeHeightChip: () => {}, syncHeightAffordance: () => {},
   });
@@ -281,7 +293,7 @@ await test('Undo watches its own editor without polling or a global input listen
   const button = new Node({ parent: card }); let cleared = 0, cleanup, localObserver;
   const begin = source.indexOf('        React.useEffect(() => {', source.indexOf('      function FairyOptimizeButton'));
   const end = source.indexOf('        }, [undo]);', begin) + '        }, [undo]);'.length;
-  const c = vm.createContext({ React: { useEffect: (fn) => { cleanup = fn(); } }, undo: { optimized: 'aaaaaaaa' },
+  const c = hostContext({ React: { useEffect: (fn) => { cleanup = fn(); } }, undo: { optimized: 'aaaaaaaa' },
     buttonRef: { current: button }, setUndo: () => cleared++, readComposerText: () => 'bbbbbbbb', optimizeDiverged: (a, b) => a !== b,
     document: doc, window: t, MutationObserver: class { constructor(fn) { localObserver = fn; } observe() {} disconnect() {} },
   });
@@ -298,7 +310,7 @@ await test('Undo watches its own editor without polling or a global input listen
 function liveReads() {
   let active = 'A', requests = 0, acks = [], failAck = false, fetchGate = null;
   let version = { ms: 1, size: 10 }; const cleanups = [];
-  const c = vm.createContext({ Date, Number, AbortController, timersDisposed: false,
+  const c = hostContext({ Date, Number, AbortController, timersDisposed: false,
     document: { hidden: false }, ROOT: { getAttribute: () => 'active' },
     activeSessionId: () => active, visibleSessionId: () => active,
     window: { fetch: async () => { requests++; if (fetchGate) await fetchGate; return { ok: true, json: async () => ({ ok: true, version }) }; } },
@@ -334,7 +346,7 @@ await test('Projection signals subscribe once, update values only and release th
   const session = () => { const base = face(), faces = Object.fromEntries(keys.map((key) => [key, face()]));
     return Object.assign(base, { faces, projections: { faceOf: (key) => faces[key] } }); };
   const A = session(), B = session();
-  const c = vm.createContext({ ctx: { get: () => ({ binding: (id) => ({ session: id === 'A' ? A : B }) }) },
+  const c = hostContext({ ctx: { get: () => ({ binding: (id) => ({ session: id === 'A' ? A : B }) }) },
     visibleSessionId: () => active, timersDisposed: false,
     queueValues: () => { if (!pending) pending = t.requestAnimationFrame(() => { pending = 0; values++; }); },
     reconcileRecall: () => recall++, track: (fn) => cleanups.push(fn),
@@ -353,7 +365,7 @@ await test('Session-manager HMR remounts its child fiber and ignores late script
   const win = {}, scripts = []; let mounts = 0, releases = 0;
   const makeLoader = () => {
     const cleanups = [];
-    const c = vm.createContext({ window: win, require() {}, React: {}, console,
+    const c = hostContext({ window: win, require() {}, React: {}, console,
       document: { createElement: () => ({ remove() { this.removed = true; } }), head: { appendChild: (node) => scripts.push(node) } },
       ctx: { plugin: () => { mounts++; return { dispose: () => releases++ }; } }, track: (fn) => cleanups.push(fn),
     });

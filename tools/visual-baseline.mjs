@@ -15,7 +15,7 @@
 //      CHROME_PATH (default /opt/google/chrome/chrome).
 import fs from 'node:fs';
 import path from 'node:path';
-import { addAuthCookie, authenticate, browserConfig, launchBrowser } from './support/browser.mjs';
+import { addAuthCookie, addHostClassInit, authenticate, browserConfig, launchBrowser } from './support/browser.mjs';
 
 const outDir = process.argv[2] || 'visual-baseline';
 const { base, token, tokenFile } = browserConfig();
@@ -76,7 +76,7 @@ const read = () => {
       row: one('.fairy-mobile-row'),
       model: one('.fairy-mobile-modelbtn'), think: one('.fairy-mobile-thinkbtn'),
       cmd: one('.fairy-mobile-cmd'), upload: one('.fairy-mobile-upload'),
-      send: one('.GRgSLq_primary') || one('[data-slot="conversation.input.right"] button'),
+      send: one(__hostSel('GRgSLq_primary')) || one('[data-slot="conversation.input.right"] button'),
       input: one('[data-composer-input]'),
     },
     a11y: {
@@ -92,6 +92,7 @@ for (const w of WIDTHS) {
     isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2, locale: 'zh-CN', colorScheme: 'light',
   });
   await addAuthCookie(context, base, auth);
+  await addHostClassInit(context);
   await context.addInitScript(() => { try { localStorage.setItem('dsh-fairy-settings', JSON.stringify({ motion: 'low' })); } catch (e) {} });
   const page = await context.newPage();
   const errors = [];

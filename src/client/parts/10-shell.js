@@ -239,7 +239,7 @@
     // structure (panellist slot / aria-haspopup=menu) before falling back to
     // both zh and en labels — the host ships `Plugins`/`More` in an EN GUI,
     // which the old hardcoded `插件`/`更多` silently misclassified.
-    const PANEL_ROWS = '.wtg9ga_panelRow, .wtg9ga_panelTitle';
+    const PANEL_ROWS = `${hostSelector('wtg9ga_panelRow')}, ${hostSelector('wtg9ga_panelTitle')}`;
     const panelLabel = (el) => {
       const aria = (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
       if (aria) return aria;
@@ -255,15 +255,15 @@
         const label = panelLabel(row);
         const value = hidden.has(pluginKey(label)) ? '1' : '0';
         setAttrIf(row, 'data-fairy-plugin-hidden', value);
-        if (row.classList.contains('wtg9ga_panelTitle')) {
-          const entry = row.closest('.wtg9ga_panelEntry');
+        if (hasHostClass(row, 'wtg9ga_panelTitle')) {
+          const entry = row.closest(hostSelector('wtg9ga_panelEntry'));
           if (entry) {
             setAttrIf(entry, 'data-fairy-plugin-hidden', value);
             // A real plugin entry always carries the native unpin control;
             // the 「Plugins」 group heading does not. Do NOT key off the
             // `sidebar.panellist` slot — every plugin glyph uses that slot,
             // which used to mark all seven entries as fixed and hijack clicks.
-            const isGroupHeading = !entry.querySelector('.wtg9ga_panelUnpin')
+            const isGroupHeading = !entry.querySelector(hostSelector('wtg9ga_panelUnpin'))
               && !entry.querySelector('[aria-haspopup="menu"]');
             if (isGroupHeading || isFixedLabel(label)) setAttrIf(entry, 'data-fairy-plugin-fixed', '1');
             else entry.removeAttribute('data-fairy-plugin-fixed');
@@ -530,12 +530,12 @@
           const next = readPluginRows();
           setRows((prev) => (prev.join('|') === next.join('|') ? prev : next));
         };
-        const root = document.querySelector('.wtg9ga_root') || document.body;
+        const root = document.querySelector(hostSelector('wtg9ga_root')) || document.body;
         const observer = new MutationObserver((records) => {
           // Before the sidebar mounts, ignore unrelated body churn (chat
           // streaming, portals, toasts) instead of rescanning the document.
           if (root === document.body && !records.some((record) =>
-            record.target.closest?.('.wtg9ga_root') || [...record.addedNodes, ...record.removedNodes].some((node) =>
+            record.target.closest?.(hostSelector('wtg9ga_root')) || [...record.addedNodes, ...record.removedNodes].some((node) =>
               node.nodeType === 1 && (node.matches?.(PANEL_ROWS) || node.querySelector?.(PANEL_ROWS))))) return;
           refresh();
         });
@@ -665,7 +665,7 @@
         .map((node) => node.getAttribute('data-conversation-session'))
         .find(Boolean);
       const primary = visible.filter((card) => !card.closest('[data-sidebar-chat]')
-        && card.closest('.mP3x-q_mainPanel, [data-composer-seat]'));
+        && card.closest(`${hostSelector('mP3x-q_mainPanel')}, [data-composer-seat]`));
       if (sessionId) {
         const activePrimary = primary.find((card) => card.closest('[data-conversation-session]')
           ?.getAttribute('data-conversation-session') === sessionId);

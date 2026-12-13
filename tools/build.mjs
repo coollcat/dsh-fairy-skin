@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClientBody } from './parts.mjs';
+import { hostSelectorText } from '../lib/shared/host-classes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -73,7 +74,10 @@ if (fs.existsSync(smInstalledClient)) {
   }
 }
 
-let css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+// The same host module carries a different CSS-module hash on the Web and
+// Desktop DSH builds. Expand every known class to `:is(...)` once here so the
+// source stays readable and both hosts get the same skin.
+let css = hostSelectorText(fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8'));
 let body = readClientBody(root);
 
 function minifyCss(source) {
