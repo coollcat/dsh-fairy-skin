@@ -2196,6 +2196,11 @@
         timerPop = null;
       };
       let inputs = {};
+      // Eye alignment reads up to five rects per pass and only changes when the
+      // viewport, the board column or the composer seat changes size. Observers
+      // mark it dirty; the values pass measures at most once per change.
+      let heroEyeDirty = true;
+      const markHeroEyeDirty = () => { heroEyeDirty = true; };
       const centerHeroEye = () => {
         if (ROOT.getAttribute('data-fairy-surface') !== 'hero') {
           ROOT.style.removeProperty('--fairy-hero-lift');
@@ -3120,6 +3125,11 @@
             const ratio = coarseWide() ? 0.30 : 0.42;
             return Math.max(90, Math.min(cap, window.innerHeight * ratio));
           };
+          // Padding only moves with the viewport-driven composition, so read it
+          // once per viewport instead of running getComputedStyle on every
+          // keystroke (a style recalc over the whole document).
+          let fitPad = -1;
+          let fitPadViewport = '';
           const fitHeight = () => {
             const max = maxHeight();
             // Measure the editor content, never the container: growing the
@@ -3130,9 +3140,13 @@
             const editorContent = editor
               ? Math.max(editor.scrollHeight || 0, Math.round(editor.getBoundingClientRect().height) || 0)
               : inputScroll.scrollHeight;
-            const cs = getComputedStyle(inputScroll);
-            const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-            const wanted = Math.min(max, Math.max(52, Math.ceil(editorContent + pad)));
+            const viewport = window.innerWidth + 'x' + window.innerHeight;
+            if (fitPad < 0 || viewport !== fitPadViewport) {
+              fitPadViewport = viewport;
+              const cs = getComputedStyle(inputScroll);
+              fitPad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+            }
+            const wanted = Math.min(max, Math.max(52, Math.ceil(editorContent + fitPad)));
             return { wanted, max };
           };
           const setHeight = (height, opts) => {
@@ -3233,10 +3247,14 @@
             toggleExpanded();
           });
           document.body.appendChild(heightChip);
+          // The chip is a fixed-size affordance; reading offsetWidth on every
+          // placement forced a layout each time the composer moved.
+          let heightChipWidth = 0;
           placeHeightChip = (measuredCardRect) => {
             if (!heightChip.isConnected) return;
             const cardRect = measuredCardRect || card.getBoundingClientRect();
-            const w = heightChip.offsetWidth || 92;
+            if (!heightChipWidth) heightChipWidth = heightChip.offsetWidth || 92;
+            const w = heightChipWidth;
             const leftText = Math.round(Math.min(window.innerWidth - w - 10, cardRect.right - w - 12)) + 'px';
             const topText = Math.round(Math.max(8, cardRect.top - 30)) + 'px';
             if (heightChip.style.left !== leftText) heightChip.style.left = leftText;
@@ -3652,13 +3670,17 @@
         return width;
       };
       const compactFor = (width, was) => width <= 0 || (was ? width < 732 : width < 708);
+      // The visible column only changes when a panel opens/closes or the window
+      // resizes; ResizeObservers invalidate this cache on exactly those events.
+      let cachedColumnWidth = -1;
 
       const syncComposerStructure = () => {
         // Decide the column layout before the first decorated paint: the boot
         // gate below only opens once the card is marked, so the phone/compact
         // composition is in place instead of being swapped in after reveal.
         const compactNow = ROOT.hasAttribute('data-fairy-compact');
-        toggleAttrIf(ROOT, 'data-fairy-compact', compactFor(columnWidth(), compactNow));
+        cachedColumnWidth = columnWidth();
+        toggleAttrIf(ROOT, 'data-fairy-compact', compactFor(cachedColumnWidth, compactNow));
         syncSurfaceFlags();
         refreshChromeRoots();
         const card = composerCardNode();
@@ -3947,16 +3969,27 @@
       let observedComposerSeat = null;
       let observedSidebar = null;
       let lastSidebarWidth = -1;
+      let sidebarWidthDirty = true;
 
-      const syncSidebarWidth = () => {
-        const side = q(hostSelector('wtg9ga_root'));
-        if (!side) return;
-        const width = Math.round(side.getBoundingClientRect().width);
+      const applySidebarWidth = (width) => {
         if (width !== lastSidebarWidth) {
           lastSidebarWidth = width;
           ROOT.style.setProperty('--fairy-sidebar-w', width + 'px');
         }
         toggleAttrIf(ROOT, 'data-fairy-collapsed', width > 0 && width < 120);
+      };
+      // The sidebar ResizeObserver already fires on every real width change, so
+      // the values pass reuses the last measurement instead of forcing a layout
+      // on every frame.
+      const syncSidebarWidth = () => {
+        if (!sidebarWidthDirty && lastSidebarWidth >= 0) {
+          applySidebarWidth(lastSidebarWidth);
+          return;
+        }
+        const side = q(hostSelector('wtg9ga_root'));
+        if (!side) return;
+        sidebarWidthDirty = false;
+        applySidebarWidth(Math.round(side.getBoundingClientRect().width));
       };
 
       // A wide window can still have a narrow chat column once both the left
@@ -3967,7 +4000,7 @@
       let centerObserver = null;
       let observedCenter = null;
       const syncCompact = () => {
-        const width = columnWidth();
+        const width = cachedColumnWidth >= 0 ? cachedColumnWidth : (cachedColumnWidth = columnWidth());
         const was = ROOT.hasAttribute('data-fairy-compact');
         // Hysteresis: a scrollbar or a sub-pixel width change at the edge must
         // not flip the whole composition back and forth.
@@ -3987,14 +4020,23 @@
         if (side && side !== observedSidebar && window.ResizeObserver) {
           if (sidebarObserver) sidebarObserver.disconnect();
           observedSidebar = side;
-          sidebarObserver = new ResizeObserver(() => syncSidebarWidth());
+          sidebarObserver = new ResizeObserver(() => {
+            sidebarWidthDirty = true;
+            cachedColumnWidth = -1;
+            syncSidebarWidth();
+            markHeroEyeDirty();
+          });
           sidebarObserver.observe(side);
         }
         const center = q(hostSelector('mP3x-q_mainPanel'));
         if (center && center !== observedCenter && window.ResizeObserver) {
           if (centerObserver) centerObserver.disconnect();
           observedCenter = center;
-          centerObserver = new ResizeObserver(() => syncCompact());
+          centerObserver = new ResizeObserver(() => {
+            cachedColumnWidth = -1;
+            syncCompact();
+            markHeroEyeDirty();
+          });
           centerObserver.observe(center);
         }
         const seat = q('[data-composer-seat]');
@@ -4002,8 +4044,9 @@
           if (composerObserver) composerObserver.disconnect();
           observedComposerSeat = seat;
           composerObserver = new ResizeObserver(() => {
+            cachedColumnWidth = -1;
             syncCompact();
-            if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
+            markHeroEyeDirty();
             if (placeInputGrip) placeInputGrip();
           });
           composerObserver.observe(seat);
@@ -4082,7 +4125,10 @@
           updateRunningFlag(composerCard);
           syncPluginChrome();
           syncEye();
-          if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
+          if (heroEyeDirty && ROOT.getAttribute('data-fairy-surface') === 'hero') {
+            heroEyeDirty = false;
+            centerHeroEye();
+          }
           ensureSettingsBack();
           if (!composerKicked && composerCard && coarsePointer()) {
             composerKicked = true;
@@ -4304,7 +4350,10 @@
         window.clearTimeout(layoutClickTimer);
         layoutClickTimer = window.setTimeout(() => {
           layoutClickTimer = 0;
-          if (!timersDisposed) syncCompact();
+          if (!timersDisposed) {
+            cachedColumnWidth = -1;
+            syncCompact();
+          }
         }, 180);
       };
       document.addEventListener('input', onInput, true);
@@ -4312,8 +4361,14 @@
       track(() => document.removeEventListener('input', onInput, true));
       track(() => document.removeEventListener('click', onDocClick, true));
       track(() => window.clearTimeout(layoutClickTimer));
-      window.addEventListener('resize', queueValues, { passive: true });
-      track(() => window.removeEventListener('resize', queueValues));
+      const onWindowResize = () => {
+        cachedColumnWidth = -1;
+        sidebarWidthDirty = true;
+        markHeroEyeDirty();
+        queueValues();
+      };
+      window.addEventListener('resize', onWindowResize, { passive: true });
+      track(() => window.removeEventListener('resize', onWindowResize));
 
       const ensureSettingsBack = () => {
         const panel = document.querySelector(hostSelector('AnXs9G_panel'));

@@ -343,9 +343,28 @@
         if (raf) return;
         raf = window.requestAnimationFrame(scan);
       };
+      // The observer sees the whole document, so its callback must stay cheap:
+      // a full-document scan per mutation batch used to run on every keystroke
+      // and every streaming token. Only a record that can actually change the
+      // diagram set schedules a scan; a removed node matters only while an
+      // enhanced SVG is still tracked (that scan prunes it).
+      const touchesDiagrams = (records) => {
+        for (const record of records) {
+          if (record.type === 'attributes') return true;
+          for (const node of record.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches?.(FAIRY_DIAGRAM_HOST) || node.closest?.(FAIRY_DIAGRAM_HOST)
+              || node.querySelector?.(FAIRY_DIAGRAM_HOST)) return true;
+          }
+          if (active.size) {
+            for (const node of record.removedNodes) if (node.nodeType === 1) return true;
+          }
+        }
+        return false;
+      };
       let observer = null;
       if (typeof MutationObserver === 'function') {
-        observer = new MutationObserver(schedule);
+        observer = new MutationObserver((records) => { if (touchesDiagrams(records)) schedule(); });
         observer.observe(document.body, {
           childList: true,
           subtree: true,
