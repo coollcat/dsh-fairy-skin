@@ -30,7 +30,9 @@ function host() {
     readFileSync(name) { if (name === file) counts.reads++; if (!files.has(name)) throw new Error('missing'); return files.get(name); },
     writeFileSync(name, text) { if (name.startsWith(file + '.')) counts.writes++; files.set(name, text); },
     renameSync(from, to) { files.set(to, files.get(from)); files.delete(from); }, mkdirSync() {},
-    homedir: () => '/memory', ...path, randomUUID, logVersionOf: () => undefined,
+    // The fixture is a POSIX in-memory tree; use posix path semantics on every
+    // platform so '/memory/...' keys match what the Host computes.
+    homedir: () => '/memory', ...path.posix, randomUUID, logVersionOf: () => undefined,
     Date, Map, Set, Math, Number, String, Object, Array, JSON, Promise, AbortController,
     setTimeout(fn, ms) { if (ms === 1200) queueMicrotask(fn); return { unref() {} }; },
     clearTimeout() {}, setImmediate: (fn) => queueMicrotask(fn),

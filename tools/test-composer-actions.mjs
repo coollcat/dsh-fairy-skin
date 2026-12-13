@@ -29,7 +29,7 @@ async function openSession() {
   await page.waitForFunction(() => document.documentElement.getAttribute('data-fairy-skin') === 'on', null, { timeout: 60000 });
   await page.waitForTimeout(2000);
   await page.evaluate(() => {
-    const row = [...document.querySelectorAll('button.hHd-Xa_panelRow')].find((node) => node.textContent.includes('会话与工作区'));
+    const row = [...document.querySelectorAll('button.wtg9ga_panelRow')].find((node) => node.textContent.includes('会话与工作区'));
     if (row) row.click();
   });
   await page.waitForSelector('[data-row-key^="session:"]', { state: 'attached', timeout: 30000 });
@@ -58,8 +58,8 @@ function readRail() {
     };
   };
   const right = composer.querySelector('[data-slot="conversation.input.right"]');
-  const mic = composer.querySelector('.uV2eYG_activity');
-  const send = composer.querySelector('.uV2eYG_primary');
+  const mic = composer.querySelector('.GRgSLq_activity');
+  const send = composer.querySelector('.GRgSLq_primary');
   const empty = [...composer.querySelectorAll('[data-slot="conversation.input.left"] > *, [data-slot="conversation.input.right"] > *')]
     .filter((node) => node.children.length === 0 && !node.textContent.trim())
     .map((node) => ({ tag: node.tagName, plugin: node.getAttribute('data-plugin'), ...box(node) }));
@@ -76,7 +76,7 @@ async function railOffset() {
   return page.evaluate(() => {
     const composer = document.querySelector('[data-fairy-composer]');
     const card = composer.getBoundingClientRect();
-    const mic = composer.querySelector('.uV2eYG_activity');
+    const mic = composer.querySelector('.GRgSLq_activity');
     return { cardRight: Math.round(card.right), micX: Math.round(mic.getBoundingClientRect().x * 10) / 10 };
   });
 }
@@ -121,7 +121,7 @@ try {
     const tick = () => {
       const composer = document.querySelector('[data-fairy-composer]');
       const card = composer.getBoundingClientRect();
-      const mic = composer.querySelector('.uV2eYG_activity');
+      const mic = composer.querySelector('.GRgSLq_activity');
       out.push(Math.round((card.right - mic.getBoundingClientRect().x) * 10) / 10);
       if (out.length < 8) requestAnimationFrame(tick); else resolve(out);
     };

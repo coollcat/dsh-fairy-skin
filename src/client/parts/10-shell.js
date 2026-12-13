@@ -64,12 +64,15 @@
       '插件': '__plugins__', 'Plugins': '__plugins__', 'Plugin': '__plugins__',
       '更多': '__more__', 'More': '__more__',
     };
-    const pluginKey = (label) => FIXED_LABEL_KEYS[label] || label;
+    // Own properties only: a plugin legitimately named `toString` or
+    // `constructor` must not resolve to an inherited Object.prototype value.
+    const fixedLabelKey = (label) => (Object.hasOwn(FIXED_LABEL_KEYS, label) ? FIXED_LABEL_KEYS[label] : undefined);
+    const pluginKey = (label) => fixedLabelKey(label) || label;
     // Old builds wrote raw labels (incl. zh ones) into hiddenPlugins. Once
     // normalized, such a stale zh key pops up as a ghost toggle in an en GUI.
     // Drop raw fixed-label keys on load; stable `__*` keys are kept.
     const sanitizeHidden = (arr) => Array.isArray(arr)
-      ? arr.filter((v) => typeof v === 'string' && !(v in FIXED_LABEL_KEYS)) : [];
+      ? arr.filter((v) => typeof v === 'string' && !Object.hasOwn(FIXED_LABEL_KEYS, v)) : [];
     // R3: brand subtitle, hero copy, composer placeholder and footer label are
     // code constants now. Their old setting keys are ignored: not part of these
     // defaults, never read by the UI, and rejected by the host settings spec.
@@ -236,7 +239,7 @@
     // structure (panellist slot / aria-haspopup=menu) before falling back to
     // both zh and en labels — the host ships `Plugins`/`More` in an EN GUI,
     // which the old hardcoded `插件`/`更多` silently misclassified.
-    const PANEL_ROWS = '.hHd-Xa_panelRow, .hHd-Xa_panelTitle';
+    const PANEL_ROWS = '.wtg9ga_panelRow, .wtg9ga_panelTitle';
     const panelLabel = (el) => {
       const aria = (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
       if (aria) return aria;
@@ -252,15 +255,15 @@
         const label = panelLabel(row);
         const value = hidden.has(pluginKey(label)) ? '1' : '0';
         setAttrIf(row, 'data-fairy-plugin-hidden', value);
-        if (row.classList.contains('hHd-Xa_panelTitle')) {
-          const entry = row.closest('.hHd-Xa_panelEntry');
+        if (row.classList.contains('wtg9ga_panelTitle')) {
+          const entry = row.closest('.wtg9ga_panelEntry');
           if (entry) {
             setAttrIf(entry, 'data-fairy-plugin-hidden', value);
             // A real plugin entry always carries the native unpin control;
             // the 「Plugins」 group heading does not. Do NOT key off the
             // `sidebar.panellist` slot — every plugin glyph uses that slot,
             // which used to mark all seven entries as fixed and hijack clicks.
-            const isGroupHeading = !entry.querySelector('.hHd-Xa_panelUnpin')
+            const isGroupHeading = !entry.querySelector('.wtg9ga_panelUnpin')
               && !entry.querySelector('[aria-haspopup="menu"]');
             if (isGroupHeading || isFixedLabel(label)) setAttrIf(entry, 'data-fairy-plugin-fixed', '1');
             else entry.removeAttribute('data-fairy-plugin-fixed');
@@ -527,12 +530,12 @@
           const next = readPluginRows();
           setRows((prev) => (prev.join('|') === next.join('|') ? prev : next));
         };
-        const root = document.querySelector('.hHd-Xa_root') || document.body;
+        const root = document.querySelector('.wtg9ga_root') || document.body;
         const observer = new MutationObserver((records) => {
           // Before the sidebar mounts, ignore unrelated body churn (chat
           // streaming, portals, toasts) instead of rescanning the document.
           if (root === document.body && !records.some((record) =>
-            record.target.closest?.('.hHd-Xa_root') || [...record.addedNodes, ...record.removedNodes].some((node) =>
+            record.target.closest?.('.wtg9ga_root') || [...record.addedNodes, ...record.removedNodes].some((node) =>
               node.nodeType === 1 && (node.matches?.(PANEL_ROWS) || node.querySelector?.(PANEL_ROWS))))) return;
           refresh();
         });
@@ -636,7 +639,12 @@
     // active session, and keep sidebar/embedded cards as the last fallback.
     const findComposerCard = () => {
       const rendered = (node) => {
-        if (!node.isConnected || node.closest('[hidden]') || !node.getClientRects().length) return false;
+        if (!node.isConnected || node.closest('[hidden]')) return false;
+        // One layout read: a zero rect already covers display:none and
+        // unrendered boxes, so getClientRects() + getBoundingClientRect() no
+        // longer force two reflows per candidate.
+        const rect = node.getBoundingClientRect();
+        if (!(rect.width > 0 && rect.height > 0)) return false;
         const style = getComputedStyle(node);
         // The boot gate hides the composer with `visibility: hidden` until the
         // skin has decorated it. Treat that one state as renderable, otherwise
@@ -646,8 +654,7 @@
           && node.hasAttribute('data-composer-card') && !ROOT.hasAttribute('data-fairy-ready');
         if (style.display === 'none' || style.visibility === 'collapse'
           || (style.visibility === 'hidden' && !bootGated)) return false;
-        const rect = node.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0
+        return rect.bottom > 0 && rect.right > 0
           && rect.top < window.innerHeight && rect.left < window.innerWidth;
       };
       const cards = [...document.querySelectorAll('[data-composer-card]')];
@@ -658,7 +665,7 @@
         .map((node) => node.getAttribute('data-conversation-session'))
         .find(Boolean);
       const primary = visible.filter((card) => !card.closest('[data-sidebar-chat]')
-        && card.closest('.pI_x6G_mainPanel, [data-composer-seat]'));
+        && card.closest('.mP3x-q_mainPanel, [data-composer-seat]'));
       if (sessionId) {
         const activePrimary = primary.find((card) => card.closest('[data-conversation-session]')
           ?.getAttribute('data-conversation-session') === sessionId);
@@ -839,29 +846,32 @@
       const save = async (clear = false) => {
         const timeout = Number(timeoutMs);
         const qps = Number(maxQps);
-        if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
-          setNote('超时必须是 1000–60000 毫秒'); return;
-        }
-        if (!Number.isInteger(qps) || qps < 1 || qps > 20) {
-          setNote('QPS 必须是 1–20 的整数'); return;
-        }
-        if (!clear && amapKey && (amapKey.length < 8 || amapKey.length > 200)) {
-          setNote('高德 Key 长度应为 8–200'); return;
-        }
-        if (!clear && tencentKey && (tencentKey.length < 8 || tencentKey.length > 200)) {
-          setNote('腾讯 Key 长度应为 8–200'); return;
+        // Clearing a key only needs the provider: validating the advanced
+        // fields first made the clear button unusable while one was invalid.
+        if (!clear) {
+          if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
+            setNote('超时必须是 1000–60000 毫秒'); return;
+          }
+          if (!Number.isInteger(qps) || qps < 1 || qps > 20) {
+            setNote('QPS 必须是 1–20 的整数'); return;
+          }
+          if (amapKey && (amapKey.length < 8 || amapKey.length > 200)) {
+            setNote('高德 Key 长度应为 8–200'); return;
+          }
+          if (tencentKey && (tencentKey.length < 8 || tencentKey.length > 200)) {
+            setNote('腾讯 Key 长度应为 8–200'); return;
+          }
         }
         setBusy(true); setNote('');
         try {
-          const body = { provider, timeoutMs: timeout, maxQps: qps };
-          if (clear) {
-            // Clear only the provider that is actually selected: the old button
-            // always sent clearAmapKey, so a Tencent key could never be removed.
-            body[provider === 'tencent' ? 'clearTencentKey' : 'clearAmapKey'] = true;
-          } else {
-            if (amapKey) body.amapKey = amapKey;
-            if (tencentKey) body.tencentKey = tencentKey;
-          }
+          // Clear only the provider that is actually selected: the old button
+          // always sent clearAmapKey, so a Tencent key could never be removed.
+          const body = clear
+            ? { provider, [provider === 'tencent' ? 'clearTencentKey' : 'clearAmapKey']: true }
+            : {
+              provider, timeoutMs: timeout, maxQps: qps,
+              ...(amapKey ? { amapKey } : {}), ...(tencentKey ? { tencentKey } : {}),
+            };
           const response = await window.fetch('/fairy-skin/map-config', {
             method: 'POST', credentials: 'same-origin', cache: 'no-store',
             headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -986,7 +996,6 @@
         grain: value === 'grain' || value === 'both',
       });
       const backdropBtn = (value, label) => segment(value, label, backdrop === value, () => setBackdrop(value));
-      const pluginCount = [...new Set(panelLabels().filter((label) => !isFixedLabel(label)))].length;
       return h('div', { className: 'fairy-settings' },
         h('div', { className: 'fairy-set-head' },
           h('span', { className: 'fairy-set-title' }, 'Fairy 设置'),
@@ -1043,7 +1052,7 @@
         ]),
         h('details', { className: 'fairy-set-details' },
           h('summary', null, h('span', null, '插件'),
-            h('span', { className: 'fairy-set-sect-hint' }, pluginCount ? pluginCount + ' 个 · 显隐' : '显隐')),
+            h('span', { className: 'fairy-set-sect-hint' }, '显隐')),
           h('div', { className: 'fairy-set-details-body' },
             h(FairyPluginVisibility, { state, update }))),
         h('div', { className: 'fairy-set-foot' },
@@ -1057,7 +1066,9 @@
             ? '设置保存在本机 DSH，换浏览器或设备同样生效。'
             : sync === 'saving'
               ? '正在写入本机 DSH…'
-              : '本机 DSH 暂时不可达，设置暂存在本浏览器。')));
+              : sync === 'local'
+                ? '本机 DSH 暂时不可达，设置暂存在本浏览器。'
+                : '正在读取本机 DSH 设置…')));
     }
 
     const EYE_SVG = `<!-- SPDX-License-Identifier: Apache-2.0 Adapted from Fairy-DSH, Copyright 2026 Chengzhibense. Source commit d639887a386b0de6fef2e61c97dc268631854591: mascot-geometry.js / mascot-eye-svg.js (see ../NOTICE). MODIFIED for pi-fairy-animation: standalone SVG, padded canvas, named offline animation anchors, white outer halo in both themes, separate contrast edge; browser effects, states, scanlines and glitch clones removed. Generated PNGs and vector previews inherit this attribution; see ../NOTICE. --> <svg class="fairy-eye-svg" xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-1 -1 162 162"> <defs> <linearGradient id="outer-gradient" x1=".2" y1="0" x2=".8" y2="1"> <stop stop-color="#3145d6"/> <stop offset=".54" stop-color="#2233b2"/> <stop offset="1" stop-color="#2b3cbc"/> </linearGradient> <!-- One static radial field replaces separate halo strokes, avoiding alpha seams. --> <radialGradient id="sclera-halo-gradient" gradientUnits="userSpaceOnUse" cx="80" cy="80" r="56" color-interpolation="linearRGB"> <stop offset=".82" stop-color="#ffffff" stop-opacity="0"/> <stop offset=".864" stop-color="#ffffff" stop-opacity=".22"/> <stop offset=".875" stop-color="#ffffff" stop-opacity=".28"/> <stop offset=".89" stop-color="#ffffff" stop-opacity=".19"/> <stop offset=".91" stop-color="#ffffff" stop-opacity=".11"/> <stop offset=".94" stop-color="#ffffff" stop-opacity=".07"/> <stop offset=".96" stop-color="#ffffff" stop-opacity=".035"/> <stop offset="1" stop-color="#ffffff" stop-opacity="0"/> </radialGradient> <radialGradient id="outer-halo-gradient" gradientUnits="userSpaceOnUse" cx="80" cy="80" r="79" color-interpolation="linearRGB"> <stop offset=".80" stop-color="#ffffff" stop-opacity="0"/> <stop offset=".84" stop-color="#ffffff" stop-opacity=".10"/> <stop offset=".868" stop-color="#ffffff" stop-opacity=".28"/> <stop offset=".90" stop-color="#ffffff" stop-opacity=".18"/> <stop offset=".95" stop-color="#ffffff" stop-opacity=".06"/> <stop offset=".99" stop-color="#ffffff" stop-opacity=".02"/> <stop offset="1" stop-color="#ffffff" stop-opacity="0"/> </radialGradient> <radialGradient id="highlight-halo-gradient" gradientUnits="userSpaceOnUse" cx="98" cy="100.5" r="18" color-interpolation="linearRGB"> <stop offset=".53" stop-color="#f5f8fd" stop-opacity="0"/> <stop offset=".56" stop-color="#f5f8fd" stop-opacity=".16"/> <stop offset=".611" stop-color="#f5f8fd" stop-opacity=".43"/> <stop offset=".72" stop-color="#f5f8fd" stop-opacity=".19"/> <stop offset=".77" stop-color="#f5f8fd" stop-opacity=".12"/> <stop offset=".83" stop-color="#f5f8fd" stop-opacity=".055"/> <stop offset=".89" stop-color="#f5f8fd" stop-opacity=".02"/> <stop offset=".96" stop-color="#f5f8fd" stop-opacity=".004"/> <stop offset="1" stop-color="#f5f8fd" stop-opacity="0"/> </radialGradient> <clipPath id="fairy-lid-cover-clip"><circle cx="80" cy="80" r="56"/></clipPath> </defs> <!-- 79-unit halo within an 81-unit half-canvas: padding with near-original apparent disc size. --> <g id="fairy"> <circle id="outer-halo" cx="80" cy="80" r="79" fill="url(#outer-halo-gradient)"/> <!-- Only this supporting edge changes with theme; white rim and halo stay white. --> <circle id="contrast-edge" cx="80" cy="80" r="68" fill="none" stroke="#dceaff" stroke-width="1.8"/> <circle id="outer-disc" cx="80" cy="80" r="68" fill="url(#outer-gradient)" stroke="#f2fbff" stroke-width="1.2"/> <g id="corners" transform="rotate(0 80 80)" fill="#1f2573"> <circle cx="80" cy="80" r="51.75"/> <rect x="37" y="37" width="86" height="86" rx="2" transform="rotate(3 80 80)"/> </g> <g id="eye-anatomy"><g id="sclera" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="48" fill="#eef0f5"/> <circle id="sclera-halo" cx="80" cy="80" r="56" fill="url(#sclera-halo-gradient)"/> <circle cx="80" cy="80" r="48" fill="none" stroke="#ffffff" stroke-width=".8" stroke-opacity=".16"/> </g> <g id="iris-outer" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="33" fill="#9daee0"/> </g> <g id="iris-blue" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="24.15" fill="#eef0f5"/> <circle cx="80" cy="80" r="23.5" fill="#2f74c9"/> </g> <g id="pupil" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle cx="80" cy="80" r="16.6" fill="none" stroke="#f5f8fd" stroke-width=".1"/> <circle cx="80" cy="80" r="16" fill="#2e2f78"/> </g> <!-- Same phase as blue iris, but painted last (above pupil), as in upstream. --> <g id="highlight" transform="translate(80 80) scale(1) translate(-80 -80)"> <circle id="highlight-halo" cx="98" cy="100.5" r="18" fill="url(#highlight-halo-gradient)"/> <circle id="catchlight-lower-right" cx="98" cy="100.5" r="11" fill="#f5f8fd"/> </g> </g> <g id="fairy-lid-cover" clip-path="url(#fairy-lid-cover-clip)"><path class="fairy-lid-shape" d="M20 60 Q80 90 140 60 V-40 H20 Z" fill="#1f2573"/></g> </g> </svg> `;

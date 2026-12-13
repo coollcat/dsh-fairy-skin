@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../', import.meta.url));
 const { readFileSync } = await import('node:fs');
 const source = readFileSync(join(root, 'src/client/parts/40-apply.js'), 'utf8');
 const slice = (start, end) => {
@@ -40,7 +41,7 @@ function contextmenuHarness() {
   const anchor = {
     closest: (selector) => {
       if (selector === '[data-sidebar-chat]') return null;
-      if (selector === '.uV2eYG_primary, .fairy-send') return anchor;
+      if (selector === '.GRgSLq_primary, .fairy-send') return anchor;
       if (selector === '[data-composer-card]') return card;
       return null;
     },
@@ -67,7 +68,7 @@ test('send context menu ignores embedded Sidebar chats and undecorated cards', (
   assert.equal(h.calls.length, 0, 'sidebar chat keeps its native menu');
   fire(h.anchor);
   assert.equal(h.calls.filter((entry) => entry === 'prevent').length, 1, 'main composer opens the Fairy menu');
-  const foreign = { closest: (selector) => selector === '[data-sidebar-chat]' || selector === '.uV2eYG_primary, .fairy-send' ? (selector.startsWith('.') ? foreign : null) : selector === '[data-composer-card]' ? { id: 'other' } : null };
+  const foreign = { closest: (selector) => selector === '[data-sidebar-chat]' || selector === '.GRgSLq_primary, .fairy-send' ? (selector.startsWith('.') ? foreign : null) : selector === '[data-composer-card]' ? { id: 'other' } : null };
   fire(foreign);
   assert.equal(h.calls.filter((entry) => entry === 'prevent').length, 1, 'another composer card is not hijacked');
 });

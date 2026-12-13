@@ -5,13 +5,9 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { globalModuleRoots } from './dsh.mjs';
+import { globalModuleRoots, requireAt } from './dsh.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-
-function requireAt(anchor) {
-  return createRequire(pathToFileURL(resolve(anchor)).href);
-}
 
 function tryPlaywright(anchor) {
   const requireFromAnchor = requireAt(anchor);

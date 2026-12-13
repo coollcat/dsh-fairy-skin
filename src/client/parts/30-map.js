@@ -900,8 +900,7 @@
           tlng: last.coordinates[0], tlat: last.coordinates[1], tname: last.label,
           mode: 'car', provider,
         });
-        window.fetch('/fairy-skin/map-export?' + params.toString(), { credentials: 'same-origin', cache: 'no-store' })
-          .then((response) => response.json().then((data) => ({ ok: response.ok, data })).catch(() => ({ ok: false, data: null })))
+        requestJson('/fairy-skin/map-export?' + params.toString())
           .then(({ ok, data }) => {
             if (!ok || !data || typeof data.url !== 'string') throw new Error((data && data.error) || '导航链接生成失败');
             window.open(data.url, '_blank', 'noopener');
@@ -988,7 +987,9 @@
               h('div', { className: 'fairy-map-hint', role: 'status', 'aria-live': 'polite' },
                 searchState || (places.length ? '点条目定位，＋ 加入路线' : '搜索地点后会出现在这里')),
               places.length
-                ? h('ol', { className: 'fairy-map-places', 'aria-label': '搜索结果' }, places.map((item) => h('li', { key: item.id },
+                ? h('ol', { className: 'fairy-map-places', 'aria-label': '搜索结果' }, places.map((item) => {
+                  const savedNow = isSaved(item);
+                  return h('li', { key: item.id },
                   h('button', {
                     type: 'button',
                     'aria-pressed': selected === item.id,
@@ -1006,13 +1007,13 @@
                       onClick: () => addStop(item),
                     }, '＋'),
                     h('button', {
-                      type: 'button', title: isSaved(item) ? '取消收藏' : '收藏',
-                      'aria-pressed': isSaved(item) ? 'true' : 'false',
-                      'aria-label': (isSaved(item) ? '取消收藏' : '收藏') + (item.label || '地点'),
+                      type: 'button', title: savedNow ? '取消收藏' : '收藏',
+                      'aria-pressed': savedNow ? 'true' : 'false',
+                      'aria-label': (savedNow ? '取消收藏' : '收藏') + (item.label || '地点'),
                       onClick: () => toggleSaved(item),
-                    }, isSaved(item) ? '★' : '☆'),
+                    }, savedNow ? '★' : '☆'),
                   ),
-                )))
+                ); }))
                 : null,
             ),
             h('section', { className: 'fairy-map-card' },

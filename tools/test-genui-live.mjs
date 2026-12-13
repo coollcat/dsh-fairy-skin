@@ -38,7 +38,7 @@ try {
   const input = page.locator('[data-composer-input]').first();
   await input.click();
   await input.fill('三种方案：A 10分钟/100元，B 20分钟/80元，C 30分钟/60元。请做成一张清晰的对比表并给出推荐。');
-  const send = page.locator('[data-composer-card] button.uV2eYG_primary:visible').first();
+  const send = page.locator('[data-composer-card] button.GRgSLq_primary:visible').first();
   await send.waitFor({ state: 'visible', timeout: 30000 });
   await send.click();
 

@@ -80,7 +80,7 @@ const textNode = (parentElement) => ({ nodeType: 3, parentElement });
 const mutation = (target, addedNodes = [], removedNodes = []) => ({ type: 'childList', target, addedNodes, removedNodes });
 function shellObserver() {
   const t = clock(), root = new Node(), body = new Node({ parent: root });
-  const main = new Node({ cls: 'pI_x6G_mainPanel', parent: body });
+  const main = new Node({ cls: 'mP3x-q_mainPanel', parent: body });
   const seat = new Node({ attrs: { 'data-composer-seat': '' }, parent: main });
   const card = new Node({ attrs: { 'data-composer-card': '' }, parent: seat });
   const input = new Node({ attrs: { 'data-composer-input': '' }, parent: card });
@@ -163,7 +163,7 @@ await test('100 unrelated clicks schedule no values or layout timers; layout fal
 });
 await test('100 equal model-mode paints write localStorage once; a changed mode writes once', () => {
   let writes = 0;
-  const label = new Node({ cls: 'cubgiG_seatLabel', text: 'Standard mode' });
+  const label = new Node({ cls: 'm2hUqa_seatLabel', text: 'Standard mode' });
   const seat = new Node(); label.parentElement = seat; seat.children.push(label);
   const c = vm.createContext({ document: { querySelectorAll: () => [seat] }, text: (n) => n?.textContent || '',
     displayLabel: (s) => s, cachedModeLabel: '', localStorage: { setItem: () => writes++ },
@@ -189,11 +189,11 @@ await test('Restore hook installs once when ready and retries only while unavail
 });
 await test('100 width reconciliation passes share one ResizeObserver', () => {
   const root = new Node(), body = new Node({ attrs: { 'data-conversation-content': '' }, parent: root });
-  const col = new Node({ cls: 'EvIC1a_column', parent: body });
+  const col = new Node({ cls: 'V4vHZW_column', parent: body });
   let created = 0, disconnected = 0;
   const ResizeObserver = class { constructor() { created++; } observe() {} disconnect() { disconnected++; } };
   const c = vm.createContext({ ROOT: root, window: { innerWidth: 500, innerHeight: 900, ResizeObserver, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }, ResizeObserver,
-    document: { body: root, querySelectorAll: (s) => s === '.EvIC1a_column' ? [col] : [] },
+    document: { body: root, querySelectorAll: (s) => s === '.V4vHZW_column' ? [col] : [] },
     getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
     activeSessionId: () => null, composerCardNode: () => null,
     fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
@@ -205,10 +205,10 @@ await test('100 width reconciliation passes share one ResizeObserver', () => {
 await test('The subagent page never owns the width column or its grips', () => {
   const root = new Node();
   const mainBody = new Node({ attrs: { 'data-conversation-content': '', 'data-conversation-variant': 'main' }, parent: root });
-  const mainCol = new Node({ cls: 'EvIC1a_column', parent: mainBody });
+  const mainCol = new Node({ cls: 'V4vHZW_column', parent: mainBody });
   const sidebar = new Node({ attrs: { 'data-sidebar-chat': '' }, parent: root });
   const embeddedBody = new Node({ attrs: { 'data-conversation-content': '', 'data-conversation-variant': 'embedded' }, parent: sidebar });
-  const embeddedCol = new Node({ cls: 'EvIC1a_column', parent: embeddedBody });
+  const embeddedCol = new Node({ cls: 'V4vHZW_column', parent: embeddedBody });
   for (const node of [mainBody, embeddedBody]) Object.defineProperty(node, 'clientWidth', { get: () => 1000 });
   for (const node of [mainCol, embeddedCol]) {
     node.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 });
@@ -220,7 +220,7 @@ await test('The subagent page never owns the width column or its grips', () => {
       ROOT: root, make,
       window: { innerWidth: 1400, innerHeight: 900, matchMedia: () => ({ matches: false }),
         getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
-      document: { body: root, querySelectorAll: (s) => (s === '.EvIC1a_column' ? [mainCol, embeddedCol] : []) },
+      document: { body: root, querySelectorAll: (s) => (s === '.V4vHZW_column' ? [mainCol, embeddedCol] : []) },
       getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
       activeSessionId: () => null, composerCardNode: () => null,
       fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
@@ -243,7 +243,7 @@ await test('The subagent page never owns the width column or its grips', () => {
 });
 await test('Width grips need the host edge budget around the dialog', () => {
   const root = new Node(), body = new Node({ attrs: { 'data-conversation-content': '' }, parent: root });
-  const col = new Node({ cls: 'EvIC1a_column', parent: body });
+  const col = new Node({ cls: 'V4vHZW_column', parent: body });
   Object.defineProperty(body, 'clientWidth', { get: () => 1200 });
   let colWidth = 900;
   col.getBoundingClientRect = () => ({ left: 0, top: 0, right: colWidth, bottom: 600, width: colWidth, height: 600 });
@@ -285,7 +285,8 @@ await test('Undo watches its own editor without polling or a global input listen
     buttonRef: { current: button }, setUndo: () => cleared++, readComposerText: () => 'bbbbbbbb', optimizeDiverged: (a, b) => a !== b,
     document: doc, window: t, MutationObserver: class { constructor(fn) { localObserver = fn; } observe() {} disconnect() {} },
   });
-  vm.runInContext(source.slice(begin, end), c);
+  // The sliced effect reads the composer through the real helper.
+  vm.runInContext(slice('      const composerInputText =', '      installSettingsSync(ctx);') + source.slice(begin, end), c);
   metrics.undo = { pollingTimers: t.intervals.size, globalInputListeners: doc.listeners.get('input')?.size || 0 };
   assert.equal(t.intervals.size, 0); assert.equal(doc.listeners.get('input')?.size || 0, 0);
   doc.emit('input'); t.flush(); assert.equal(cleared, 0, 'another editor cannot clear this Undo');

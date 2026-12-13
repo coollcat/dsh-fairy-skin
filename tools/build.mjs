@@ -299,12 +299,17 @@ const hostSkillPathOld = 'resolve(moduleDirectory, "../SKILL.md")';
 const hostSkillPathNew = 'resolve(moduleDirectory, "genui-SKILL.md")';
 const hostAssetPathOld = 'new URL("./assets/", import.meta.url)';
 const hostAssetPathNew = 'new URL("../vendor/genui/lib/assets/", import.meta.url)';
-// DSH 0.2.3-alpha.3 removed `ctx.tools.schemas()`; the tool view is now
-// `ctx.tools.getAll(scope)` (ToolDefinition entries, still carrying `name`).
-// Keep the old read for older hosts and degrade to [] instead of throwing
-// inside `system-prompt/assemble` (which fails the whole turn).
+// The tool view is `ctx.tools.getAll(scope)` (ToolDefinition entries, still
+// carrying `name`); `ctx.tools.schemas()` no longer exists, so the vendored
+// Host is patched to the only supported read.
 const hostToolSchemasOld = '\t\tconst schemas = tools?.schemas(context.scope) ?? [];';
-const hostToolSchemasNew = '\t\tconst toolList = typeof tools?.schemas === "function" ? tools.schemas(context.scope) : typeof tools?.getAll === "function" ? tools.getAll(context.scope) : [];\n\t\tconst schemas = toolList ?? [];';
+const hostToolSchemasNew = '\t\tconst schemas = tools?.getAll(context.scope) ?? [];';
+// Desktop starts the host from dsh-desktop-host/lib/index.js inside Electron,
+// so process.argv[1] is not <install>/lib/bin.js. Prefer the managed
+// DSH_INSTALL_DIR the harness exports, then the argv walk, then the runtime
+// root argument Desktop passes positionally.
+const hostImportRootOld = '\tconst bin = realpathSync(process.argv[1] || "");\n\tconst installRoot = dirname(dirname(bin));';
+const hostImportRootNew = '\tconst roots = [];\n\tif (process.env.DSH_INSTALL_DIR) roots.push(process.env.DSH_INSTALL_DIR);\n\tif (process.argv[1]) { let current = dirname(realpathSync(process.argv[1])); for (;;) { roots.push(current); const parent = dirname(current); if (parent === current) break; current = parent; } }\n\tfor (const arg of process.argv.slice(1)) { if (arg) roots.push(join(resolve(arg), "node_modules", "@deepseek-ai", "dsh")); }\n\tconst installRoot = roots.find((dir) => { try { return JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name === "@deepseek-ai/dsh"; } catch { return false; } });\n\tif (!installRoot) throw new Error("cannot locate @deepseek-ai/dsh; set DSH_INSTALL_DIR");';
 let genuiHost = genuiHostSource;
 for (const [oldText, newText, label] of [
   [hostImageSchemaOld, hostImageSchemaNew, 'schema'],
@@ -313,6 +318,7 @@ for (const [oldText, newText, label] of [
   [hostSkillPathOld, hostSkillPathNew, 'skill path'],
   [hostAssetPathOld, hostAssetPathNew, 'asset path'],
   [hostToolSchemasOld, hostToolSchemasNew, 'tool schema compat'],
+  [hostImportRootOld, hostImportRootNew, 'install root'],
 ]) {
   if (genuiHost.split(oldText).length - 1 !== 1) {
     failBuild([`[build] GenUI host image patch target changed (${label}); update the asserted patch before shipping.`]);
@@ -359,8 +365,15 @@ for (const [relative, expected] of Object.entries(expectedAssets)) {
     ]);
   }
 }
+const assetsRel = 'vendor/genui/lib/assets';
 const actualAssetNames = fs.readdirSync(genuiAssetsDir).filter((name) => name.endsWith('.js')).sort();
-const expectedAssetNames = Object.keys(expectedAssets).map((relative) => path.basename(relative)).sort();
+// Same rule on both sides: top-level .js files of this directory only.
+const expectedAssetNames = Object.keys(expectedAssets)
+  .filter((relative) => relative.startsWith(assetsRel + '/')
+    && relative.endsWith('.js')
+    && !relative.slice(assetsRel.length + 1).includes('/'))
+  .map((relative) => relative.slice(assetsRel.length + 1))
+  .sort();
 if (actualAssetNames.join('\n') !== expectedAssetNames.join('\n')) {
   failBuild(['[build] vendor drift: GenUI asset set differs from UPSTREAM.json']);
 }

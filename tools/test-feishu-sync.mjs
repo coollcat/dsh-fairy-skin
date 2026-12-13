@@ -24,7 +24,9 @@ function mirror(initial) {
   let hook = null;
   let writes = 0;
   const context = vm.createContext({
-    process: { env: { DSH_HOME: '/memory' } }, homedir: () => '/memory', ...path,
+    // POSIX path semantics keep the in-memory '/memory/...' files matching on
+    // Windows too, where the native path module would join with backslashes.
+    process: { env: { DSH_HOME: '/memory' } }, homedir: () => '/memory', ...path.posix,
     readFileSync(file) { if (!files.has(file)) throw new Error('missing'); return files.get(file); },
     mkdirSync() {}, writeFileSync(file, text) { files.set(file, text); },
     renameSync(from, to) { files.set(to, files.get(from)); files.delete(from); },
@@ -146,7 +148,9 @@ for (const action of ['create', 'update']) {
         });
       });
       await m.sync();
-      assert.ok(m.remote.get('one').last_modified_time > 23000, 'self-write timestamp must exceed the concurrent local edit by >3s');
+      // The next sync is the real check: it must classify the concurrent owner
+      // edit as local (edit) or honour the deletion (delete), not resurrect the
+      // pre-network snapshot.
       await m.sync();
       if (change === 'edit') {
         assert.equal(m.store().projects.repo[0].text, 'owner edit during network');

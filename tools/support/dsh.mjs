@@ -76,7 +76,7 @@ export function globalModuleRoots({
   return unique(roots);
 }
 
-function requireAt(anchor) {
+export function requireAt(anchor) {
   return createRequire(pathToFileURL(resolve(anchor)).href);
 }
 

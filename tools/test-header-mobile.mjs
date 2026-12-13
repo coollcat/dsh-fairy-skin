@@ -26,7 +26,7 @@ const results = {};
 const TARGETS = [
   ['sessionPanel', '[data-session-panel-toggle]'],
   ['bottomPanel', '[data-dsh-bottom-toggle]'],
-  ['more', '[aria-label="更多操作"], .wSkVaW_headerMenuButton'],
+  ['more', '[aria-label="更多操作"], .an3WzG_headerMenuButton'],
   ['rightSidebar', '[data-sidebar-right-expand]'],
 ];
 
@@ -62,7 +62,7 @@ async function openSession(page) {
   const hasVisibleRows = () => page.evaluate(() => [...document.querySelectorAll('[data-row-key^="session:"]')]
     .some((node) => node.getBoundingClientRect().height > 0 && node.getBoundingClientRect().width > 0));
   if (!await hasVisibleRows()) {
-    const opener = page.locator('[data-sidebar-opener], .hHd-Xa_toggle').first();
+    const opener = page.locator('[data-sidebar-opener], .wtg9ga_toggle').first();
     if (await opener.count() && await opener.isVisible()) await opener.click();
     await page.waitForTimeout(300);
   }
@@ -78,11 +78,11 @@ async function openSession(page) {
     row.click();
   });
   await page.waitForFunction(() => {
-    const header = [...document.querySelectorAll('.wSkVaW_header')]
+    const header = [...document.querySelectorAll('.an3WzG_header')]
       .find((node) => node.getBoundingClientRect().width > 0);
     return header
       && document.documentElement.getAttribute('data-fairy-surface') === 'active'
-      && header.querySelector('.wSkVaW_headerUtilities')?.getBoundingClientRect().width > 0;
+      && header.querySelector('.an3WzG_headerUtilities')?.getBoundingClientRect().width > 0;
   }, null, { timeout: 60000 });
   await page.waitForTimeout(1800);
 }
@@ -104,7 +104,7 @@ function readHeader({ targets, forceCompact = false }) {
   const root = document.documentElement;
   const hadCompact = root.hasAttribute('data-fairy-compact');
   if (forceCompact) root.setAttribute('data-fairy-compact', '');
-  const header = [...document.querySelectorAll('.wSkVaW_header')]
+  const header = [...document.querySelectorAll('.an3WzG_header')]
     .find((node) => node.getBoundingClientRect().width > 0);
   if (!header) return null;
   const rect = (node) => {
@@ -117,9 +117,9 @@ function readHeader({ targets, forceCompact = false }) {
       display: s.display, position: s.position, wrap: s.flexWrap, gap: s.gap,
     };
   };
-  const row = header.querySelector('.wSkVaW_titleRow');
-  const utilities = header.querySelector('.wSkVaW_headerUtilities');
-  const title = header.querySelector('.wSkVaW_titleCluster');
+  const row = header.querySelector('.an3WzG_titleRow');
+  const utilities = header.querySelector('.an3WzG_headerUtilities');
+  const title = header.querySelector('.an3WzG_titleCluster');
   const buttons = Object.fromEntries(targets.map(([key, selector]) => [key, rect(header.querySelector(selector))]));
   const out = {
     viewport: { w: innerWidth, h: innerHeight },
@@ -153,7 +153,7 @@ try {
       await page.waitForTimeout(350);
       const geometry = await page.evaluate(readHeader, { targets: TARGETS });
       assertControlRow(geometry, `${width}px`);
-      const header = page.locator('.wSkVaW_header').filter({ visible: true }).first();
+      const header = page.locator('.an3WzG_header').filter({ visible: true }).first();
       await header.screenshot({ path: path.join(outDir, `header-${width}.png`) });
       results[width] = geometry;
       console.log('checked', width);

@@ -1,5 +1,16 @@
     function apply(ctx) {
       fairyCtx = ctx;
+      // One reader for the host composer: the textarea value, or the Lexical
+      // contenteditable's rendered text. Four call sites kept their own copy
+      // and two of them disagreed about innerText vs textContent.
+      const composerInputText = (input) => {
+        if (!input) return '';
+        if (input.tagName === 'TEXTAREA') return input.value || '';
+        return input.innerText || input.textContent || '';
+      };
+      // Whitespace is presentation in Lexical; every "did the write land"
+      // comparison uses the same normalization.
+      const flatText = (text) => String(text || '').replace(/[\s\u00a0]+/g, '');
       installSettingsSync(ctx);
       // GenUI's browser half was vendored into this bundle (its own
       // __ModuleLoader__.load registration). Materialise it with our ctx so its
@@ -412,7 +423,7 @@
       };
       const afterSendClick = (event) => {
         const target = event.target;
-        if (!target || !target.closest || !target.closest('.uV2eYG_primary, .fairy-send')) return;
+        if (!target || !target.closest || !target.closest('.GRgSLq_primary, .fairy-send')) return;
         suppressFocusAfterSend();
         // While a turn runs the primary is STOP, so a click is not a send.
         if (typeof queueRecallProbe === 'function'
@@ -423,7 +434,7 @@
         const target = event.target;
         const input = target && target.closest ? target.closest('[data-composer-input]') : null;
         if (!input) return;
-        const text = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+        const text = composerInputText(input);
         if (!text.trim()) return;
         if (typeof queueRecallProbe === 'function') queueRecallProbe();
         // Enter may mean "newline" (host setting / command menu), not submit.
@@ -436,9 +447,9 @@
         const check = () => {
           pendingEnterTimer = 0;
           if (seq !== pendingEnterSeq || !input.isConnected) return;
-          const next = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+          const next = composerInputText(input);
           const card = input.closest('[data-composer-card]');
-          const sending = card && card.querySelector('.uV2eYG_primary[data-sending], .uV2eYG_primary[aria-busy="true"]');
+          const sending = card && card.querySelector('.GRgSLq_primary[data-sending], .GRgSLq_primary[aria-busy="true"]');
           if (!next.trim() || sending) {
             suppressFocusAfterSend();
             cancelPendingEnter();
@@ -503,10 +514,14 @@
       // link after HMR) in step, so low power never downloads or matches it.
       const fxRev = '__FAIRY_FX_CSS_REV__';
       const fxHref = '/fairy-skin/early-fx.css?v=' + fxRev;
+      // Parsed once: syncFxSheet runs on every values frame and the href only
+      // changes when a new build ships.
+      let fxSheetRev = '';
       const syncFxSheet = (level) => {
         let sheet = document.getElementById('fairy-early-fx');
         if (level !== 'full') {
           if (sheet) sheet.remove();
+          fxSheetRev = '';
           return;
         }
         if (!sheet) {
@@ -515,11 +530,13 @@
           sheet.rel = 'stylesheet';
           sheet.href = fxHref;
           document.head.appendChild(sheet);
+          fxSheetRev = fxRev;
           return;
         }
-        let rev = '';
-        try { rev = new URL(sheet.href, location.href).searchParams.get('v') || ''; } catch (error) { rev = ''; }
-        if (rev !== fxRev) sheet.href = fxHref;
+        if (!fxSheetRev) {
+          try { fxSheetRev = new URL(sheet.href, location.href).searchParams.get('v') || ''; } catch (error) { fxSheetRev = ''; }
+        }
+        if (fxSheetRev !== fxRev) { sheet.href = fxHref; fxSheetRev = fxRev; }
       };
 
       // ambient paint layer ───────────────────────────────────────────────
@@ -670,7 +687,7 @@
         notifyFairy(feishuResult === 'calendar-authorized' ? '飞书日历已授权并同步' : reason || '飞书日历授权失败');
         let tries = 0;
         const openTodos = () => {
-          const button = [...document.querySelectorAll('.hHd-Xa_panelEntry button')]
+          const button = [...document.querySelectorAll('.wtg9ga_panelEntry button')]
             .find((node) => node.getAttribute('aria-label') === '待办');
           if (!button) return false;
           button.click();
@@ -704,22 +721,9 @@
             try {
               const factory = window.__fairySessionManagerFactory;
               if (typeof factory !== 'function') throw new Error('session manager factory missing');
-              // DSH 0.2.3 folded @deepseek-ai/dsh-client-ui-primitives into the
-              // shell bundle instead of registering it as a client module, so
-              // the vendored manager's unguarded require() throws here and the
-              // bottom-left button silently dies. Supply a minimal shim: the
-              // manager only needs Tooltip (optional) and icon components.
-              const managerRequire = (id) => {
-                if (id !== '@deepseek-ai/dsh-client-ui-primitives') return require(id);
-                try { return require(id); } catch (error) {
-                  const icon = (props) => React.createElement('span', {
-                    'aria-hidden': 'true',
-                    style: { display: 'inline-block', width: (props && props.size) || 14, height: (props && props.size) || 14 },
-                  });
-                  return new Proxy({}, { get: (target, key) => (key === 'Tooltip' ? undefined : icon) });
-                }
-              };
-              const manager = factory(managerRequire);
+              // ui-primitives is a regular client module row, so the manager's
+              // own require resolves like every other shared module.
+              const manager = factory(require);
               smManager = manager;
               window.__fairySessionManager = manager;
               if (manager && typeof manager.apply === 'function') {
@@ -936,7 +940,7 @@
           lockPhoneControl(button, recipe, square);
         }
       };
-      const workspaceTrigger = () => document.querySelector('.wSkVaW_heroWorkspaceRow button.pXSMma_workspace') || document.querySelector('button.pXSMma_workspace') || null;
+      const workspaceTrigger = () => document.querySelector('.an3WzG_heroWorkspaceRow button.WOwLGG_workspace') || document.querySelector('button.WOwLGG_workspace') || null;
       const FOLDER = 'M1.8 4.2A1.2 1.2 0 0 1 3 3h3l1.4 1.6H13a1.2 1.2 0 0 1 1.2 1.2v6A1.2 1.2 0 0 1 13 13H3a1.2 1.2 0 0 1-1.2-1.2z';
       const CHEVRON = 'M4.5 6.2 8 9.7l3.5-3.5';
       const MODE_ICON = 'M3.2 4.4h9.6M3.2 8h9.6M3.2 11.6h6';
@@ -979,7 +983,7 @@
         // The "+" menu focuses the editor, so it is only a fallback while the
         // composer already owns focus; otherwise the file entry stays closed.
         if (!takeToolsFocus(card)) { showFairyToast('先点输入框，再添加文件'); return false; }
-        const add = card?.querySelector('.uV2eYG_add') || document.querySelector('.uV2eYG_add');
+        const add = card?.querySelector('.GRgSLq_add') || document.querySelector('.GRgSLq_add');
         if (!add) return false;
         add.click();
         window.setTimeout(() => {
@@ -1020,15 +1024,14 @@
       const readAnchorName = (node) => {
         if (!node) return '';
         const inline = node.style && node.style.getPropertyValue ? node.style.getPropertyValue('anchor-name') : '';
-        const computed = typeof getComputedStyle === 'function' ? (getComputedStyle(node).anchorName || '') : '';
-        const name = inline || computed;
+        // Only pay for a computed-style read when the inline value is absent.
+        const name = inline || (typeof getComputedStyle === 'function' ? (getComputedStyle(node).anchorName || '') : '');
         return name === 'none' ? '' : name;
       };
       const readPortalAnchor = (portal) => {
         if (!portal) return '';
         const inline = portal.style && portal.style.getPropertyValue ? portal.style.getPropertyValue('position-anchor') : '';
-        const computed = typeof getComputedStyle === 'function' ? (getComputedStyle(portal).positionAnchor || '') : '';
-        const name = inline || computed;
+        const name = inline || (typeof getComputedStyle === 'function' ? (getComputedStyle(portal).positionAnchor || '') : '');
         return name === 'none' || name === 'normal' ? '' : name;
       };
       const readTriggerAnchor = (trigger) => {
@@ -1165,7 +1168,7 @@
         return true;
       };
       const openModeMenu = (anchor) => {
-        const trigger = document.querySelector('.cubgiG_seat');
+        const trigger = document.querySelector('.m2hUqa_seat');
         if (!trigger) return false;
         openNativeMenu(anchor, trigger, () => trigger.click());
         return true;
@@ -1341,10 +1344,7 @@
         return card ? card.querySelector('[data-composer-input]') : null;
       };
       const readComposerText = () => {
-        const input = composerInputNode();
-        if (!input) return '';
-        if (input.tagName === 'TEXTAREA') return input.value || '';
-        return (input.innerText || input.textContent || '');
+        return composerInputText(composerInputNode());
       };
       const writeComposerText = (value) => {
         const input = composerInputNode();
@@ -1451,8 +1451,7 @@
         // Whitespace is presentation here: Lexical renders the rewrite as
         // paragraphs and innerText differs from the source text in line
         // breaks, so comparing raw strings declared a landed write a failure.
-        const flat = (text) => String(text || '').replace(/[\s\u00a0]+/g, '');
-        const same = () => flat(readComposerText()) === flat(value);
+        const same = () => flatText(readComposerText()) === flatText(value);
         const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
         // Poll instead of sampling one frame: Lexical commits a long paste
         // ~100-300ms after beforeinput, so a two-frame check declared failure
@@ -1473,8 +1472,7 @@
       // scheduled, so silently leaving the text invites a duplicate send.
       const ensureDraftCleared = (sentText) => {
         window.setTimeout(() => {
-          const flat = (text) => String(text || '').replace(/[\s\u00a0]+/g, '');
-          if (flat(readComposerText()) === flat(sentText)) {
+          if (flatText(readComposerText()) === flatText(sentText)) {
             showFairyToast('输入框未清空，请手动清空以免重复发送');
           }
         }, 600);
@@ -1490,8 +1488,8 @@
       const recallFlow = () => {
         const card = composerCardNode();
         const host = (card && card.closest('[data-conversation-session]'))
-          || (card && card.closest('.pI_x6G_mainPanel'))
-          || document.querySelector('.pI_x6G_mainPanel');
+          || (card && card.closest('.mP3x-q_mainPanel'))
+          || document.querySelector('.mP3x-q_mainPanel');
         return (host && host.querySelector('[data-chat-flow]')) || document.querySelector('[data-chat-flow]');
       };
       const recallRowsOf = (binding) => {
@@ -1669,7 +1667,7 @@
             if (!card.isConnected) return;
             const input = card.querySelector('[data-composer-input]');
             if (!input) return;
-            const now = (input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '')).trim();
+            const now = composerInputText(input).trim();
             if (now !== undo.optimized && optimizeDiverged(now, undo.optimized)) setUndo(null);
           };
           const schedule = () => { if (!frame) frame = window.requestAnimationFrame(check); };
@@ -1714,7 +1712,7 @@
             // "成功但没变化" can be truthful: some providers ignore the system
             // prompt and hand the draft back verbatim. Say so instead of
             // claiming a rewrite that never happened.
-            if (optimized.replace(/[\s\u00a0]+/g, '') === text.replace(/[\s\u00a0]+/g, '')) {
+            if (flatText(optimized) === flatText(text)) {
               showFairyToast('模型原样返回了草稿（没有改写）；换一个供应商再试');
               return;
             }
@@ -1780,7 +1778,7 @@
       }
 
       // Command menu: stock DSH opens it from the native "+" button
-      // (uV2eYG_add → toggleCommandMenu), which anchors the slash menu at the
+      // (GRgSLq_add → toggleCommandMenu), which anchors the slash menu at the
       // caret WITHOUT rewriting the draft. Fairy's 命令 chip used to call
       // writeComposerText('/'), whose Lexical path selects the whole editor and
       // replaces it: everything typed before the click was gone. Prefer the
@@ -1788,7 +1786,7 @@
       // falls back to writing "/", and a non-empty draft is never destroyed.
       const openCommandMenu = (card) => {
         const root = card || composerCardNode();
-        const add = root ? root.querySelector('button.uV2eYG_add') : null;
+        const add = root ? root.querySelector('button.GRgSLq_add') : null;
         if (add && !add.disabled) {
           if (coarsePointer()) beginCommandFocus(add);
           add.click();
@@ -1925,10 +1923,7 @@
         timerPop.append(head, list);
         document.body.appendChild(timerPop);
         renderTimerPop();
-        const rect = anchor.getBoundingClientRect();
-        timerPop.style.left = Math.max(8, Math.min(window.innerWidth - 320 - 8, rect.left)) + 'px';
-        timerPop.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
-        timerPop.style.top = 'auto';
+        placeFloating(timerPop, anchor, { width: 320 });
         timerPop.setAttribute('data-open', '');
       };
       const renderTimerBar = () => {
@@ -2225,7 +2220,7 @@
             if (shiftX !== Math.round(applied)) ROOT.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
           } else ROOT.style.removeProperty('--fairy-eye-shift-x');
         } else ROOT.style.removeProperty('--fairy-eye-shift-x');
-        const body = q('.wSkVaW_scrollBody') || q('.pXSMma_root');
+        const body = q('.an3WzG_scrollBody') || q('.WOwLGG_root');
         const top = Math.max(0, body ? body.getBoundingClientRect().top : 0);
         const composerTop = composer.getBoundingClientRect().top;
         if (composerTop <= top + 80) return;
@@ -2330,7 +2325,7 @@
             && rect.bottom > 0 && rect.top < window.innerHeight
             && style.visibility !== 'hidden' && style.display !== 'none';
         };
-        const allColumns = [...document.querySelectorAll('.EvIC1a_column')];
+        const allColumns = [...document.querySelectorAll('.V4vHZW_column')];
         // The subagent page and other sidebar chats are embedded conversation
         // occurrences: the Host sizes them from their own frame, keeps their
         // send control and menus native, and Fairy must not claim their column
@@ -2379,13 +2374,13 @@
           delete col.dataset.fairyIntendedW;
         }
         setAttrIf(col, 'data-fairy-chat-column', '');
-        const columnRoot = col.closest('.pI_x6G_mainPanel') || document.body;
+        const columnRoot = col.closest('.mP3x-q_mainPanel') || document.body;
         if (columnRoot !== chatWidthDomRoot && window.MutationObserver) {
           chatWidthDomObserver?.disconnect();
           chatWidthDomRoot = columnRoot;
           chatWidthDomObserver = new MutationObserver((records) => {
             const columnChanged = records.some((record) => [...record.addedNodes, ...record.removedNodes].some((node) =>
-              node.nodeType === 1 && (node.matches('.EvIC1a_column') || node.querySelector?.('.EvIC1a_column'))));
+              node.nodeType === 1 && (node.matches('.V4vHZW_column') || node.querySelector?.('.V4vHZW_column'))));
             if (columnChanged) queueStructure();
           });
           chatWidthDomObserver.observe(columnRoot, { childList: true, subtree: true });
@@ -2442,8 +2437,8 @@
           delete col.dataset.fairyIntendedW;
           applyWidth(CHAT_WIDTH_PRESETS.standard);
         };
-        const addGrip = (side) => {
-          if (!chatWidthGripsAllowed()) return;
+        const addGrip = (side, allowed = chatWidthGripsAllowed()) => {
+          if (!allowed) return;
           if (col.querySelector('.fairy-chat-resizer-' + side)) return;
           const grip = make('div', 'fairy-chat-resizer fairy-chat-resizer-' + side, {
             title: '拖动调整对话宽度（双击恢复标准宽度）',
@@ -2481,9 +2476,11 @@
           col.dataset.fairyWidthInit = '1';
           applyWidth(currentIntended());
         }
-        if (!chatWidthGripsAllowed()) dropChatGrips();
-        addGrip('left');
-        addGrip('right');
+        // One media query + layout read per pass instead of one per grip.
+        const gripsAllowed = chatWidthGripsAllowed();
+        if (!gripsAllowed) dropChatGrips();
+        addGrip('left', gripsAllowed);
+        addGrip('right', gripsAllowed);
         if (window.ResizeObserver && (!chatWidthObserver || chatWidthObservedBody !== body)) {
           chatWidthObserver?.disconnect();
           chatWidthObservedBody = body;
@@ -2689,7 +2686,7 @@
               }
               return;
             }
-            const add = card.querySelector('.uV2eYG_add');
+            const add = card.querySelector('.GRgSLq_add');
             if (add) add.click();
             window.setTimeout(() => {
               const item = [...document.querySelectorAll('[role="menuitem"], button')]
@@ -3287,15 +3284,15 @@
       const text = (node) => (node && node.textContent ? node.textContent.trim() : '');
 
       const readWorkspaceName = () => {
-        const heroLabel = q('.pXSMma_workspaceLabel');
+        const heroLabel = q('.WOwLGG_workspaceLabel');
         if (heroLabel) return text(heroLabel);
-        const selected = q('[data-row-key^="session:"][aria-selected="true"]') || q('.YDXeBa_sessionRow.YDXeBa_selected');
+        const selected = q('[data-row-key^="session:"][aria-selected="true"]') || q('.wnFoaW_sessionRow.wnFoaW_selected');
         if (selected) {
-          const group = selected.closest('.bhn1Oq_groupSection');
-          const project = group && group.querySelector('.YDXeBa_projectText');
+          const group = selected.closest('.GAkraW_groupSection');
+          const project = group && group.querySelector('.wnFoaW_projectText');
           if (project) return text(project);
         }
-        const firstProject = q('[data-row-key^="workspace:"] .YDXeBa_projectText');
+        const firstProject = q('[data-row-key^="workspace:"] .wnFoaW_projectText');
         return firstProject ? text(firstProject) : '';
       };
 
@@ -3492,9 +3489,9 @@
       const refreshChromeRoots = () => {
         chromeRoots = [
           q('[data-composer-seat]'),
-          q('.hHd-Xa_root'),
+          q('.wtg9ga_root'),
           q('[data-slot="conversation.header"]'),
-          q('.VOzbGW_overlay'),
+          q('.AnXs9G_overlay'),
           q('.sm-panelModal'),
         ].filter(Boolean);
       };
@@ -3510,12 +3507,12 @@
       // Native STOP vs SEND detection. DSH's InputBar switches its primary
       // button between a filled <rect> STOP icon (aria-label 停止生成, locale
       // independent via the rect) and the send arrow; it never sets
-      // data-running. While running it can render TWO .uV2eYG_primary buttons
+      // data-running. While running it can render TWO .GRgSLq_primary buttons
       // (interruptible STOP + primary), so "the first one" is not necessarily
       // the send button. Read the real DOM signal instead of guessing.
       const SEND_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
       const STOP_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
-      const nativePrimaries = (card) => card ? Array.prototype.slice.call(card.querySelectorAll('.uV2eYG_primary')) : [];
+      const nativePrimaries = (card) => card ? Array.prototype.slice.call(card.querySelectorAll('.GRgSLq_primary')) : [];
       const isStopButton = (btn) => {
         if (!btn) return false;
         const label = btn.getAttribute('aria-label') || '';
@@ -3618,7 +3615,7 @@
       const columnWidth = () => {
         let width = 0;
         let found = false;
-        for (const node of [q('.pI_x6G_mainPanel'), q('[data-fairy-composer]'), q('[data-composer-seat]')]) {
+        for (const node of [q('.mP3x-q_mainPanel'), q('[data-fairy-composer]'), q('[data-composer-seat]')]) {
           // A subagent page keeps its own Conversation seat in the right
           // Sidebar; its narrower frame must not decide the centre's compact
           // state, so only the main occurrence is measured.
@@ -3637,7 +3634,7 @@
         const panel = q('[data-sidebar-right-panel="push"][data-sidebar-right-open]');
         if (panel && width) {
           const panelRect = panel.getBoundingClientRect();
-          const holder = q('.pI_x6G_centerCol') || q('.pI_x6G_mainPanel');
+          const holder = q('.mP3x-q_centerCol') || q('.mP3x-q_mainPanel');
           const holderRect = holder && holder.getBoundingClientRect();
           if (holderRect && panelRect.width > 0) {
             width = Math.min(width, Math.max(0, panelRect.left - holderRect.left));
@@ -3715,7 +3712,7 @@
         if (!card || !card.isConnected) return;
         const input = card.querySelector('[data-composer-input]');
         if (!input) return;
-        const rawText = input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+        const rawText = composerInputText(input);
         if (syncHeightAffordance) syncHeightAffordance(rawText);
         if (placeInputGrip) placeInputGrip();
         return input;
@@ -3735,9 +3732,9 @@
         }
         toggleAttrIf(inputs.project, 'data-static', !workspaceTrigger());
 
-        const modeSeats = [...document.querySelectorAll('.cubgiG_seat')].filter((node) => node.getClientRects().length);
+        const modeSeats = [...document.querySelectorAll('.m2hUqa_seat')].filter((node) => node.getClientRects().length);
         const modeBtn = modeSeats.find((node) => node.closest('[data-composer-card]')) || modeSeats[0] || null;
-        const modeLabel = text(modeBtn && modeBtn.querySelector('.cubgiG_seatLabel'))
+        const modeLabel = text(modeBtn && modeBtn.querySelector('.m2hUqa_seatLabel'))
           || text(modeBtn)
           || (modeBtn && (modeBtn.getAttribute('aria-label') || modeBtn.getAttribute('title')))
           || '';
@@ -3753,7 +3750,7 @@
         }
 
         const perm = q('[data-slot="conversation.input.permission"] button');
-        const permLabel = perm && (perm.querySelector('.iWlSmW_triggerLabel') || perm);
+        const permLabel = perm && (perm.querySelector('.mCj6Eq_triggerLabel') || perm);
         const permAria = (perm && perm.getAttribute('aria-label')) || '';
         const permAriaMatch = permAria.match(/current:\s*(.+)$/i);
         const permText = displayLabel(((permAriaMatch ? permAriaMatch[1] : text(permLabel)) || '').trim()) || '权限';
@@ -3815,7 +3812,7 @@
       // Plugin rows only exist while a sidebar panel is open; scanning the
       // whole document for them on every settle was pure waste.
       const syncPluginChrome = () => {
-        if (!q('.hHd-Xa_panelTitle, .hHd-Xa_panelRow')) return;
+        if (!q('.wtg9ga_panelTitle, .wtg9ga_panelRow')) return;
         rememberPluginRows();
         applyPluginVisibility();
       };
@@ -3823,7 +3820,7 @@
       const syncSurfaceFlags = () => {
         // Only the main conversation's visible hero counts: a retained or
         // Sidebar-embedded hero must not flip the whole page's surface rules.
-        const hero = [...document.querySelectorAll('.wSkVaW_composerHero')].some((node) => {
+        const hero = [...document.querySelectorAll('.an3WzG_composerHero')].some((node) => {
           if (node.closest('[data-sidebar-chat]')) return false;
           const rect = node.getBoundingClientRect();
           return rect.width > 0 && rect.height > 0;
@@ -3831,7 +3828,7 @@
         setAttrIf(ROOT, 'data-fairy-surface', hero ? 'hero' : 'active');
         setAttrIf(q('[data-conversation-scroll]'), 'data-fairy-scroll', '');
         setAttrIf(q('[data-slot="conversation.header"]'), 'data-fairy-header', '');
-        setAttrIf(q('.wSkVaW_heroWorkspaceRow'), 'data-fairy-hero-ws', '');
+        setAttrIf(q('.an3WzG_heroWorkspaceRow'), 'data-fairy-hero-ws', '');
       };
 
       // eye motion: random blinks, a half-lid beat, a long close on click, and
@@ -3855,7 +3852,6 @@
         else eye.removeAttribute('data-glance');
       };
       const busyPhase = () => Boolean(document.querySelector('[data-phase="thinking"], [data-phase="working"], [data-content-phase="thinking"], [data-content-phase="working"]'));
-      const donePhase = () => Boolean(document.querySelector('[data-phase="done"], [data-content-phase="done"], [data-phase="idle"], [data-content-phase="idle"]'));
       // Round 3 (#5): the idle blink/glance loop is a full-effects feature.
       // Low power never starts a timer; high effects wait for data-fairy-perf
       // ="ready" so the first frames stay quiet.
@@ -3946,7 +3942,7 @@
       let lastSidebarWidth = -1;
 
       const syncSidebarWidth = () => {
-        const side = q('.hHd-Xa_root');
+        const side = q('.wtg9ga_root');
         if (!side) return;
         const width = Math.round(side.getBoundingClientRect().width);
         if (width !== lastSidebarWidth) {
@@ -3980,14 +3976,14 @@
       // The sidebar and the composer seat are observed directly, so width
       // changes never require polling or a full-document read.
       const attachObservers = () => {
-        const side = q('.hHd-Xa_root');
+        const side = q('.wtg9ga_root');
         if (side && side !== observedSidebar && window.ResizeObserver) {
           if (sidebarObserver) sidebarObserver.disconnect();
           observedSidebar = side;
           sidebarObserver = new ResizeObserver(() => syncSidebarWidth());
           sidebarObserver.observe(side);
         }
-        const center = q('.pI_x6G_mainPanel');
+        const center = q('.mP3x-q_mainPanel');
         if (center && center !== observedCenter && window.ResizeObserver) {
           if (centerObserver) centerObserver.disconnect();
           observedCenter = center;
@@ -4010,9 +4006,17 @@
       const syncEye = () => {
         const eye = eyeNode();
         if (!eye || ROOT.getAttribute('data-fairy-surface') !== 'hero') return;
-        const busy = busyPhase();
-        const done = donePhase();
-        const working = Boolean(document.querySelector('[data-phase="working"], [data-content-phase="working"]'));
+        // One document pass instead of three: working wins, then thinking,
+        // then done/idle.
+        let working = false;
+        let busy = false;
+        let done = false;
+        for (const node of document.querySelectorAll('[data-phase], [data-content-phase]')) {
+          const phase = node.getAttribute('data-phase') || node.getAttribute('data-content-phase');
+          if (phase === 'working') { working = true; busy = true; break; }
+          if (phase === 'thinking') busy = true;
+          else if (phase === 'done' || phase === 'idle') done = true;
+        }
         const mood = working ? 'working' : busy ? 'thinking' : done ? 'done' : '';
         if (mood !== lastValues.mood) {
           lastValues.mood = mood;
@@ -4141,8 +4145,8 @@
           queueValues();
         });
       };
-      const shellBoundaries = '[data-composer-card], [data-composer-seat], .pI_x6G_mainPanel, .hHd-Xa_root, [data-sidebar-right-panel], .EvIC1a_column';
-      const shellChrome = '[data-slot="conversation.header"], .VOzbGW_overlay, .VOzbGW_panel, .sm-panelModal, .hHd-Xa_panelTitle, .hHd-Xa_panelRow, .wSkVaW_heroWorkspaceRow, .wSkVaW_composerHero';
+      const shellBoundaries = '[data-composer-card], [data-composer-seat], .mP3x-q_mainPanel, .wtg9ga_root, [data-sidebar-right-panel], .V4vHZW_column';
+      const shellChrome = '[data-slot="conversation.header"], .AnXs9G_overlay, .AnXs9G_panel, .sm-panelModal, .wtg9ga_panelTitle, .wtg9ga_panelRow, .an3WzG_heroWorkspaceRow, .an3WzG_composerHero';
       const fairyChrome = '.fairy-wing, .fairy-mobile-chips, .fairy-mobile-row, .fairy-input-grip, .fairy-send, .fairy-height-chip, .fairy-timer-bar, .fairy-timer-pop, .fairy-model-pop, .fairy-ctx-pop, .fairy-mthink-pop, .fairy-optimize-btn, .fairy-chat-resizer, .fairy-toast, .fairy-settings, #fairy-bg';
       const elementOf = (node) => node?.nodeType === 1 ? node : node?.parentElement;
       const fairyOwns = (node) => Boolean(elementOf(node)?.closest(fairyChrome));
@@ -4163,7 +4167,7 @@
             // Conversation hosts can become visible by phase alone. Message
             // and tool phases inside that host do not replace its composer.
             if (record.attributeName === 'data-phase' || record.attributeName === 'data-content-phase') {
-              if (target.matches('.pI_x6G_mainPanel, [data-composer-seat], [data-conversation-session]')) structural = true;
+              if (target.matches('.mP3x-q_mainPanel, [data-composer-seat], [data-conversation-session]')) structural = true;
               else continue;
             }
             if (target === ROOT || target === document.body || inChrome(target)) relevant = true;
@@ -4305,9 +4309,9 @@
       track(() => window.removeEventListener('resize', queueValues));
 
       const ensureSettingsBack = () => {
-        const panel = document.querySelector('.VOzbGW_panel');
+        const panel = document.querySelector('.AnXs9G_panel');
         if (!panel || panel.querySelector('.fairy-settings-back')) return;
-        const title = panel.querySelector('.VOzbGW_navTitle');
+        const title = panel.querySelector('.AnXs9G_navTitle');
         if (!title) return;
         const back = document.createElement('button');
         back.type = 'button';
@@ -4338,7 +4342,7 @@
         // Embedded Sidebar chats reuse the native primary button but belong to
         // another Session: their context menu must stay native.
         if (target.closest('[data-sidebar-chat]')) return;
-        const anchor = target.closest('.uV2eYG_primary, .fairy-send');
+        const anchor = target.closest('.GRgSLq_primary, .fairy-send');
         if (!anchor) return;
         // Only the decorated primary composer owns this menu.
         const card = anchor.closest('[data-composer-card]');
@@ -4349,7 +4353,7 @@
       document.addEventListener('contextmenu', onSendContextMenu, true);
       track(() => document.removeEventListener('contextmenu', onSendContextMenu, true));
       const blockPluginPin = (event) => {
-        const row = event.target && event.target.closest && event.target.closest('.hHd-Xa_panelEntry, .hHd-Xa_panelRow');
+        const row = event.target && event.target.closest && event.target.closest('.wtg9ga_panelEntry, .wtg9ga_panelRow');
         if (!row) return;
         const pin = event.target.closest && event.target.closest('svg, [href*="pin"]');
         if (pin && (pin.matches('[href*="pin"]') || pin.querySelector && pin.querySelector('[href*="pin"]'))) {

@@ -76,7 +76,7 @@ const read = () => {
       row: one('.fairy-mobile-row'),
       model: one('.fairy-mobile-modelbtn'), think: one('.fairy-mobile-thinkbtn'),
       cmd: one('.fairy-mobile-cmd'), upload: one('.fairy-mobile-upload'),
-      send: one('.uV2eYG_primary') || one('[data-slot="conversation.input.right"] button'),
+      send: one('.GRgSLq_primary') || one('[data-slot="conversation.input.right"] button'),
       input: one('[data-composer-input]'),
     },
     a11y: {

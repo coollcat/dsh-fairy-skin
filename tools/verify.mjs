@@ -206,7 +206,7 @@ await test('附件 / 命令 never steal focus: the IME is only reused, never sum
     const input = { clicks: 0, click() { this.clicks += 1; } };
     const add = { clicks: 0, click() { this.clicks += 1; } };
     const card = {
-      querySelector: (sel) => sel === 'input[type="file"]' ? (withFile ? input : null) : sel === '.uV2eYG_add' ? add : null,
+      querySelector: (sel) => sel === 'input[type="file"]' ? (withFile ? input : null) : sel === '.GRgSLq_add' ? add : null,
       contains: () => true,
     };
     const editor = { closest: () => ({}) };
@@ -506,8 +506,8 @@ await test('Compact tablet uses the native send, not the 232px wing proxy', () =
   assert.doesNotMatch(block, /\.style\.setProperty\('display'/);
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \[data-fairy-composer\]\[data-fairy-send-mode="native"\] \.fairy-send \{ display: none !important; \}/);
-  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \[data-fairy-composer\]\[data-fairy-send-mode="native"\] \.uV2eYG_primary \{ display: inline-flex !important; \}/);
-  assert.match(css, /\[data-fairy-send-mode="fairy"\] \.uV2eYG_primary \{ display: none !important; \}/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \[data-fairy-composer\]\[data-fairy-send-mode="native"\] \.GRgSLq_primary \{ display: inline-flex !important; \}/);
+  assert.match(css, /\[data-fairy-send-mode="fairy"\] \.GRgSLq_primary \{ display: none !important; \}/);
   // The proxy must occupy the native send slot, not the old fixed 232px that
   // overlapped the right-slot button on every common wing width.
   assert.match(css, /\[data-fairy-send-mode="fairy"\] \.fairy-send \{[\s\S]{0,600}right: calc\(var\(--fairy-wing-r\) \+ 12px\) !important;/);
@@ -527,17 +527,17 @@ await test('Sidebar scrolls as one list: the tree grows into the sidebar viewpor
   // The host stacks two scrollers and its scroll-state query hides the inner
   // one while the outer can still scroll, so a touch drag latched on the outer
   // and stopped once the plugin bar was gone. The tree must expand instead.
-  assert.match(css, /\.hHd-Xa_root:not\(\.hHd-Xa_collapsed\) \.bhn1Oq_root \{\s*max-height: none !important; height: auto !important; flex: 0 0 auto !important;/);
-  assert.match(css, /\.hHd-Xa_root:not\(\.hHd-Xa_collapsed\) \.bhn1Oq_listArea,[\s\S]{0,220}\.bhn1Oq_list \{\s*overflow: visible !important;/);
+  assert.match(css, /\.wtg9ga_root:not\(\.wtg9ga_collapsed\) \.GAkraW_root \{\s*max-height: none !important; height: auto !important; flex: 0 0 auto !important;/);
+  assert.match(css, /\.wtg9ga_root:not\(\.wtg9ga_collapsed\) \.GAkraW_listArea,[\s\S]{0,220}\.GAkraW_list \{\s*overflow: visible !important;/);
   // Only the tree may stop scrolling; the sidebar viewport must stay the scroller.
-  assert.doesNotMatch(css, /\.hHd-Xa_scrollArea \{[^}]*overflow: hidden !important/);
-  assert.doesNotMatch(css, /\.bhn1Oq_listArea \{[^}]*overflow: hidden !important/);
+  assert.doesNotMatch(css, /\.wtg9ga_scrollArea \{[^}]*overflow: hidden !important/);
+  assert.doesNotMatch(css, /\.GAkraW_listArea \{[^}]*overflow: hidden !important/);
 });
 await test('Sidebar overscroll never chains into a page refresh', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   // A fixed-height shell has no document scroll to chain into: past either end
   // the gesture must stop at the sidebar instead of reloading the page.
-  assert.match(css, /html\[data-fairy-skin="on"\] \.hHd-Xa_scrollArea,\s*html\[data-fairy-skin="on"\] \.bhn1Oq_listArea \{ overscroll-behavior-y: contain; \}/);
+  assert.match(css, /html\[data-fairy-skin="on"\] \.wtg9ga_scrollArea,\s*html\[data-fairy-skin="on"\] \.GAkraW_listArea \{ overscroll-behavior-y: contain; \}/);
   assert.match(css, /html\[data-fairy-skin="on"\],\s*html\[data-fairy-skin="on"\] body \{ overscroll-behavior-y: none; \}/);
 });
 await test('Kernel boot page paints as Fairy before any client bundle runs', () => {
@@ -617,9 +617,15 @@ await test('Composer width defaults to the conversation column; full mode is gap
   assert.match(source, /setAttrIf\(ROOT, 'data-fairy-composer-width', settings\.composerWidth === 'full' \? 'full' : 'match'\)/);
   assert.match(css, /:not\(\[data-fairy-composer-width="full"\]\) \[data-fairy-composer\] \{[\s\S]{0,120}max-width: var\(--dsh-chat-content-width\)/);
   assert.match(css, /\[data-fairy-composer-width="full"\] \[data-fairy-composer\] \{[\s\S]{0,180}max-width: none/);
+  // Full means full up to the panel edge: the scrollport keeps its end reserve
+  // for the transcript, so the composer stack itself must be widened by it.
+  // A margin cannot do this: the stack carries an explicit width, and a
+  // negative margin only shrinks its outer box, leaving the card narrow.
+  assert.match(css, /--fairy-end-inset: var\(--dsh-chat-end-inset, 0px\)/);
+  assert.match(css, /width: calc\(100% \+ var\(--fairy-end-inset, 0px\)\) !important/);
   // Third-party hero injections land in the row, so the row shares the
   // composer's width axis; otherwise the git chip sits at the window edge.
-  assert.match(css, /\.wSkVaW_heroWorkspaceRow \{[\s\S]{0,160}width: var\(--dsh-chat-content-width\)/);
+  assert.match(css, /\.an3WzG_heroWorkspaceRow \{[\s\S]{0,160}width: var\(--dsh-chat-content-width\)/);
   assert.match(hostSource, /composerWidth: \{ kind: 'oneOf', values: SETTING_ENUMS\.composerWidth, fallback: SETTING_ENUMS\.composerWidth\[0\] \}/);
 });
 await test('Settings and map defaults are declared once', () => {
@@ -650,7 +656,7 @@ await test('Visible primary composer wins over hidden and embedded cards', () =>
       if (selector === '[hidden]') return opts.hidden ? {} : null;
       if (selector === '[data-sidebar-chat]') return opts.sidebar ? {} : null;
       if (selector === '[data-conversation-session]') return opts.session ? { getAttribute: () => opts.session } : null;
-      if (selector === '.pI_x6G_mainPanel, [data-composer-seat]') return opts.primary === false ? null : {};
+      if (selector === '.mP3x-q_mainPanel, [data-composer-seat]') return opts.primary === false ? null : {};
       return null;
     },
   });
@@ -732,8 +738,8 @@ await test('Conversation phase changes re-select the composer without waiting fo
   const observerEnd = source.indexOf('      observer.observe(document.body', observerStart);
   const observer = source.slice(observerStart, observerEnd);
   assert.match(observer, /record\.attributeName === 'data-phase' \|\| record\.attributeName === 'data-content-phase'/);
-  assert.ok(observer.includes("target.matches('.pI_x6G_mainPanel, [data-composer-seat], [data-conversation-session]')"));
-  assert.doesNotMatch(observer, /target\.closest\??\.\('\.pI_x6G_mainPanel, \[data-composer-seat\]'\)/,
+  assert.ok(observer.includes("target.matches('.mP3x-q_mainPanel, [data-composer-seat], [data-conversation-session]')"));
+  assert.doesNotMatch(observer, /target\.closest\??\.\('\.mP3x-q_mainPanel, \[data-composer-seat\]'\)/,
     'message phases inside a conversation must not rebuild its composer');
   assert.match(observer, /if \(structural\) queueStructure\(\);/);
 });
@@ -776,7 +782,7 @@ await test('IME lift measures the signed composer gap to the visual viewport bot
   assert.deepEqual(run({ baseBottom: 869, offsetTop: 394, innerHeight: 869, visibleHeight: 537 }), { inset: '-62px', keyboard: true }, 'a card panned above the keyboard is moved down to close the gap');
   assert.deepEqual(run({ baseBottom: 844, card: false }), { inset: '344px', keyboard: true }, 'no measured card falls back to the covered bottom');
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
-  assert.match(css, /\[data-fairy-keyboard\] \.wSkVaW_composerStack \{ padding-bottom: 0 !important; \}/);
+  assert.match(css, /\[data-fairy-keyboard\] \.an3WzG_composerStack \{ padding-bottom: 0 !important; \}/);
   assert.match(css, /\[data-fairy-keyboard\] \[data-fairy-composer-root\] \[data-composer-dock\] \{[\s\S]{0,120}display: none !important;/);
   assert.match(source, /const scheduleViewportSync = \(\) =>/);
   assert.match(source, /document\.addEventListener\('scroll', onViewportScroll, \{ capture: true, passive: true \}\)/);
@@ -789,14 +795,14 @@ await test('IME lift measures the signed composer gap to the visual viewport bot
 await test('Composer outer gutters are zero on every side and responsive state', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /@media \(min-width: 601px\) \{[\s\S]{0,260}\[data-fairy-composer-root\] \{[\s\S]{0,220}padding-left: 0 !important; padding-right: 0 !important;/);
-  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.wSkVaW_composerSeat \{[\s\S]{0,120}padding-left: 0 !important; padding-right: 0 !important;/);
-  assert.match(css, /html\[data-fairy-surface="hero"\] \.wSkVaW_composerStack \{ padding: 0 !important; \}/);
-  assert.match(css, /html\[data-fairy-surface="hero"\] \.wSkVaW_composerSeat \{ padding: 0 !important; \}/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.an3WzG_composerSeat \{[\s\S]{0,120}padding-left: 0 !important; padding-right: 0 !important;/);
+  assert.match(css, /html\[data-fairy-surface="hero"\] \.an3WzG_composerStack \{ padding: 0 !important; \}/);
+  assert.match(css, /html\[data-fairy-surface="hero"\] \.an3WzG_composerSeat \{ padding: 0 !important; \}/);
   assert.match(css, /canonical bottom rule[\s\S]{0,420}\[data-fairy-composer\] \{\s*padding-bottom: 0 !important;\s*margin-bottom: 0 !important;/);
-  assert.doesNotMatch(css, /\.wSkVaW_composerStack \{ padding: 0 12px/);
-  assert.doesNotMatch(css, /\.wSkVaW_composerSeat \{ padding: 0 12px/);
+  assert.doesNotMatch(css, /\.an3WzG_composerStack \{ padding: 0 12px/);
+  assert.doesNotMatch(css, /\.an3WzG_composerSeat \{ padding: 0 12px/);
   assert.doesNotMatch(css, /\[data-fairy-composer\] \{ margin-bottom: [1-9]/);
-  assert.doesNotMatch(css, /\.wSkVaW_composerSeat \{\s*padding-bottom: max\(/);
+  assert.doesNotMatch(css, /\.an3WzG_composerSeat \{\s*padding-bottom: max\(/);
 });
 await test('No-anchor WebView: native menu portal repositioned onto the tapped chip', () => {
   // The anchor-supported path must stay byte-intact (one path for all 3 menus).
@@ -856,7 +862,7 @@ await test('Client repeated readers and controls share helpers', () => {
 });
 await test('Width grips belong only to the active visible conversation column', () => {
   const block = between('      const ensureChatResizer =', '      const ensureWings =');
-  assert.match(block, /const allColumns = \[\.\.\.document\.querySelectorAll\('\.EvIC1a_column'\)\];/);
+  assert.match(block, /const allColumns = \[\.\.\.document\.querySelectorAll\('\.V4vHZW_column'\)\];/);
   assert.match(block, /const columns = allColumns\.filter\(\(node\) => visible\(node\) && !isEmbeddedConversation\(node\)\);/);
   assert.match(source, /const isEmbeddedConversation = \(node\) => \{/);
   assert.match(source, /node\.closest\('\[data-sidebar-chat\]'\)\) return true;/);
@@ -871,7 +877,7 @@ await test('Width grips belong only to the active visible conversation column', 
   assert.match(block, /chatWidthBody = col\.closest\('\[data-conversation-content\]'\);/);
   assert.match(block, /columnRoot !== chatWidthDomRoot/);
   assert.match(block, /chatWidthDomObserver = new MutationObserver/);
-  assert.match(block, /node\.matches\('\.EvIC1a_column'\)/);
+  assert.match(block, /node\.matches\('\.V4vHZW_column'\)/);
   assert.match(source, /if \(chatWidthColumn && \(!chatWidthColumn\.isConnected \|\| !chatWidthBody\?\.isConnected\)\) ensureChatResizer\(\);/);
   assert.match(source, /const onInput = queueComposerInput;/);
   assert.match(source, /if \(structural \|\| relevant\) pendingValues = true;/);
@@ -902,7 +908,7 @@ await test('Touch focus permission is scoped to editor intent and revoked after 
   };
   const card = makeElement('card', ['[data-composer-card]']);
   const input = makeElement('input', ['[data-composer-input]']);
-  const button = makeElement('send', ['button', '.uV2eYG_primary', '.fairy-send', '[data-composer-card]']);
+  const button = makeElement('send', ['button', '.GRgSLq_primary', '.fairy-send', '[data-composer-card]']);
   const option = makeElement('option', ['button', '[role="listbox"]', '[role="option"]']);
   let commandMenuVisible = false;
   const menuNode = { isConnected: true, getClientRects: () => [{}] };
@@ -928,7 +934,10 @@ await test('Touch focus permission is scoped to editor intent and revoked after 
   };
   const context = vm.createContext({ document, window, track: (fn) => cleanups.push(fn), getComputedStyle: () => ({ display: 'flex', visibility: 'visible' }) });
   const block = between('      // Touch must not open the IME', '      // Decorated rows');
-  vm.runInContext(pointerHelpers + block + '\nglobalThis.api = { markInteraction, composerFocusGuard, releaseComposerFocus, suppressFocusAfterSend, afterSendClick, afterSendKey, closeIdleComposerFocus, beginCommandFocus, hasFreshInputGesture, cancelPendingEnter, get granted() { return userInteracted; } };', context);
+  // afterSendKey reads the composer through the real helper; include it
+  // instead of stubbing a second copy.
+  const composerHelpers = between('      const composerInputText =', '      installSettingsSync(ctx);');
+  vm.runInContext(composerHelpers + pointerHelpers + block + '\nglobalThis.api = { markInteraction, composerFocusGuard, releaseComposerFocus, suppressFocusAfterSend, afterSendClick, afterSendKey, closeIdleComposerFocus, beginCommandFocus, hasFreshInputGesture, cancelPendingEnter, get granted() { return userInteracted; } };', context);
   const api = context.api;
   const fire = (type, target, extra = {}) => { for (const fn of listeners.get(type) || []) fn({ type, target, ...extra }); };
   const flushNext = () => {
@@ -1071,7 +1080,8 @@ await test('Optimizer writes through host setDraft: no focus, works before any e
     window, readComposerText, writeComposerText,
     Promise, String, Error,
   });
-  vm.runInContext(verified + '\nglobalThis.api = { hostDraftWriter, writeComposerTextVerified };', context);
+  const flatTextHelper = between('      const flatText =', '      installSettingsSync(ctx);');
+  vm.runInContext(flatTextHelper + verified + '\nglobalThis.api = { hostDraftWriter, writeComposerTextVerified };', context);
   const { hostDraftWriter, writeComposerTextVerified } = context.api;
   const props = { inputActions: { setDraft: (value) => { calls.push(value); draft = value; } } };
   const write = hostDraftWriter(props);
@@ -1101,7 +1111,7 @@ await test('Fairy map engine stays host-owned, credential-safe and free-form', (
   // all four fairy_map_* tools instead of failing loudly.
   const mapTools = fs.readFileSync(path.join(root, 'lib/map-engine/tools/consolidated.js'), 'utf8');
   assert.match(mapTools, /data: \{ type: 'object', additionalProperties: true \}/);
-  assert.match(source, /body\[provider === 'tencent' \? 'clearTencentKey' : 'clearAmapKey'\] = true/);
+  assert.match(source, /\[provider === 'tencent' \? 'clearTencentKey' : 'clearAmapKey'\]: true/);
   assert.doesNotMatch(source, /localStorage\.setItem\(SETTINGS_KEY, JSON\.stringify\(\{[^}]*amapKey/);
   const skill = fs.readFileSync(path.join(root, 'lib/fairy-map-skill.md'), 'utf8');
   assert.match(skill, /fairy_map_route/);
@@ -1194,20 +1204,20 @@ await test('Host voice-input seat keeps both states and hides the tool row while
   // top of it. Rail order is [right cluster][mic][send], so the mic is pinned at
   // +50 and the cluster at +86; the cluster grows leftwards, away from the mic.
   assert.match(css, /\[data-slot="conversation\.input\.right"\] \{[\s\S]{0,200}right: calc\(var\(--fairy-wing-r\) \+ 86px\) !important;/);
-  assert.match(css, /\.uV2eYG_activity \{[\s\S]{0,700}right: calc\(var\(--fairy-wing-r\) \+ 50px\) !important;/);
+  assert.match(css, /\.GRgSLq_activity \{[\s\S]{0,700}right: calc\(var\(--fairy-wing-r\) \+ 50px\) !important;/);
   // An empty plugin wrapper must not be painted as a chip (2px border-only bar).
   assert.match(css, /\[data-slot="conversation\.input\.left"\] > :empty,\nhtml\[data-fairy-skin="on"\] \[data-fairy-composer\] \[data-slot="conversation\.input\.right"\] > :empty \{\n  display: contents !important;/);
   // The compact seat must not transition its geometry (it trailed every resize).
-  assert.match(css, /\.uV2eYG_activity \{\n  transition: opacity \.12s ease !important;/);
-  assert.doesNotMatch(css, /\.uV2eYG_activity,\nhtml\[data-fairy-skin="on"\] \[data-fairy-composer\] \.uV2eYG_activityExpanded \{\n  transition: right/);
+  assert.match(css, /\.GRgSLq_activity \{\n  transition: opacity \.12s ease !important;/);
+  assert.doesNotMatch(css, /\.GRgSLq_activity,\nhtml\[data-fairy-skin="on"\] \[data-fairy-composer\] \.GRgSLq_activityExpanded \{\n  transition: right/);
   assert.doesNotMatch(builtClientSource, /fairy-plugin-actions/);
   // The Host's own mic seat must stay visible in both states; hiding the
   // compact wrapper (`display:none`) is what removed voice input before.
-  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_activity \{[\s\S]{0,400}display: flex !important;/);
-  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_activityExpanded \{[\s\S]{0,400}left: calc\(var\(--fairy-wing-l\) \+ 12px\) !important;/);
-  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_tools\[hidden\]/);
-  assert.match(css, /\[data-fairy-composer\] \.uV2eYG_standardControls\[hidden\] \{ display: none !important; \}/);
-  assert.doesNotMatch(css, /\.uV2eYG_activity \{ display: none !important; \}/);
+  assert.match(css, /\[data-fairy-composer\] \.GRgSLq_activity \{[\s\S]{0,400}display: flex !important;/);
+  assert.match(css, /\[data-fairy-composer\] \.GRgSLq_activityExpanded \{[\s\S]{0,400}left: calc\(var\(--fairy-wing-l\) \+ 12px\) !important;/);
+  assert.match(css, /\[data-fairy-composer\] \.GRgSLq_tools\[hidden\]/);
+  assert.match(css, /\[data-fairy-composer\] \.GRgSLq_standardControls\[hidden\] \{ display: none !important; \}/);
+  assert.doesNotMatch(css, /\.GRgSLq_activity \{ display: none !important; \}/);
 });
 
 await test('Composer card is opaque and typed text is capped inside its scroll box', () => {
@@ -1596,14 +1606,14 @@ await test('Sidebar toggle stays at the brand right edge; header controls stay i
   const block = css.slice(start, css.indexOf('/* the hero workspace strip', start));
   assert.ok(start >= 0 && block.length > 0, 'header toggle recipe exists');
   assert.match(block, /html\[data-fairy-skin="on"\] \[data-sidebar-opener\] \{/);
-  assert.match(block, /:has\(\.hHd-Xa_root\[role="dialog"\]\[aria-modal="true"\]\) \[data-sidebar-opener\] \{ display: none !important; \}/, 'drawer must hide the overlapping frame opener');
-  assert.doesNotMatch(block, /\.hHd-Xa_root \.hHd-Xa_toggle/, 'in-column toggle must remain in native logoRow flow');
+  assert.match(block, /:has\(\.wtg9ga_root\[role="dialog"\]\[aria-modal="true"\]\) \[data-sidebar-opener\] \{ display: none !important; \}/, 'drawer must hide the overlapping frame opener');
+  assert.doesNotMatch(block, /\.wtg9ga_root \.wtg9ga_toggle/, 'in-column toggle must remain in native logoRow flow');
   assert.match(block, /html\[data-fairy-skin="on"\]\[data-fairy-surface="hero"\] \[data-dsh-bottom-toggle\]/);
   assert.match(block, /html\[data-fairy-skin="on"\]\[data-fairy-surface="hero"\] \[data-sidebar-right-expand\]/);
   assert.doesNotMatch(block, /html\[data-fairy-skin="on"\] \[data-dsh-bottom-toggle\],\s*\nhtml\[data-fairy-skin="on"\] \[data-sidebar-right-expand\]/);
-  assert.match(block, /data-fairy-surface="active"\] \.wSkVaW_titleRow,[\s\S]{0,160}flex-wrap: nowrap !important/);
-  assert.match(block, /data-fairy-surface="active"\] \.wSkVaW_headerUtilities \{[^}]*gap: 6px !important/);
-  assert.match(block, /data-fairy-surface="active"\] \.wSkVaW_headerUtilities button \{[^}]*flex: 0 0 28px !important/);
+  assert.match(block, /data-fairy-surface="active"\] \.an3WzG_titleRow,[\s\S]{0,160}flex-wrap: nowrap !important/);
+  assert.match(block, /data-fairy-surface="active"\] \.an3WzG_headerUtilities \{[^}]*gap: 6px !important/);
+  assert.match(block, /data-fairy-surface="active"\] \.an3WzG_headerUtilities button \{[^}]*flex: 0 0 28px !important/);
 });
 
 await test('Feishu calendar OAuth keeps secrets host-side and uses idempotent all-day events', async () => {

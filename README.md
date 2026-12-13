@@ -38,6 +38,28 @@ node tools/vendor-refresh.mjs     # 从 web profile 刷新 vendored session-mana
 
 浏览器脚本默认自动探测 Playwright 与 Chrome；非标准安装可设 `PLAYWRIGHT_MODULE` / `PLAYWRIGHT_MCP_DIR` / `CHROME_PATH`。`bench-list.mjs` 可用 `DSH_INSTALL_DIR` 指定 DSH 安装根目录。
 
+## 桌面端（Windows / Desktop）
+
+桌面版 DSH 是 Electron 外壳加同一套 Web 客户端，profile 为 `desktop`；皮肤就是一个普通 bundle，
+用 DSH 的插件管理安装本地目录即可（Web 插件页「添加插件」或 `plugin_manager` 的
+`install_bundle`，target 传本仓库绝对路径）。
+
+- **安装根**：`lib/install-root.js` 先认 `DSH_INSTALL_DIR`（桌面端由 harness 导出），
+  再从 `process.argv[1]` 逐级向上找 `@deepseek-ai/dsh` 包，最后检查 Desktop 以位置参数
+  传入的运行时根目录。Desktop 的宿主入口是 `.../dsh-desktop-host/lib/index.js`，
+  不是 `<install>/lib/bin.js`，不能假设 argv[1] 就是 CLI 入口。
+- **行尾**：仓库带 `.gitattributes`（`* text=auto eol=lf`）。`vendor/` 的完整性校验按字节
+  计算 sha256；Windows 上 `core.autocrlf=true` 的检出会把 LF 换成 CRLF，构建会直接报
+  vendor drift。检出后若是 CRLF，重新 checkout 一次即可。
+- **测试**：`node tools/verify.mjs` 与不依赖浏览器的 `tools/test-*.mjs` 可在 Windows 跑；
+  POSIX 权限位断言在 Windows 跳过。需要读取 DSH 安装的测试（如 `tools/test-optimize.mjs`）
+  在 Desktop 上用 Electron 运行时执行，普通 Node 读不了 app.asar，脚本会自动跳过：
+
+  ```powershell
+  $env:ELECTRON_RUN_AS_NODE='1'
+  & 'D:\dsh\DeepSeek Harness.exe' tools/test-optimize.mjs
+  ```
+
 ## 结构
 
 | 路径 | 用途 |
@@ -103,6 +125,6 @@ Key 不下发浏览器；对话地图卡上的「侧栏」按钮会把该卡的�
 
 - **工程名（目录）**：`dsh-fairy-skin`
 - **用途**：DSH Web GUI 的 fairy 主题皮肤客户端插件——fairy 配色、eye stage、三翼输入坞、动效与低功耗优化；宿主保持原生交互树，插件只负责绘制与重新摆位。
-- **引用关系（~/.dsh/profiles/web）**：**被引用**。`package.json` 依赖 `dsh-fairy-skin: link:/home/ubuntu/dsh-work/dsh-fairy-skin`，且列在 `dsh.profile.bundles`；`node_modules/dsh-fairy-skin` 软链到 `/home/ubuntu/dsh-work/dsh-fairy-skin`。
+- **引用关系（~/.dsh/profiles/desktop）**：**被引用**。`package.json` 依赖 `dsh-fairy-skin: link:C:/Users/xdem2/Desktop/dsh-fairy-skin`，且列在 `dsh.profile.bundles`；`node_modules/dsh-fairy-skin` 软链到本仓库。
 - **构建 / 验证命令**：无构建脚本（package.json 无 scripts）；仓库内命令见上文「快速开始」：`node tools/build.mjs`、`node tools/verify.mjs`、`node tools/test-*.mjs`、`node tools/visual-compare.mjs baseline after`。
 - **Git**：remote `origin` = https://github.com/coollcat/dsh-fairy-skin.git；当前分支 `main` 跟踪 `origin/main`。

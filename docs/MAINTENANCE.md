@@ -36,6 +36,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `lib/home.js` | 首页扫描、快照合成、live overlay、已读游标、`fairy_todo` 工具 |
 | `lib/feishu-calendar.js` | 飞书 OAuth、日程同步、任务导入与完成回写、冲突合并 |
 | `lib/list-accel.js` | 会话列表冷行缓存 / 头部 memo |
+| `lib/install-root.js` | 定位运行中的 DSH 安装（`DSH_INSTALL_DIR` → argv 上溯 → Desktop 运行时根），供 `lib/index.js`、地图引擎与 GenUI Host 解析随装模块 |
 | `lib/map-engine/` | 4 个 `fairy_map_*` 原生工具与高德/OSM 客户端（MIT，见 `NOTICE`） |
 | `lib/shared/` | 宿主与客户端共用的纯模块：`read-cursor.js`（已读游标）、`settings.js`（默认值与枚举）、`dsh-home.js`（DSH_HOME/存储路径）、`log.js`（stdout）、`ctx.js`（可选服务）。`tools/parts.mjs` 把需要的文件去 `export` 后内联进客户端，宿主直接 import；改一处两端同时生效 |
 | `vendor/session-manager`、`vendor/genui` | 逐字节 vendored，构建校验 sha256 |

@@ -82,7 +82,7 @@
       if (!homeOpenedAt || !(log.ms < homeOpenedAt)) return;
       const previous = homeSeenRequests.get(current);
       if (previous && !logIsNewer(log, previous)) return;
-      const version = { ...log, ms: Math.max(Date.now(), log.ms) };
+      const version = ackVersion(log);
       homeSeenRequests.set(current, version);
       fairyHomeAct({ op: 'seen', sessionId: current, version, reply: 'ack' }).then((result) => {
         if (!result && homeSeenRequests.get(current) === version) homeSeenRequests.delete(current);
@@ -1245,11 +1245,17 @@
         if (filter === 'nodate') return !item.due;
         return true;
       };
+      // `today` is fixed for one render: parse it once and memoize each due
+      // date, so a sorted list does not re-parse every comparison.
+      const todayAt = today ? new Date(today + 'T12:00:00+08:00').getTime() : NaN;
+      const dueDays = new Map();
       const dayDistance = (due) => {
         if (!due || !today || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+        if (dueDays.has(due)) return dueDays.get(due);
         const left = new Date(due + 'T12:00:00+08:00').getTime();
-        const right = new Date(today + 'T12:00:00+08:00').getTime();
-        return Number.isFinite(left) && Number.isFinite(right) ? Math.round((left - right) / 86400000) : null;
+        const value = Number.isFinite(left) && Number.isFinite(todayAt) ? Math.round((left - todayAt) / 86400000) : null;
+        dueDays.set(due, value);
+        return value;
       };
       /** A due date said the way the owner reads it: 逾期 / 今天 / 明天 / 12-09. */
       const dueChip = (due, done) => {
@@ -1269,22 +1275,20 @@
       };
       // Due order inside one stream: overdue, today, future, undated. Finished
       // rows are folded separately, so they never push work down the block.
-      const byDue = (a, b) => {
-        const rank = (item) => {
-          const days = dayDistance(item.due || '');
-          if (days === null) return 3;
-          if (days < 0) return 0;
-          if (days === 0) return 1;
-          return 2;
-        };
-        // Same due date keeps the order the owner wrote them in; a locale
-        // string compare would reorder Chinese titles arbitrarily.
-        const seq = (item) => (Number(item.order) || Number(item.createdAt) || 0);
-        return rank(a) - rank(b)
-          || String(a.due || '').localeCompare(String(b.due || ''))
-          || seq(a) - seq(b)
-          || String(a.id || '').localeCompare(String(b.id || ''));
+      const dueRank = (item) => {
+        const days = dayDistance(item.due || '');
+        if (days === null) return 3;
+        if (days < 0) return 0;
+        if (days === 0) return 1;
+        return 2;
       };
+      // Same due date keeps the order the owner wrote them in; a locale
+      // string compare would reorder Chinese titles arbitrarily.
+      const dueSeq = (item) => (Number(item.order) || Number(item.createdAt) || 0);
+      const byDue = (a, b) => dueRank(a) - dueRank(b)
+        || String(a.due || '').localeCompare(String(b.due || ''))
+        || dueSeq(a) - dueSeq(b)
+        || String(a.id || '').localeCompare(String(b.id || ''));
       const toggle = (item, project) => run({
         op: 'toggle', scope: project ? 'project' : 'personal', project, id: item.id, done: !item.done,
       }, '待办状态更新失败，请重试');
@@ -1331,12 +1335,24 @@
 
       // The project that needs attention first opens by default, so the page
       // lands on the work instead of on a list of collapsed project names.
-      const firstOpenProject = projectGroups
-        .filter((name) => fairyProjectTodos(data, name).some((item) => !item.done))
-        .sort((a, b) => {
-          const next = (name) => fairyProjectTodos(data, name).filter((item) => !item.done).sort(byDue)[0];
-          return String((next(a) || {}).due || '9999-99-99').localeCompare(String((next(b) || {}).due || '9999-99-99'));
-        })[0] || projectGroups[0] || '';
+      // One pass per project instead of re-filtering and re-sorting inside a
+      // comparator (O(n log n) full scans of the same rows).
+      let firstOpenProject = '';
+      let firstOpenDue = '9999-99-99';
+      for (const name of projectGroups) {
+        let next = null;
+        for (const item of fairyProjectTodos(data, name)) {
+          if (item.done) continue;
+          if (!next || byDue(item, next) < 0) next = item;
+        }
+        if (!next) continue;
+        const due = String(next.due || '9999-99-99');
+        if (!firstOpenProject || due.localeCompare(firstOpenDue) < 0) {
+          firstOpenProject = name;
+          firstOpenDue = due;
+        }
+      }
+      firstOpenProject = firstOpenProject || projectGroups[0] || '';
       // 已完成 is an explicit "show me the archives" mode: every block opens so
       // the rows are visible without a second click.
       const isOpen = (name) => (filter === 'done'
@@ -1370,7 +1386,10 @@
         if (filter !== 'done' && open.length === 0) return null;
         const streams = streamsOf(name).slice().sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
         const loose = rows.filter((item) => !item.stream || !streams.some((stream) => stream.name === item.stream));
-        const buckets = [
+        const expanded = isOpen(name);
+        // The body is the only consumer: a collapsed block (the default for
+        // all but one project) pays neither the per-stream filters nor the sort.
+        const buckets = !expanded ? [] : [
           ...streams.map((stream) => ({
             key: stream.id, name: stream.name, color: stream.color || '',
             rows: rows.filter((item) => item.stream === stream.name),
@@ -1379,8 +1398,7 @@
         // Declared streams always stay visible (that is where you file work);
         // the 未归类 fallback only appears when something actually sits there.
         ].filter((bucket) => bucket.key !== 'loose' || bucket.rows.length > 0);
-        const doneRows = rows.filter((item) => item.done).sort(byDue);
-        const expanded = isOpen(name);
+        const doneRows = expanded ? rows.filter((item) => item.done).sort(byDue) : [];
         const percent = all.length ? Math.round(((all.length - open.length) / all.length) * 100) : 0;
         const todayOpen = open.filter((item) => item.due === today).length;
         const overdue = open.filter((item) => item.due && item.due < today).length;
@@ -1491,8 +1509,9 @@
         if (filter === 'nodate') return !row.due;
         return true;
       });
-      const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-      const weekOf = (date) => WEEK[new Date(date + 'T00:00:00+08:00').getDay()];
+      // The date is a wall-clock day, not an instant: parse it locally (noon
+      // avoids DST edges) so the weekday is the same in every browser timezone.
+      const weekOf = (date) => FAIRY_WEEKDAYS[new Date(date + 'T12:00:00').getDay()];
       const byDay = new Map();
       const pastDays = new Map();
       const undatedRows = [];

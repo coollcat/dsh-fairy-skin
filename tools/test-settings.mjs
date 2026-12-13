@@ -38,7 +38,8 @@ assert.deepEqual(view.settings.hiddenPlugins, ['插件A']);
 const revAfterWrite = view.rev;
 
 const file = join(home, 'storages/fairy-skin/settings.json');
-assert.equal(statSync(file).mode & 0o777, 0o600, 'settings file is 0600');
+// Windows has no POSIX permission bits: the mode is always 0666 there.
+if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600, 'settings file is 0600');
 assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).motion, 'low');
 
 // dirty input is dropped, not stored
@@ -183,10 +184,9 @@ assert.equal(storedView.view.orderBy, 'manual');
 assert.deepEqual(storedView.view.groupExpansion, { ws1: true, ws2: false });
 assert.deepEqual(storedView.view.sessionOrderByAccount, { ws1: ['s1', 's2'] });
 assert.equal(storedView.view.evil, undefined, 'unknown key dropped');
-assert.deepEqual(storedView.view.sessionOrderByAccount, { ws1: ['s1', 's2'] });
 assert.equal(storedView.view.archiveFlag, undefined);
 
-assert.equal(statSync(join(home, 'storages/fairy-skin/workspace-view.json')).mode & 0o777, 0o600);
+if (process.platform !== 'win32') assert.equal(statSync(join(home, 'storages/fairy-skin/workspace-view.json')).mode & 0o777, 0o600);
 
 res = await callView('GET');
 const gotView = JSON.parse(res.payload);

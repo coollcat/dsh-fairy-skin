@@ -1,0 +1,4 @@
+# One working tree on every platform: the vendored files are checked by
+# sha256 of their bytes, so a CRLF checkout on Windows would fail the build.
+# Text files keep LF; binary files are detected automatically and untouched.
+* text=auto eol=lf

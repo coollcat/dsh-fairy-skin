@@ -7,9 +7,24 @@ import { join } from 'node:path';
 import { callRoute, createHostCtx, withTempHome } from './support/host-test.mjs';
 import { resolveDshInstallDir } from './support/dsh.mjs';
 
+// The Desktop install lives inside app.asar, which plain Node cannot read.
+// Skip with an actionable note instead of failing; run the same test through
+// the Desktop runtime as Node to exercise it:
+//   ELECTRON_RUN_AS_NODE=1 "D:\dsh\DeepSeek Harness.exe" tools/test-optimize.mjs
+let installDir;
+try {
+  installDir = resolveDshInstallDir();
+} catch {
+  installDir = null;
+}
+if (!installDir) {
+  console.log('skip test-optimize: cannot read the DSH install from this runtime (Desktop app.asar); run it with ELECTRON_RUN_AS_NODE=1 and the Desktop executable');
+  process.exit(0);
+}
+
 await withTempHome('fairy-optimize-', async (tempHome) => {
   // The optimizer resolves its LLM helper through the running DSH entry point.
-  process.argv[1] = join(resolveDshInstallDir(), 'lib', 'bin.js');
+  process.argv[1] = join(installDir, 'lib', 'bin.js');
   const skin = await import('../lib/index.js');
 
   const calls = [];
