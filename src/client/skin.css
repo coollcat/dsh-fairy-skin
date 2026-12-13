@@ -405,7 +405,6 @@ html[data-fairy-skin="on"] .wnFoaW_projectRow {
   gap: 6px !important;
   color: var(--fairy-text-2) !important; font: 500 var(--fairy-fs-micro)/1.3 var(--fairy-sans) !important; transition: background .14s, color .14s;
 }
-html[data-fairy-skin="on"] .wnFoaW_projectRow:hover { background: var(--fairy-row-hover) !important; color: var(--fairy-text) !important; }
 html[data-fairy-skin="on"] .wnFoaW_folder { color: var(--fairy-brand) !important; opacity: .85; }
 html[data-fairy-skin="on"] .wnFoaW_chevron { color: var(--fairy-text-3) !important; }
 html[data-fairy-skin="on"] .wnFoaW_projectText { font: 500 var(--fairy-fs-micro)/1.3 var(--fairy-sans) !important; }
@@ -2565,9 +2564,6 @@ html[data-fairy-skin="on"][data-fairy-surface="hero"] .mP3x-q_mainPanel .an3WzG_
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer-root] .GRgSLq_dock { display: none !important; }
   html[data-fairy-compact][data-fairy-surface="hero"] .an3WzG_composerStack { padding: 0 !important; }
   html[data-fairy-compact][data-fairy-surface="hero"] .an3WzG_composerSeat { padding: 0 !important; }
-  html[data-fairy-compact][data-fairy-skin="on"] .fairy-hero-eye { width: 112px; height: 112px; }
-  html[data-fairy-compact][data-fairy-skin="on"] .fairy-hero-title { font-size: 19px !important; line-height: 1.45 !important; margin-top: 16px !important; padding: 0 8px; }
-  html[data-fairy-compact][data-fairy-skin="on"] .fairy-hero-sub { font-size: var(--fairy-fs-micro) !important; margin-top: 8px !important; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-brand-txt span { display: none; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-mchip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html[data-fairy-compact][data-fairy-skin="on"] [data-fairy-composer] .GRgSLq_add { opacity: 1 !important; width: 28px !important; height: 28px !important; }
@@ -3611,11 +3607,6 @@ html[data-fairy-skin="on"] .fairy-map-go:disabled { opacity: .55; cursor: defaul
 html[data-fairy-skin="on"] .fairy-map-routemeta { display: flex; align-items: baseline; gap: 8px; padding: 4px 0 2px; }
 html[data-fairy-skin="on"] .fairy-map-routemeta b { color: var(--fairy-brand); font: 600 13px var(--fairy-mono); }
 html[data-fairy-skin="on"] .fairy-map-routemeta span { color: var(--fairy-text-2); font: 400 11px var(--fairy-sans); }
-html[data-fairy-skin="on"] .fairy-map-steps {
-  margin: 4px 0 0; padding-left: 18px; max-height: 24vh; overflow-y: auto;
-  color: var(--fairy-text-2); font: 400 11.5px/1.5 var(--fairy-sans);
-}
-html[data-fairy-skin="on"] .fairy-map-steps li + li { margin-top: 2px; }
 @media (max-width: 900px) {
   html[data-fairy-skin="on"] .fairy-map-stage {
     grid-template-columns: minmax(0, 1fr);
@@ -3778,7 +3769,6 @@ html[data-fairy-skin="on"] .fairy-map-hint.is-warn { color: var(--fairy-warn); }
     grid-template-rows: minmax(120px, 1fr) minmax(110px, 1fr);
   }
   html[data-fairy-skin="on"] .fairy-map-page .fairy-map-places { max-height: 14vh; }
-  html[data-fairy-skin="on"] .fairy-map-page .fairy-map-steps { max-height: 12vh; }
 }
 
 /* Safety net before the script runs: the location list's trailing span is the

@@ -264,7 +264,6 @@
       let userInteracted = false;
       let lastInputPointerAt = 0;
       let lastInputPointerTarget = null;
-      let inputGestureSeq = 0;
       let pendingEnterTimer = 0;
       let pendingEnterSeq = 0;
       let commandFocusActive = false;
@@ -276,7 +275,6 @@
         pendingEnterTimer = 0;
       };
       const noteInputGesture = (input) => {
-        inputGestureSeq += 1;
         lastInputPointerAt = Date.now();
         lastInputPointerTarget = input;
         cancelPendingEnter();
@@ -325,7 +323,6 @@
         // Permission is bound to the current typing gesture, not "ever tapped
         // the editor". A toolbar tap / outside tap must revoke it so a later
         // programmatic focus cannot raise the IME again.
-        inputGestureSeq += 1;
         lastInputPointerAt = 0;
         lastInputPointerTarget = null;
         cancelPendingEnter();
@@ -1355,7 +1352,7 @@
       };
       let timerBar = null;
       let timerPop = null;
-      const composerCardNode = findComposerCard;
+      const composerCardNode = passComposerCard;
       const composerInputNode = () => {
         const card = composerCardNode();
         return card ? card.querySelector('[data-composer-input]') : null;
@@ -1620,9 +1617,13 @@
       // Driven by the inbox subscription, the brief post-send probes and the
       // slow heartbeat; there is no private poll.
       const reconcileRecall = () => {
+        const bubbles = recallBubbles();
+        // No pending bubble in the current flow: do not pay for a Session
+        // binding read and inbox snapshot every heartbeat.
+        if (!bubbles.length) return;
         const binding = recallSessionBinding();
         const rows = binding ? recallRowsOf(binding) : [];
-        for (const bubble of recallBubbles()) {
+        for (const bubble of bubbles) {
           const actions = recallActionsOf(bubble);
           if (!actions) continue;
           const row = recallMatch(rows, recallBubbleText(bubble));
@@ -1989,14 +1990,17 @@
         const preview = timerBar.querySelector('.fairy-timer-preview');
         const previewText = next.text.replace(/\s+/g, ' ').trim();
         if (preview && preview.textContent !== previewText) preview.textContent = previewText;
-        if (preview) preview.title = next.error || next.text;
+        if (preview && preview.title !== (next.error || next.text)) preview.title = next.error || next.text;
         if (meta && meta.textContent !== metaText) meta.textContent = metaText;
-        if (meta) meta.title = '查看本对话 ' + items.length + ' 条定时消息';
+        const metaTitle = '查看本对话 ' + items.length + ' 条定时消息';
+        if (meta && meta.title !== metaTitle) meta.title = metaTitle;
         timerBar.querySelectorAll('.fairy-timer-act').forEach((btn) => {
           if (btn.textContent === '改时间' || btn.textContent === '直接发送' || btn.textContent === '撤回' || btn.textContent === '删除') {
-            btn.disabled = next.state === 'sending';
+            const disabled = next.state === 'sending';
+            if (btn.disabled !== disabled) btn.disabled = disabled;
             const tip = items.length > 1 ? '对最近一条 ' + fmtClock(next.at) + ' 的定时消息' : fmtClock(next.at) + ' 的定时消息';
-            btn.title = btn.textContent + '（' + tip + '）';
+            const title = btn.textContent + '（' + tip + '）';
+            if (btn.title !== title) btn.title = title;
           }
         });
       };
@@ -4130,6 +4134,7 @@
       let displayedVisibleSessionId = null;
       const runValues = () => {
         if (document.hidden) return;
+        beginCardPass();
         lastValuesAt = Date.now();
         pendingValues = false;
         frameSessionActive = true;
@@ -4181,6 +4186,7 @@
         } catch (error) {
           console.warn('[fairy-skin] sync failed', error);
         } finally {
+          endCardPass();
           frameSessionActive = false;
           frameSessionReady = false;
         }
@@ -4343,35 +4349,40 @@
       track(() => { liveReadRequest?.controller.abort(); liveReadRequest = null; });
       const heartbeat = () => {
         if (document.hidden) return;
-        syncSessionSignals();
-        if (composerCardNode() !== composerCard
-          || !composerCard || !composerCard.isConnected || !composerCard.hasAttribute(COMPOSER_ATTR)
-          || !wings || !wings.left.isConnected || !wings.right.isConnected) {
-          syncComposerStructure();
-          queueValues();
-          return;
-        }
-        syncSurfaceFlags();
-        // Host layout/scroll adjustments do not always emit viewport or
-        // internal scroll events. Reconcile the card-to-IME gap slowly even
-        // when those events are missed.
-        if (ROOT.hasAttribute('data-fairy-keyboard')) syncViewport();
-        if (chatWidthColumn && (!chatWidthColumn.isConnected || !chatWidthBody?.isConnected)) ensureChatResizer();
-        if (pendingValues && Date.now() - lastValuesAt > 900) queueValues();
-        // The native model-menu switch can change the durable agentTeam
-        // projection without touching any watched attribute. Reconcile the
-        // standalone team button on every heartbeat as well, so it never
-        // drifts from the real setting.
-        if (inputs.syncTeam) {
-          const teamNow = readTeamMode();
-          const teamKey = [teamNow.sessionId, teamNow.available, teamNow.enabled].join('|');
-          if (teamKey !== lastValues.team) {
-            lastValues.team = teamKey;
-            inputs.syncTeam(teamNow.enabled, teamNow.available);
+        beginCardPass();
+        try {
+          syncSessionSignals();
+          if (composerCardNode() !== composerCard
+            || !composerCard || !composerCard.isConnected || !composerCard.hasAttribute(COMPOSER_ATTR)
+            || !wings || !wings.left.isConnected || !wings.right.isConnected) {
+            syncComposerStructure();
+            queueValues();
+            return;
           }
+          syncSurfaceFlags();
+          // Host layout/scroll adjustments do not always emit viewport or
+          // internal scroll events. Reconcile the card-to-IME gap slowly even
+          // when those events are missed.
+          if (ROOT.hasAttribute('data-fairy-keyboard')) syncViewport();
+          if (chatWidthColumn && (!chatWidthColumn.isConnected || !chatWidthBody?.isConnected)) ensureChatResizer();
+          if (pendingValues && Date.now() - lastValuesAt > 900) queueValues();
+          // The native model-menu switch can change the durable agentTeam
+          // projection without touching any watched attribute. Reconcile the
+          // standalone team button on every heartbeat as well, so it never
+          // drifts from the real setting.
+          if (inputs.syncTeam) {
+            const teamNow = readTeamMode();
+            const teamKey = [teamNow.sessionId, teamNow.available, teamNow.enabled].join('|');
+            if (teamKey !== lastValues.team) {
+              lastValues.team = teamKey;
+              inputs.syncTeam(teamNow.enabled, teamNow.available);
+            }
+          }
+          reconcileRecall();
+          ackLiveRead();
+        } finally {
+          endCardPass();
         }
-        reconcileRecall();
-        ackLiveRead();
       };
       // Safety net only; structural changes still queue through the observer.
       // 2s keeps idle DOM work down without making panel state visibly stale.

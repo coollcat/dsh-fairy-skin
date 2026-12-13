@@ -1,6 +1,7 @@
 // Map-engine regression tests. All network is mocked; no DSH boot or real key.
 import assert from 'node:assert/strict';
 import { createMapClients } from '../lib/map-engine/clients/index.js';
+import { TencentClient } from '../lib/map-engine/clients/tencent.js';
 import { installMapEngine } from '../lib/map-engine/index.js';
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../lib/map-engine/geo.js';
 import { losslessJson } from '../lib/map-engine/json.js';
@@ -166,6 +167,32 @@ const amapRouteBody = {
   assert.equal(registrations.length, 4);
   await controller.dispose();
   assert.equal(registrations.length, 0);
+}
+
+// 9. Tencent geocode cache is bounded and expires instead of growing forever.
+{
+  let now = 0;
+  let calls = 0;
+  const client = new TencentClient({
+    key: 'test-key', timeoutMs: 1000, maxQps: 100, now: () => now,
+    fetchImpl: async () => {
+      calls += 1;
+      return jsonResponse({
+        status: 0,
+        result: { location: { lng: 116.4, lat: 39.9 }, ad_info: { city: '北京', adcode: '110000' }, title: '测试' },
+      });
+    },
+  });
+  const first = await client.geocode('同一个地址', signal());
+  const second = await client.geocode('同一个地址', signal());
+  assert.deepEqual(second, first);
+  assert.equal(calls, 1, 'a repeated geocode is served from cache');
+  now += 24 * 60 * 60 * 1000 + 1;
+  await client.geocode('同一个地址', signal());
+  assert.equal(calls, 2, 'an expired geocode is fetched again');
+  for (let i = 0; i < 305; i += 1) await client.geocode('地址' + i, signal());
+  assert.ok(client.geoCache.store.size <= 300, 'the Tencent cache stays bounded');
+  client.dispose();
 }
 
 console.log('map engine: all assertions passed');

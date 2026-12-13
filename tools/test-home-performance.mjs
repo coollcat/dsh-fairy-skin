@@ -33,6 +33,7 @@ function host() {
     // The fixture is a POSIX in-memory tree; use posix path semantics on every
     // platform so '/memory/...' keys match what the Host computes.
     homedir: () => '/memory', ...path.posix, randomUUID, logVersionOf: () => undefined,
+    LIST_ACCEL_MARK: Symbol.for('fairy-skin.list-accel.v2'),
     Date, Map, Set, Math, Number, String, Object, Array, JSON, Promise, AbortController,
     setTimeout(fn, ms) { if (ms === 1200) queueMicrotask(fn); return { unref() {} }; },
     clearTimeout() {}, setImmediate: (fn) => queueMicrotask(fn),
@@ -162,6 +163,22 @@ test('existing live rows refresh log, title and tree with bounded stat concurren
   assert.equal(scan.rows[0].hasTree, true, 'a temporarily absent timeline key must not erase a measured tree');
 });
 
+test('finished live rows reuse their cached log size instead of re-statting', async () => {
+  const h = host();
+  let stats = 0;
+  h.services.agents = {
+    list: () => [{ id: 's1', session: { header: { id: 's1', cwd: '/work/repo' } } }],
+    get: () => ({ status: 'idle' }),
+  };
+  h.services.sessionProjections = { snapshot: () => ({ values: { title: 't' } }) };
+  h.services.sessionPersistence = { stat: async () => { stats += 1; return { sizeBytes: 999 }; } };
+  const scan = { rows: [{ id: 's1', log: { ms: 1, size: 7 }, title: 'old', running: false }] };
+  await h.overlayLiveSessions(h.ctx, scan);
+  assert.equal(stats, 0, 'a finished row cannot grow, so its cached size is authoritative');
+  assert.equal(scan.rows[0].log.size, 7);
+  assert.equal(scan.rows[0].running, false);
+});
+
 test('cold scan explicitly reports pending so the client retries promptly', async () => {
   const h = host();
   const result = await h.snapshot(h.ctx);
@@ -197,6 +214,7 @@ test('cold-scan gate opens at the first ready poll and never exceeds six seconds
     const context = vm.createContext({
       Date: { now: () => now },
       Symbol,
+      LIST_ACCEL_MARK: Symbol.for('fairy-skin.list-accel.v2'),
       setTimeout(fn, ms) { const timer = { at: now + ms, fn }; timers.push(timer); return { unref() {} }; },
       service: (ctx, name) => ctx.get(name),
     });

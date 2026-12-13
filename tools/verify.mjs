@@ -610,7 +610,10 @@ await test('Composer skin scoped to the decorated card; embedded card falls back
   // JS sets the marker only on the visible primary card it decorates.
   assert.match(source, /const COMPOSER_ATTR = 'data-fairy-composer'/);
   assert.match(source, /const findComposerCard = \(\) =>/);
-  assert.match(source, /const composerCardNode = findComposerCard;/);
+  assert.match(source, /const composerCardNode = passComposerCard;/);
+  assert.match(source, /const passComposerCard = \(\) => \{/);
+  assert.match(source, /beginCardPass\(\);/);
+  assert.match(source, /endCardPass\(\);/);
   assert.match(source, /const card = composerCardNode\(\);/);
   assert.doesNotMatch(source, /const card = q\('\[data-composer-card\]'\);/);
 });
@@ -646,7 +649,7 @@ await test('Settings and map defaults are declared once', () => {
   assert.match(source, /chatWidth: SETTING_ENUMS\.chatWidth\[0\]/);
 });
 await test('Visible primary composer wins over hidden and embedded cards', () => {
-  const code = between('    const findComposerCard =', '    const readCurrentModel')
+  const code = between('    let cardPassToken = 0;', '    const readCurrentModel')
     + '\nglobalThis.fn = findComposerCard; globalThis.visibleId = findVisibleConversationId;';
   const rect = { width: 320, height: 80, top: 20, bottom: 100, left: 10, right: 330 };
   const zero = { width: 0, height: 0, top: 0, bottom: 0, left: 0, right: 0 };

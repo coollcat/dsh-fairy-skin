@@ -37,7 +37,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `lib/feishu-calendar.js` | 飞书 OAuth、日程同步、任务导入与完成回写、冲突合并 |
 | `lib/list-accel.js` | 会话列表冷行缓存 / 头部 memo |
 | `lib/install-root.js` | 定位运行中的 DSH 安装（`DSH_INSTALL_DIR` → argv 上溯 → Desktop 运行时根），供 `lib/index.js`、地图引擎与 GenUI Host 解析随装模块 |
-| `lib/map-engine/` | 4 个 `fairy_map_*` 原生工具与高德/OSM 客户端（MIT，见 `NOTICE`） |
+| `lib/map-engine/` | 4 个 `fairy_map_*` 原生工具与高德/腾讯/OSM 客户端（MIT，见 `NOTICE`）；`clients/cache.js` 是共用的限速、TTL 缓存与可中止 sleep |
 | `lib/shared/` | 宿主与客户端共用的纯模块：`read-cursor.js`（已读游标）、`settings.js`（默认值与枚举）、`host-classes.js`（宿主 CSS module 哈希族的等价映射）、`dsh-home.js`（DSH_HOME/存储路径）、`log.js`（stdout）、`ctx.js`（可选服务）。`tools/parts.mjs` 把需要的文件去 `export` 后内联进客户端，宿主直接 import；改一处两端同时生效 |
 | `vendor/session-manager`、`vendor/genui` | 逐字节 vendored，构建校验 sha256 |
 
@@ -94,7 +94,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 
 保留会话列表缓存与被动打开，是为了避免浏览历史对话时逐个常驻 Agent。保留首页低频轮询，是为了获取其他会话和设备的输出；保留可见 pending 消息的检查，是为了确认 Agent 是否已领取。流式文本、皮肤自己写标签和普通点击不能作为结构重建的信号，投影值变化也不能触发重建。
 
-`tools/test-home-performance.mjs` 用真实 handler/请求函数和隔离 I/O 计数：36 行已读全部为 **1 请求、1 快照、2 次 store 读、1 次写**；稳定 GET 为 1 次读，轻量 seen 为 1 次读、0 次快照，同游标为 0 次写。冷扫描以侧栏列表首轮完成为开扫信号，最多等 6s。`tools/test-shell-performance.mjs --baseline` 可对比 Git HEAD 与工作区：100 次输入/皮肤标签/消息 phase 不应产生结构重建；输入自动适配从每次 6 次布局读取降到 3 次，且高度样式写入后不再读布局；1,000 条流式 childList 的目标祖先查询从 2,000 次降到 1,000 次。100 次同模式绘制只落盘一次，100 次宽度协调只创建一个 ResizeObserver。`tools/test-client-data.mjs` 限定 100 个 fence 同时挂载为 3 次地图查询，并验证设置串行、失败重试与晚响应。这里计量的是工作次数，不代表真实浏览器帧率或端到端耗时。
+`tools/test-home-performance.mjs` 用真实 handler/请求函数和隔离 I/O 计数：36 行已读全部为 **1 请求、1 快照、2 次 store 读、1 次写**；稳定 GET 为 1 次读，轻量 seen 为 1 次读、0 次快照，同游标为 0 次写。冷扫描以侧栏列表首轮完成为开扫信号，最多等 6s；项目进度按项目一次分组，已完成 live 行复用缓存日志大小、不再重复 stat。`tools/test-shell-performance.mjs --baseline` 可对比 Git HEAD 与工作区：100 次输入/皮肤标签/消息 phase 不应产生结构重建；一次 values/heartbeat 只解析一次可见 composer，输入自动适配从每次 6 次布局读取降到 3 次，且高度样式写入后不再读布局；1,000 条流式 childList 的目标祖先查询从 2,000 次降到 1,000 次。100 次同模式绘制只落盘一次，100 次宽度协调只创建一个 ResizeObserver。`tools/test-client-data.mjs` 限定 100 个 fence 同时挂载为 3 次地图查询，并验证设置串行、失败重试与晚响应。这里计量的是工作次数，不代表真实浏览器帧率或端到端耗时。
 
 ## 4. 硬约定
 

@@ -21,6 +21,7 @@ const slice = (start, end) => {
 };
 // The width block reads the shared pointer helpers from the core part.
 const coreSource = fs.readFileSync(new URL('../src/client/parts/00-core.js', import.meta.url), 'utf8');
+const shellSource = fs.readFileSync(new URL('../src/client/parts/10-shell.js', import.meta.url), 'utf8');
 const pointerHelpers = coreSource.slice(coreSource.indexOf('    const coarsePointer'), coreSource.indexOf('    // `apply` receives'));
 // Client slices call the host-class helper; every VM context must expose it.
 const hostContext = (globals = {}) => vm.createContext({ hostSelector, ...globals });
@@ -218,6 +219,44 @@ await test('Composer fit short-circuits unchanged text and still checks manual o
   const firstWrite = h.events.findIndex((event) => event.startsWith('write:'));
   assert.equal(h.events.slice(firstWrite).some((event) => event.startsWith('read:')), false,
     'manual overflow measurements happen before attribute publication');
+});
+await test('One values pass resolves the visible composer once and stays fresh outside it', () => {
+  const root = new Node();
+  const main = new Node({ cls: 'mP3x-q_mainPanel', parent: root });
+  const seat = new Node({ attrs: { 'data-composer-seat': '' }, parent: main });
+  const card = new Node({ attrs: { 'data-composer-card': '' }, parent: seat });
+  card.getBoundingClientRect = () => ({ width: 800, height: 600, left: 0, top: 0, right: 800, bottom: 600 });
+  let scans = 0;
+  const document = {
+    querySelectorAll(selector) {
+      scans += 1;
+      return selector === '[data-composer-card]' ? [card] : [];
+    },
+  };
+  const c = hostContext({
+    ROOT: new Node({ attrs: { 'data-fairy-ready': '' } }),
+    document, window: { innerWidth: 1200, innerHeight: 900 },
+    hostSelector: (name) => '.' + name,
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+  });
+  const passStart = shellSource.indexOf('    let cardPassToken = 0;');
+  const passEnd = shellSource.indexOf('    // The service-side answer to the same question', passStart);
+  assert.ok(passStart >= 0 && passEnd > passStart, 'composer pass-cache source boundaries');
+  vm.runInContext(shellSource.slice(passStart, passEnd)
+    + '\nglobalThis.api = { pass: passComposerCard, begin: beginCardPass, end: endCardPass, visible: findVisibleConversationId };', c);
+  c.api.begin();
+  const first = c.api.pass();
+  const second = c.api.pass();
+  c.api.visible();
+  const inPass = scans;
+  c.api.end();
+  c.api.pass();
+  const outside = scans - inPass;
+  metrics.composerCardPass = { inPass, outside };
+  assert.equal(first, card);
+  assert.equal(second, card);
+  assert.equal(inPass, 2, 'one card scan and one session scan serve the whole pass');
+  assert.equal(outside, 2, 'outside a pass every probe stays fresh');
 });
 await test('100 Fairy label commits never feed their own decoration loop', () => {
   const s = shellObserver();

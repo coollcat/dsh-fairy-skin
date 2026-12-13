@@ -637,6 +637,17 @@
     // actually looking at: a hidden subagent card used to win, leaving the main
     // conversation on the stock composer. Pick a rendered card, prefer the
     // active session, and keep sidebar/embedded cards as the last fallback.
+    // One values/heartbeat pass resolves the visible composer once: the same
+    // pass asks for it through activeSessionId, visibleSessionId, timer bar and
+    // surface sync. Each raw probe scans the document and forces layout, so a
+    // pass-scoped cache removes five redundant scans without caching across
+    // event handlers (where the visible card may have changed).
+    let cardPassToken = 0;
+    let cardPassFor = -1;
+    let cardPassValue = null;
+    let cardPassActive = false;
+    const beginCardPass = () => { cardPassToken += 1; cardPassActive = true; };
+    const endCardPass = () => { cardPassActive = false; cardPassFor = -1; cardPassValue = null; };
     const findComposerCard = () => {
       const rendered = (node) => {
         if (!node.isConnected || node.closest('[hidden]')) return false;
@@ -681,11 +692,21 @@
       }
       return visible.find((card) => !card.closest('[data-sidebar-chat]')) || visible[0];
     };
+    const passComposerCard = () => {
+      // Event handlers outside a values/heartbeat pass keep the original
+      // always-fresh probe; only the pass itself shares one resolution.
+      if (!cardPassActive) return findComposerCard();
+      if (cardPassFor === cardPassToken && cardPassValue?.isConnected) return cardPassValue;
+      const card = findComposerCard();
+      cardPassFor = cardPassToken;
+      cardPassValue = card;
+      return card;
+    };
     // Shared by Settings, the optimizer and composer value sync. The DOM is
     // authoritative for the visible conversation; callers that need a service
     // fallback layer it on top of this id.
     const findVisibleConversationId = () => {
-      const card = findComposerCard();
+      const card = passComposerCard();
       // If the selected primary card has no session (new-chat hero), do not
       // borrow a visible subagent/embedded session id from elsewhere in the DOM.
       return card?.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') || '';

@@ -79,6 +79,9 @@
       // coordinate noise for a reader who asked where to go. Two or more raw
       // coordinate pairs means it is that dump, not prose.
       for (const details of section.querySelectorAll('details')) {
+        // Already-hidden dumps stay hidden: skip materialising their text on
+        // every settle pass, which was the expensive part of this scan.
+        if (details.hidden) continue;
         const pairs = (details.textContent ?? '').match(/-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,2}\.\d{3,}/g);
         // Hide instead of deleting: the node belongs to React's tree and a
         // later re-render must still find it.
@@ -123,11 +126,12 @@
           const section = canvas.closest('section');
           if (section === null) continue;
           fairyDropCoordinates(section);
+          // Presence is the decoration marker: a card that already carries
+          // both controls must not pay the control-row, card-data or per-button
+          // scans again on the two settle passes of the same fence burst.
+          if (section.querySelector('.fairy-tile-select, .fairy-map-open')) continue;
           const row = fairyMapControlsRow(section);
           if (row === null) continue;
-          // Presence, not a dataset flag: if React drops our controls but
-          // keeps the row, a later pass must be able to put them back.
-          if (row.querySelector('.fairy-tile-select, .fairy-map-open')) continue;
           const select = document.createElement('select');
           select.className = 'fairy-tile-select';
           select.title = '切换底图';
