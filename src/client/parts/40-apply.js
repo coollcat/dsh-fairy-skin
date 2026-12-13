@@ -551,11 +551,13 @@
 
       // Mark the moment wall-clock paint work is over. requestIdleCallback is
       // available in the DSH web shell; fall back to a short timeout.
+      let onBootReady = null;
       const markReady = () => {
         if (ROOT.getAttribute('data-fairy-perf') === 'ready') return;
         ROOT.setAttribute('data-fairy-perf', 'ready');
         bootMarks.ready = Math.round(performance.now());
         if (typeof restartBlink === 'function') restartBlink();
+        if (onBootReady) onBootReady();
       };
       const readyFallback = window.setTimeout(markReady, 1400);
       track(() => window.clearTimeout(readyFallback));
@@ -2202,12 +2204,22 @@
       let heroEyeDirty = true;
       const markHeroEyeDirty = () => { heroEyeDirty = true; };
       const centerHeroEye = () => {
+        const hero = q('.fairy-hero');
+        // Both variables are only consumed inside the hero subtree, so write
+        // them there instead of on <html>: a root style write invalidated the
+        // whole 1.9MB document (measured ~460ms of style recalc per write),
+        // while a hero-scoped one only touches the hero.
+        const fxHost = hero || ROOT;
         if (ROOT.getAttribute('data-fairy-surface') !== 'hero') {
-          ROOT.style.removeProperty('--fairy-hero-lift');
-          ROOT.style.removeProperty('--fairy-eye-shift-x');
+          fxHost.style.removeProperty('--fairy-hero-lift');
+          fxHost.style.removeProperty('--fairy-eye-shift-x');
+          if (fxHost !== ROOT) {
+            ROOT.style.removeProperty('--fairy-hero-lift');
+            ROOT.style.removeProperty('--fairy-eye-shift-x');
+          }
           return;
         }
-        const hero = q('.fairy-hero'); const eye = q('.fairy-hero-eye');
+        const eye = q('.fairy-hero-eye');
         const composer = q('[data-fairy-composer]');
         if (!hero || !eye || !composer) return;
         // One measurement for both the horizontal alignment and the vertical
@@ -2225,13 +2237,13 @@
             // before deriving the target: reading the shifted rect made every
             // pass compute the residual (s' = d - s) and flip the sign, which
             // jittered the hero 9px left and right on each refresh.
-            const applied = parseFloat(ROOT.style.getPropertyValue('--fairy-eye-shift-x')) || 0;
+            const applied = parseFloat(fxHost.style.getPropertyValue('--fairy-eye-shift-x')) || 0;
             const baseCenter = eyeRect.left + eyeRect.width / 2 - applied;
             const target = (leftCard.getBoundingClientRect().right + rightCard.getBoundingClientRect().left) / 2;
             const shiftX = Math.round(target - baseCenter);
-            if (shiftX !== Math.round(applied)) ROOT.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
-          } else ROOT.style.removeProperty('--fairy-eye-shift-x');
-        } else ROOT.style.removeProperty('--fairy-eye-shift-x');
+            if (shiftX !== Math.round(applied)) fxHost.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
+          } else fxHost.style.removeProperty('--fairy-eye-shift-x');
+        } else fxHost.style.removeProperty('--fairy-eye-shift-x');
         const body = q(hostSelector('an3WzG_scrollBody')) || q(hostSelector('WOwLGG_root'));
         const top = Math.max(0, body ? body.getBoundingClientRect().top : 0);
         const composerTop = composer.getBoundingClientRect().top;
@@ -2242,14 +2254,14 @@
         const target = top + (composerTop - top) * ratio;
         // The hero itself carries the translate, so remove the previous lift
         // arithmetically instead of writing 0 and forcing a layout readback.
-        const previousLift = parseFloat(ROOT.style.getPropertyValue('--fairy-hero-lift')) || 0;
+        const previousLift = parseFloat(fxHost.style.getPropertyValue('--fairy-hero-lift')) || 0;
         const baseCenter = eyeRect.top + eyeRect.height / 2 - previousLift;
         const lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
         // Deadband: sub-pixel rounding used to flip the lift between N and N±1
         // on every runValues pass, which read as the hero twitching by a pixel.
         if (Math.abs(lift - previousLift) < 2) return;
         const liftText = lift + 'px';
-        if (ROOT.style.getPropertyValue('--fairy-hero-lift') !== liftText) ROOT.style.setProperty('--fairy-hero-lift', liftText);
+        if (fxHost.style.getPropertyValue('--fairy-hero-lift') !== liftText) fxHost.style.setProperty('--fairy-hero-lift', liftText);
       };
       let chatWidthObserver = null;
       let chatWidthObservedBody = null;
@@ -3999,12 +4011,21 @@
       // under html[data-fairy-compact]).
       let centerObserver = null;
       let observedCenter = null;
-      const syncCompact = () => {
+      let compactDecided = false;
+      const syncCompact = (force) => {
+        // While the shell is still mounting the composer card can briefly
+        // measure 680px, flip the compact composition on, then off again a
+        // second later. Each flip re-matches the compact rules against the
+        // whole document (measured ~600ms here). Keep the first decision, which
+        // must exist before the first decorated paint, and re-decide once boot
+        // is over.
+        if (!force && compactDecided && ROOT.getAttribute('data-fairy-perf') === 'boot') return;
         const width = cachedColumnWidth >= 0 ? cachedColumnWidth : (cachedColumnWidth = columnWidth());
         const was = ROOT.hasAttribute('data-fairy-compact');
         // Hysteresis: a scrollbar or a sub-pixel width change at the edge must
         // not flip the whole composition back and forth.
         const compact = compactFor(width, was);
+        compactDecided = true;
         toggleAttrIf(ROOT, 'data-fairy-compact', compact);
         if (was !== compact) {
           if (composerCard) updateRunningFlag(composerCard);
@@ -4012,6 +4033,7 @@
           if (applyPreferredChatWidth) applyPreferredChatWidth();
         }
       };
+      onBootReady = () => syncCompact(true);
 
       // The sidebar and the composer seat are observed directly, so width
       // changes never require polling or a full-document read.
@@ -4478,6 +4500,8 @@
         for (const name of ['--fairy-vvh', '--fairy-keyboard-inset', '--fairy-sidebar-w', '--fairy-hero-lift', '--fairy-eye-shift-x']) {
           ROOT.style.removeProperty(name);
         }
+        const heroFx = document.querySelector('.fairy-hero');
+        if (heroFx) for (const name of ['--fairy-hero-lift', '--fairy-eye-shift-x']) heroFx.style.removeProperty(name);
         document.querySelectorAll('[data-fairy-chat-column]').forEach((node) => node.removeAttribute('data-fairy-chat-column'));
         document.querySelectorAll('.fairy-settings-back, .fairy-recall, .fairy-send-menu, .fairy-timer-pop, .fairy-timer-bar, .fairy-toast').forEach((node) => node.remove());
         document.getElementById('fairy-bg')?.remove();
