@@ -47,6 +47,7 @@ function host() {
   const code = sharedCode + hostSource.replace(/^import .*;\n/gm, '').replace(/^export \{[\s\S]*?^\};\n/gm, '').replace(/^export /gm, '');
   vm.runInContext(code + `
     globalThis.api = { snapshot, mutate, readStore, writeStore, collectSessions, overlayLiveSessions,
+      listScanReady,
       prime(rows = []) { scanCache = { at: Date.now(), rows, workspaces: [] }; },
       install(ctx) { installHome(ctx, (_ctx, route) => routes.push(route)); },
     };`, context);
@@ -166,6 +167,57 @@ test('cold scan explicitly reports pending so the client retries promptly', asyn
   const result = await h.snapshot(h.ctx);
   assert.equal(result.pending, true);
   assert.equal(result.scanAt, 0);
+});
+
+test('cold scan starts when the sidebar list has rows instead of after a fixed delay', () => {
+  const h = host();
+  const mark = Symbol.for('fairy-skin.list-accel.v2');
+  let coldAgeMs = null;
+  const proto = { [mark]: { stats: () => ({ coldAgeMs }) } };
+  h.services.sessionController = { listState: Object.create(proto) };
+  assert.equal(h.listScanReady(h.ctx), false, 'no rows yet: keep waiting');
+  coldAgeMs = 25;
+  assert.equal(h.listScanReady(h.ctx), true, 'the shell finished its first scan');
+  delete h.services.sessionController;
+  assert.equal(h.listScanReady(h.ctx), false, 'hosts without list acceleration use the bounded delay');
+});
+
+test('cold-scan gate opens at the first ready poll and never exceeds six seconds', async () => {
+  const source = readFileSync(path.join(root, 'lib/home.js'), 'utf8');
+  const constantsStart = source.indexOf('const COLD_SCAN_DELAY_MS');
+  const constantsEnd = source.indexOf('/** Bumped whenever the cached row shape changes');
+  const gateStart = source.indexOf('function listScanReady');
+  const gateEnd = source.indexOf('/**\n * The session scan is the only expensive part');
+  assert.ok(constantsStart >= 0 && constantsEnd > constantsStart, 'cold-scan constant boundaries');
+  assert.ok(gateStart >= 0 && gateEnd > gateStart, 'cold-scan gate source boundaries');
+  const gateSource = source.slice(constantsStart, constantsEnd) + source.slice(gateStart, gateEnd);
+  const run = async (readyAt) => {
+    let now = 0;
+    const timers = [];
+    const context = vm.createContext({
+      Date: { now: () => now },
+      Symbol,
+      setTimeout(fn, ms) { const timer = { at: now + ms, fn }; timers.push(timer); return { unref() {} }; },
+      service: (ctx, name) => ctx.get(name),
+    });
+    vm.runInContext(gateSource + '\nglobalThis.wait = waitForListScan;', context);
+    const mark = Symbol.for('fairy-skin.list-accel.v2');
+    const ctx = { get: () => ({ listState: Object.create({ [mark]: { stats: () => ({ coldAgeMs: now >= readyAt ? 1 : null }) } }) }) };
+    let resolvedAt = -1;
+    const pending = context.wait(ctx).then(() => { resolvedAt = now; });
+    while (resolvedAt < 0) {
+      timers.sort((a, b) => a.at - b.at);
+      const timer = timers.shift();
+      assert.ok(timer, 'the gate must schedule another poll');
+      now = timer.at;
+      timer.fn();
+      await Promise.resolve();
+    }
+    await pending;
+    return resolvedAt;
+  };
+  assert.equal(await run(500), 500, 'ready sidebar rows start the scan at the next poll');
+  assert.equal(await run(Number.POSITIVE_INFINITY), 6000, 'hosts without a ready signal keep the six-second ceiling');
 });
 
 test('home normalization preserves durable Feishu outbox ids and calendar ownership', () => {

@@ -72,7 +72,7 @@ class Node {
       return m ? this.hasAttribute(m[1]) && (m[2] === undefined || this.getAttribute(m[1]) === m[2]) : this.tagName.toLowerCase() === s;
     }));
   }
-  closest(s) { for (let p = this; p; p = p.parentElement) if (p.matches(s)) return p; return null; }
+  closest(s) { this.closestCalls = (this.closestCalls || 0) + 1; for (let p = this; p; p = p.parentElement) if (p.matches(s)) return p; return null; }
   contains(n) { for (let p = n; p; p = p.parentElement) if (p === this) return true; return false; }
   querySelectorAll(s) { return this.children.flatMap((n) => [...(n.matches(s) ? [n] : []), ...n.querySelectorAll(s)]); }
   querySelector(s) { return this.querySelectorAll(s)[0] || null; }
@@ -118,6 +118,106 @@ await test('100 editor commits do zero structural/value passes', () => {
   for (let i = 0; i < 100; i++) { s.observe([mutation(s.input, [textNode(s.input)])]); s.t.flush(); }
   metrics.editorCommits = { ...s.counts };
   assert.equal(s.counts.structure, 0); assert.equal(s.counts.values, 0); assert.equal(s.counts.input, 100);
+});
+await test('1,000 streamed transcript mutations use one ancestor lookup each and queue no shell work', () => {
+  const s = shellObserver();
+  s.message.closestCalls = 0;
+  const records = Array.from({ length: 1000 }, () => mutation(s.message, [textNode(s.message)]));
+  s.observe(records);
+  metrics.streamedMutations = { records: records.length, targetAncestorLookups: s.message.closestCalls, ...s.counts };
+  assert.equal(s.message.closestCalls, 1000, 'chat-flow is checked before Fairy decoration ownership');
+  assert.equal(s.counts.structure, 0);
+  assert.equal(s.counts.values, 0);
+  assert.equal(s.counts.input, 0);
+});
+function composerFitHarness(contentHeight) {
+  const events = [];
+  const attrs = new Map();
+  let contentSize = contentHeight;
+  const style = () => {
+    const values = new Map();
+    return {
+      getPropertyValue: (key) => values.get(key) || '',
+      setProperty(key, value) { events.push('write:style'); values.set(key, value); },
+      removeProperty: (key) => values.delete(key),
+    };
+  };
+  const editor = {
+    get scrollHeight() { events.push('read:editorScroll'); return contentSize; },
+    getBoundingClientRect() { events.push('read:editorRect'); return { height: contentSize }; },
+  };
+  const inputStyle = style();
+  const input = {
+    isConnected: true, style: inputStyle,
+    getBoundingClientRect() {
+      events.push('read:inputRect');
+      return { height: Number.parseFloat(inputStyle.getPropertyValue('--fairy-input-h')) || 52 };
+    },
+    querySelector: () => editor,
+    hasAttribute: (key) => attrs.has(key),
+    getAttribute: (key) => attrs.get(key) ?? null,
+    setAttribute(key, value) { events.push('write:attr'); attrs.set(key, value); },
+    removeAttribute(key) { events.push('write:attr'); attrs.delete(key); },
+    get scrollHeight() { events.push('read:inputScroll'); return contentSize + 12; },
+    get clientHeight() { events.push('read:inputClient'); return this.getBoundingClientRect().height; },
+  };
+  const cardStyle = style();
+  const card = {
+    style: cardStyle,
+    hasAttribute: (key) => attrs.has(key),
+    getAttribute: (key) => attrs.get(key) ?? null,
+    setAttribute(key, value) { events.push('write:attr'); attrs.set(key, value); },
+    removeAttribute(key) { events.push('write:attr'); attrs.delete(key); },
+  };
+  const context = vm.createContext({
+    coarsePointer: () => false,
+    window: { innerWidth: 1000, innerHeight: 800 },
+    inputScroll: input, card, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    fitText: null, fitViewport: '', fitManual: null, fitExpanded: null, fitPad: -1,
+    fitPadViewport: '', lastHeight: 0, expanded: false,
+    getComputedStyle: () => ({ paddingTop: '6px', paddingBottom: '6px' }),
+    toggleAttrIf(node, key, enabled) {
+      if (node.hasAttribute(key) === Boolean(enabled)) return;
+      enabled ? node.setAttribute(key, '') : node.removeAttribute(key);
+    },
+    setAttrIf(node, key, value) { if (node.getAttribute(key) !== value) node.setAttribute(key, value); },
+  });
+  const start = source.indexOf('          const coarseWide =');
+  const end = source.indexOf('          const toggleExpanded =', start);
+  assert.ok(start >= 0 && end > start, 'composer fit source boundaries');
+  vm.runInContext(source.slice(start, end) + '\nglobalThis.fit = syncFit;', context);
+  return { context, events, input, attrs, setContentSize(value) { contentSize = value; } };
+}
+await test('Composer auto-fit has no layout reads after a height write', () => {
+  for (const [label, size] of [['short', 160], ['large', 12000]]) {
+    const h = composerFitHarness(size);
+    const text = 'x'.repeat(size);
+    const changed = h.context.fit(text);
+    const firstWrite = h.events.findIndex((event) => event.startsWith('write:'));
+    const layoutRead = (event) => event.startsWith('read:');
+    const reads = h.events.filter(layoutRead).length;
+    metrics['composerFit_' + label] = { layoutReads: reads, height: h.input.style.getPropertyValue('--fairy-input-h') };
+    assert.equal(changed, true);
+    assert.ok(firstWrite >= 0);
+    assert.equal(h.events.slice(firstWrite).some(layoutRead), false, 'fit completes every geometry read before writes');
+    assert.equal(reads, 3, 'one container and two editor measurements determine the fit');
+    if (label === 'short') assert.equal(h.attrs.get('data-fairy-overflow'), undefined);
+    else assert.equal(h.attrs.get('data-fairy-overflow'), 'max', 'large content hits the cap and reports overflow');
+  }
+});
+await test('Composer fit short-circuits unchanged text and still checks manual overflow before writes', () => {
+  const h = composerFitHarness(120);
+  assert.equal(h.context.fit('draft'), true);
+  const before = h.events.length;
+  assert.equal(h.context.fit('draft'), false);
+  assert.equal(h.events.length, before, 'same text and viewport reuse the prior fit result');
+  h.input.setAttribute('data-fairy-manual-h', '');
+  h.setContentSize(300);
+  h.events.length = 0;
+  h.context.fit('manual draft');
+  const firstWrite = h.events.findIndex((event) => event.startsWith('write:'));
+  assert.equal(h.events.slice(firstWrite).some((event) => event.startsWith('read:')), false,
+    'manual overflow measurements happen before attribute publication');
 });
 await test('100 Fairy label commits never feed their own decoration loop', () => {
   const s = shellObserver();
@@ -279,7 +379,8 @@ await test('Width grips need the host edge budget around the dialog', () => {
 await test('Lazy popovers and send proxy are removed when the composer is cleared', () => {
   const card = new Node(), left = new Node({ parent: card }), right = new Node({ parent: card });
   const send = new Node({ cls: 'fairy-send', parent: card });
-  const c = hostContext({ card, left, right, ctxPop: null, modelPop: null, mobileThinkPop: null,
+  const c = hostContext({ card, left, right, ctxPop: null, modelPop: null, mobileThinkPop: null, inputGripFrame: 0,
+    window: { cancelAnimationFrame() {} },
     document: { querySelectorAll: () => [] }, closeFairyPopovers() {}, reasoningUnsubscribe: null, reasoningDirectory: null,
     COMPOSER_ATTR: 'data-fairy-composer', inputs: {}, placeInputGrip: () => {}, placeHeightChip: () => {}, syncHeightAffordance: () => {},
   });

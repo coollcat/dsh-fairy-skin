@@ -149,9 +149,9 @@
 | `progress` | number \| null | 有树为 0–100 实测；无树为 null |
 | `percent` | number | `progress` 整数；null 时按 running 0 / finished 100 |
 
-- 扫描缓存 TTL 300s；每次请求刷新 running 标志；客户端运行中 10s、否则 30s 轮询。
+- 扫描缓存 TTL 1800s；每次请求刷新 running 标志；客户端运行中 10s、否则 30s 轮询。
 - 首页、待办页、首页设置共享在途 GET；写入串行，较早的 GET 不得覆盖写入后的状态，组件卸载后不得应用晚响应。
-- 冷扫描未完成明确返回 `pending:true`，首页保留骨架并每 3s 重试；待办页仍可使用已读取的待办，不将暂时空扫描当成最终空态。
+- 冷扫描未完成明确返回 `pending:true`，首页保留骨架并每 3s 重试；待办页仍可使用已读取的待办，不将暂时空扫描当成最终空态。冷缓存下宿主等侧栏列表首轮扫描完成即开扫，最多等 6s，不再固定空等 6s。
 - 缓存外的新会话及缓存内活跃行通过 live overlay 更新（`agents.list()`、宿主投影、`sessionPersistence`、`sessionTitle`）；按 id 去重，刷新日志、标题与任务树。单轮 stat 并发不超过 8。
 - 全库扫描只枚举一次会话；日志头缓存缺少 size 时，仅对最终选中行补 stat，不再次枚举全库。异步工作结束后才读取一次首页持久数据供快照合成。
 - 设置键见 `SETTINGS_SPEC`（`lib/index.js`）：`enabled`、`restoreManySessions`、`passiveSessionOpen`、`motion`、`eye`、`wave`、`grain`、`grid`、`optimizeProvider/Model`、`mapProvider/TimeoutMs/MaxQps`、`hiddenPlugins`、`chatWidth/Px`、`composerWidth`。

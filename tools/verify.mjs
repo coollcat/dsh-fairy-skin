@@ -1146,10 +1146,12 @@ await test('GenUI host is vendored and panel contract is inline-only', () => {
   assert.match(genuiBridgeSource, /from '\.\/genui-host\.js'/);
   assert.match(genuiBuildSource, /panelRenderOld/);
   assert.match(genuiBuildSource, /sidechatPanelSkipOld/);
-  // React 19 Host (DSH 0.2.3-alpha.3): the vendored react-dom 18 must never be
-  // instantiated, or the whole GenUI module fails to materialise.
-  assert.match(genuiBuildSource, /reactDomModuleOld/);
-  assert.match(builtClientSource, /ps=u\(\(t=>\{t\.exports=e\("react-dom"\);return;/);
+  // GenUI uses the Host's ReactDOM instance; the unused vendored ReactDOM 18
+  // module is pruned rather than shipped as unreachable bundle weight.
+  assert.match(genuiBuildSource, /reactDomModuleStart/);
+  assert.match(genuiBuildSource, /reactDomModuleEnd/);
+  assert.match(builtClientSource, /ps=u\(\(t=>\{t\.exports=e\("react-dom"\);return\}\)\),ms=/);
+  assert.doesNotMatch(builtClientSource, /@license React\s+\* react-dom\.production\.min\.js/);
   assert.match(builtClientSource, /function dS\(e,t,n\)\{let r=lS\(e,n\);return r===null\?null:uS\(t,n,r\)\}/);
   assert.doesNotMatch(builtClientSource, /if\(l===null\|\|l\.panel===!0\)continue;/);
   const skill = fs.readFileSync(path.join(root, 'vendor/genui/SKILL.md'), 'utf8');
@@ -1443,9 +1445,9 @@ await test('Every todo add entry point shares one accessible portal composer', (
 
 await test('Todo page and composer keep touch actions inside the phone gutter', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
-  // The agenda page owns the phone recipe now; the old grouped-list classes
-  // (`fairy-todos-item`, `fairy-todos-filters`, …) are gone.
-  assert.match(css, /\.fairy-todos-page \{[\s\S]{0,220}safe-area-inset-bottom/);
+  // The agenda owns scrolling and compact layout; the dialog owns the phone
+  // safe-area gutter and touch-sized form controls.
+  assert.match(css, /\.fairy-ag \{[^}]*height: 100%; overflow-y: auto/);
   assert.match(css, /\.fairy-todo-dialog \{[^}]*max-height: 92dvh/);
   assert.match(css, /\.fairy-todo-field > select,[\s\S]{0,420}min-height: 44px/);
   assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todo-cancel, html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todo-submit \{[^}]*min-height: 46px/);
@@ -1453,7 +1455,7 @@ await test('Todo page and composer keep touch actions inside the phone gutter', 
   assert.match(css, /\.fairy-ag-filters button \{ height: 44px/);
   assert.match(css, /\.fairy-ag-row \{ min-height: 44px/);
   assert.match(css, /\.fairy-ag-del \{ opacity: 1; width: 44px; height: 44px/);
-  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-todos-page/);
+  assert.match(css, /html\[data-fairy-compact\]\[data-fairy-skin="on"\] \.fairy-ag \{ padding: 14px 14px 20px; gap: 12px; \}/);
   assert.match(source, /'aria-label': '待办内容'/);
   assert.match(source, /'aria-label': '截止日期'/);
   assert.match(source, /'aria-label': '待办归属工作区'/);
@@ -1467,6 +1469,18 @@ await test('Todo page and composer keep touch actions inside the phone gutter', 
   assert.match(source, /done: !!item\.done, owned: calendarOwned\(item\)/);
   assert.match(css, /\.fairy-ag-history > summary/);
   assert.match(css, /\.fairy-ag-owned \{/);
+  const retiredSelectors = [
+    'fairy-ag-bad', 'fairy-ag-cap', 'fairy-ag-chip', 'fairy-ag-pgroup',
+    'fairy-ag-pipe', 'fairy-ag-pipes', 'fairy-ag-pname', 'fairy-ag-stream',
+    'fairy-ag-yearhead', 'fairy-map-modes', 'fairy-home-notree',
+    'fairy-todos-empty', 'fairy-todos-page',
+  ];
+  for (const selector of retiredSelectors) {
+    assert.doesNotMatch(source, new RegExp(selector), `${selector} has no active renderer`);
+    assert.doesNotMatch(css, new RegExp(`\\.${selector}(?:\\b|[^\\w-])`), `${selector} has no stylesheet rule`);
+  }
+  assert.match(css, /\.fairy-chat-resizer-left \{ left: -18px !important;/, 'dynamic left resizer class remains styled');
+  assert.match(css, /\.fairy-map-scale \{/, 'build-injected map scale remains styled');
   assert.match(source, /if \(filter === 'nodate'\) return !row\.due;/);
   assert.match(source, /待办状态更新失败，请重试/);
   assert.match(source, /待办删除失败，请重试/);

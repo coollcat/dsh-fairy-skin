@@ -1306,6 +1306,14 @@
       let placeInputGrip = null;
       let placeHeightChip = null;
       let syncHeightAffordance = null;
+      let inputGripFrame = 0;
+      const scheduleInputGrip = () => {
+        if (inputGripFrame || !placeInputGrip) return;
+        inputGripFrame = window.requestAnimationFrame(() => {
+          inputGripFrame = 0;
+          placeInputGrip?.();
+        });
+      };
       let thinkManualUntil = 0;
       let cachedModeLabel = (() => { try { return window.localStorage.getItem('dsh-fairy-mode-label') || ''; } catch (error) { return ''; } })();
       let sendToastTimer = 0;
@@ -3158,8 +3166,9 @@
               const cs = getComputedStyle(inputScroll);
               fitPad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
             }
-            const wanted = Math.min(max, Math.max(52, Math.ceil(editorContent + fitPad)));
-            return { wanted, max };
+            const contentHeight = editorContent + fitPad;
+            const wanted = Math.min(max, Math.max(52, Math.ceil(contentHeight)));
+            return { wanted, max, contentHeight };
           };
           const setHeight = (height, opts) => {
             const options = opts || {};
@@ -3195,22 +3204,29 @@
             if (!inputScroll.isConnected) return;
             const manual = inputScroll.hasAttribute('data-fairy-manual-h');
             const viewport = window.innerWidth + 'x' + window.innerHeight;
-            if (rawText === fitText && viewport === fitViewport && manual === fitManual && expanded === fitExpanded) return;
+            if (rawText === fitText && viewport === fitViewport && manual === fitManual && expanded === fitExpanded) return false;
             fitText = rawText; fitViewport = viewport; fitManual = manual; fitExpanded = expanded;
             if (manual) {
               toggleAttrIf(card, 'data-fairy-overflow', inputScroll.scrollHeight > inputScroll.clientHeight + 6);
-              return;
+              return false;
             }
-            const { wanted, max } = fitHeight();
             const current = Math.round(inputScroll.getBoundingClientRect().height);
+            const { wanted, max, contentHeight } = fitHeight();
+            let fitted = current;
             if (wanted > current + 4 && wanted > lastHeight + 4) {
               setHeight(wanted, {});
+              fitted = Math.round(wanted);
             } else if (!expanded && wanted + 4 < current && inputScroll.getAttribute('data-fairy-autoh')) {
               setHeight(wanted, {});
+              fitted = Math.round(wanted);
             }
-            const overflowing = inputScroll.scrollHeight > inputScroll.clientHeight + 6;
+            // Predict overflow from the same pre-write content measurement.
+            // Reading scrollHeight/clientHeight after setHeight forced a second
+            // synchronous layout on every keystroke that crossed a fit boundary.
+            const overflowing = contentHeight > fitted + 6;
             toggleAttrIf(card, 'data-fairy-overflow', overflowing);
             if (overflowing && lastHeight >= max - 2) setAttrIf(card, 'data-fairy-overflow', 'max');
+            return fitted !== current;
           };
           const toggleExpanded = () => {
             if (!expanded) {
@@ -3274,12 +3290,13 @@
           };
           syncHeightAffordance = (rawText) => {
             if (!heightChip.isConnected) return;
-            syncFit(rawText || '');
+            const heightChanged = syncFit(rawText || '');
             const long = (rawText || '').length >= 96;
             const overflow = card.getAttribute('data-fairy-overflow');
             const show = long || overflow;
             if (show) heightChip.setAttribute('data-show', '1'); else heightChip.removeAttribute('data-show');
             if (expanded) heightChip.setAttribute('data-expanded', '1');
+            return heightChanged;
           };
           placeInputGrip = () => {
             if (!grip.isConnected) return;
@@ -3308,6 +3325,7 @@
         if (!wings) return;
         reasoningUnsubscribe?.(); reasoningUnsubscribe = null; reasoningDirectory = null;
         const oldCard = wings.card;
+        if (inputGripFrame) { window.cancelAnimationFrame(inputGripFrame); inputGripFrame = 0; }
         wings.left.remove(); wings.right.remove(); oldCard.querySelectorAll('.fairy-mobile-chips,.fairy-mobile-row,.fairy-input-grip,.fairy-send').forEach(n=>n.remove());
         wings.ctxPop?.remove(); wings.modelPop?.remove(); wings.mobileThinkPop?.remove();
         document.querySelectorAll('.fairy-height-chip, .fairy-mthink-pop').forEach((node)=>node.remove());
@@ -3748,14 +3766,15 @@
         for (const key of Object.keys(lastValues)) lastValues[key] = null;
       };
 
-      const syncComposerInput = () => {
+      const syncComposerInput = (placeGrip = false) => {
         const card = composerCard;
         if (!card || !card.isConnected) return;
         const input = card.querySelector('[data-composer-input]');
         if (!input) return;
         const rawText = composerInputText(input);
-        if (syncHeightAffordance) syncHeightAffordance(rawText);
-        if (placeInputGrip) placeInputGrip();
+        const heightChanged = syncHeightAffordance?.(rawText) === true;
+        if (heightChanged) scheduleInputGrip();
+        else if (placeGrip && placeInputGrip) placeInputGrip();
         return input;
       };
 
@@ -4189,13 +4208,14 @@
         if (timersDisposed || viewportFrame) return;
         viewportFrame = window.requestAnimationFrame(() => {
           viewportFrame = 0;
-          syncComposerInput();
-          if (placeInputGrip) placeInputGrip();
+          syncComposerInput(true);
         });
       };
       track(() => {
         if (inputFrame) window.cancelAnimationFrame(inputFrame);
         if (viewportFrame) window.cancelAnimationFrame(viewportFrame);
+        if (inputGripFrame) window.cancelAnimationFrame(inputGripFrame);
+        inputGripFrame = 0;
         if (valuesFrame) window.cancelAnimationFrame(valuesFrame);
         if (structureFrame) window.cancelAnimationFrame(structureFrame);
         if (sidebarObserver) sidebarObserver.disconnect();
@@ -4233,7 +4253,11 @@
         if (timersDisposed) return;
         for (const record of records) {
           const target = elementOf(record.target);
-          if (!target || fairyOwns(target)) continue;
+          if (!target) continue;
+          // Streamed transcript descendants are intentionally invisible to the
+          // shell sync observer; skip them before the Fairy-decoration walk.
+          if (target.closest('[data-chat-flow]')) continue;
+          if (fairyOwns(target)) continue;
           if (record.type === 'attributes') {
             if (record.attributeName === 'data-conversation-session') { structural = true; relevant = true; }
             // The right panel can open as an overlay without resizing the
@@ -4248,7 +4272,6 @@
             if (target === ROOT || target === document.body || inChrome(target)) relevant = true;
             continue;
           }
-          if (target.closest('[data-chat-flow]')) continue;
           if (target.closest('[data-composer-input]')) { inputChanged = true; continue; }
           const changed = [...record.addedNodes, ...record.removedNodes].filter((node) => !fairyOwns(node));
           if (changed.some((node) => containsMatch(node, shellBoundaries))) structural = true;

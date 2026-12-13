@@ -481,21 +481,26 @@ if (!genuiClient.includes(radarPatchOld)) {
 }
 genuiClient = genuiClient.split(radarPatchOld).join(radarPatchNew);
 
-// 3) React 19 Host. The upstream bundle inlines a react-dom 18 copy for
-//    createPortal / flushSync and initialises it eagerly; that copy reads
-//    React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED, which React 19
-//    (DSH 0.2.3-alpha.3 ships 19.3.1) no longer exposes, so the whole module
-//    threw during materialisation: no fences, no render_ui tool view, no map
-//    cards. Redirect that module body to the Host's react-dom (same
-//    createPortal/flushSync contract, same React instance); the vendored 18
-//    code that follows the early return stays dead but lazy, so an older
-//    React 18 Host is unaffected.
-const reactDomModuleOld = 'ps=u((t=>{';
-const reactDomModuleNew = 'ps=u((t=>{t.exports=e("react-dom");return;';
-if (genuiClient.split(reactDomModuleOld).length - 1 !== 1) {
-  failBuild(['[build] GenUI react-dom module patch target changed; update the asserted patch.']);
+// 3) ReactDOM is required from the Host module table above, not from GenUI's
+//    vendored React 18 copy. The old code reads React.__SECRET_INTERNALS...,
+//    which is absent in the React 19 Host and used to abort the entire GenUI
+//    module. Replacing only its first statements left the full ~125 KB module
+//    dead in every client download. Remove exactly the uniquely anchored module
+//    body while retaining a lazy alias that resolves the Host's ReactDOM.
+const reactDomModuleStart = 'ps=u((t=>{';
+const reactDomModuleEnd = '})),ms=';
+if (genuiClient.split(reactDomModuleStart).length - 1 !== 1
+  || genuiClient.split(reactDomModuleEnd).length - 1 !== 1) {
+  failBuild(['[build] GenUI ReactDOM module boundary changed; update the asserted dead-module removal.']);
 }
-genuiClient = genuiClient.replace(reactDomModuleOld, reactDomModuleNew);
+const reactDomStart = genuiClient.indexOf(reactDomModuleStart);
+const reactDomEnd = genuiClient.indexOf(reactDomModuleEnd, reactDomStart);
+if (reactDomEnd <= reactDomStart) {
+  failBuild(['[build] GenUI ReactDOM module end precedes its start; refusing bundle pruning.']);
+}
+genuiClient = genuiClient.slice(0, reactDomStart)
+  + 'ps=u((t=>{t.exports=e("react-dom");return})),'
+  + genuiClient.slice(reactDomEnd + reactDomModuleEnd.length - 3);
 
 // 4) Fairy image extension: inline `svg` / `html`. SVG reuses the vendored
 // sanitising data-URL path already used by the `svg` component; HTML is
