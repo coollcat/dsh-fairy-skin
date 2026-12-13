@@ -79,6 +79,10 @@ Fairy 内置 GenUI 的 Host、Client、基础/完整 skill 与按需资产，不
 `@changfenhuang/dsh-genui`。新会话会收到主动使用要求：比较、指标、流程、路线、地图等适合结构化
 表达时，先加载 `genui` skill，再使用正文 `dsh-ui` 围栏或 `render_ui` 工具。
 
+要把代码、文档、日志或数据画成图时加载 `fairy-diagram` skill：先抽实体和关系，再按语义选
+`diagram` / `mermaid` / `chart` / `timeline`，并强制先 `validate_dsh_ui` 再发围栏。它是
+model-invocable 的，不需要用户手动点名。
+
 Fairy 不恢复输入框上方的胶囊面板；遗留 `panel:true` 会降级为正文内联渲染，避免模型输出后界面消失。
 
 `image` 除 `src` 外还接受 `svg` / `html` 内联源码（各 ≤12000 字符，至少填一项）：`svg` 经原有 DOMParser 净化后转成 data URL 图片，`html` 在禁用脚本的 sandbox iframe 中渲染。转换全在浏览器完成，服务端不做渲染。验收：`node tools/test-image-svg-html.mjs`。

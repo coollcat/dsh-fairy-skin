@@ -7,7 +7,7 @@
 
 ```bash
 node tools/build.mjs                # src/client/ 改动必跑；写 lib/client.js + lib/early.css + lib/maplibre.js
-node tools/verify.mjs               # 65 项静态/VM 回归，秒级
+node tools/verify.mjs               # 67 项静态/VM 回归，秒级
 node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 ```
 
@@ -27,7 +27,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `src/client/skin.css` | 全部皮肤样式，只作用于 `html[data-fairy-skin="on"]` |
 | `tools/parts.mjs` | 客户端拼接顺序（顺序即依赖，不可乱） |
 | `lib/index.js` | 宿主插件入口：设置、路由、余额、地图配置、GenUI 安装 |
-| `lib/genui-bridge.js` | 内置 GenUI Host 桥：系统提示、工具、skills 与兼容资产路由 |
+| `lib/genui-bridge.js` | 内置 GenUI Host 桥：系统提示、工具、skills（`genui-full` / `fairy-map` / `fairy-diagram`）与兼容资产路由；图分析 skill 正文在 `skills/fairy-diagram/SKILL.md` |
 | `lib/genui-host.js` | 构建生成的 GenUI Host（含 Fairy 内联图补丁）；上游原件在 `vendor/genui/` |
 | `lib/feishu.js` | 飞书多维表双向镜像、`todos.ics` 导出与 `/feishu-sync` 路由 |
 | `lib/session-manager-client.js` | 构建产物：vendored 会话/工作区页面客户端（immutable 长缓存） |
@@ -87,20 +87,20 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | 附件、命令、权限、工作区菜单、STOP | 原生按钮及会话动作，Fairy 映射可见入口 | 用户点击才委托原生动作；菜单只绑定本次触发器，保留 STOP 原生优先路径 |
 | 提示词优化与撤销 | 当前草稿 → `/optimize-prompt` → 宿主 LLM；模型解析在宿主 | 明确点击；通过宿主 `setDraft` 写回，撤销监听所属编辑器，不用全局 input/600ms 轮询 |
 | 延时发送与撤回消息 | 延时项为本标签页 sessionStorage；撤回以宿主 `inbox` 投影为准 | 到期发送固定文本到原会话；pending 行存在且气泡在流里时才显示撤回，由 inbox 订阅、发送后短探测与心跳重算，不另开轮询 |
-| 主题、窄列、键盘、拖动布局 | 宿主主题、可见列/composer 的实际几何、visualViewport | 主题事件、ResizeObserver、视口和少数布局按钮；普通消息/待办点击不触发整套值与结构扫描 |
+| 主题、窄列、键盘、拖动布局 | 宿主主题、可见列/composer 的实际几何、visualViewport | 主题事件、ResizeObserver、视口和少数布局按钮；观察器回调按帧合并、只处理相关变动；普通消息/待办点击不触发整套值与结构扫描 |
 | 地图与底图切换 | 宿主地图工具返回的数据 + GenUI；底图为两个封闭高德配置 | fence 挂载突发共享一帧及两次有界重试，切换底图只更新 GenUI 配置；不保留不存在的 overlay/WGS84 样式分支。右侧栏地图标签页复用同一资产，搜索/路线只经宿主路由，Key 不下发浏览器；对话卡片通过「侧栏」按钮与 `fairy:map-focus` 事件单向联动 |
 
 ### 必要成本与回归边界
 
 保留会话列表缓存与被动打开，是为了避免浏览历史对话时逐个常驻 Agent。保留首页低频轮询，是为了获取其他会话和设备的输出；保留可见 pending 消息的检查，是为了确认 Agent 是否已领取。流式文本、皮肤自己写标签和普通点击不能作为结构重建的信号，投影值变化也不能触发重建。
 
-`tools/test-home-performance.mjs` 用真实 handler/请求函数和隔离 I/O 计数：36 行已读全部为 **1 请求、1 快照、2 次 store 读、1 次写**；稳定 GET 为 1 次读，轻量 seen 为 1 次读、0 次快照，同游标为 0 次写。`tools/test-shell-performance.mjs --baseline` 可对比 Git HEAD 与工作区：100 次输入/皮肤标签/消息 phase 不应产生结构重建；100 次同模式绘制只落盘一次，100 次宽度协调只创建一个 ResizeObserver。`tools/test-client-data.mjs` 限定 100 个 fence 同时挂载为 3 次地图查询，并验证设置串行、失败重试与晚响应。这里计量的是工作次数，不代表真实浏览器帧率或端到端耗时。
+`tools/test-home-performance.mjs` 用真实 handler/请求函数和隔离 I/O 计数：36 行已读全部为 **1 请求、1 快照、2 次 store 读、1 次写**；稳定 GET 为 1 次读，轻量 seen 为 1 次读、0 次快照，同游标为 0 次写。`tools/test-shell-performance.mjs --baseline` 可对比 Git HEAD 与工作区：100 次输入/皮肤标签/消息 phase 不应产生结构重建；输入高度自适配按视口缓存 padding，列宽由 ResizeObserver 缓存，值同步不每帧强读布局；图表观察器只在触及图表节点的变动时扫描；100 次同模式绘制只落盘一次，100 次宽度协调只创建一个 ResizeObserver。`tools/test-client-data.mjs` 限定 100 个 fence 同时挂载为 3 次地图查询，并验证设置串行、失败重试与晚响应。这里计量的是工作次数，不代表真实浏览器帧率或端到端耗时。
 
 ## 4. 硬约定
 
 1. **CSS 只认根标记**：所有规则挂在 `html[data-fairy-skin="on"]`（窄列另加 `data-fairy-compact`）。手机构图**只认** `html[data-fairy-compact]`，不要再写 `@media (max-width: 600px)` 布局块：媒体查询问的是窗口，compact 问的是列宽，两套写法必然在「宽窗口 + 窄列」下分叉。compact 选择器自带一个属性（非 `html` 开头的选择器再加一层 `html[data-fairy-compact]` 前缀），特异性高于同选择器的普通规则，所以就地写也能覆盖；要改某条 phone 规则，直接改那条 compact 规则，别另起一段尾部覆盖。
 2. **composer 只装饰可见主卡**：`data-fairy-composer` 只打在真实主输入卡；`data-fairy-composer-root` / 嵌入会话不装饰，飞书/子代理聊天不会长出第二套翅膀。
-3. **首帧前完成测量**：首页 `fit()` 用 `useLayoutEffect`，在 paint 前写入限高；加载骨架也挂同一个 `ref`。只观察看板根、composer 与窗口 resize，**不要**观察 `document.body` 的子树：任何 toast/流式 token 都会触发一次布局读+样式写，元素就会「自己抖一下」。值不变时不写；数据到达后补两次 settle 测量（160/700ms）以接住 composer 的落位。
+3. **首帧前完成测量**：首页 `fit()` 用 `useLayoutEffect`，在 paint 前写入限高；加载骨架也挂同一个 `ref`。只观察看板根、composer 与窗口 resize，**不要**观察 `document.body` 的子树：任何 toast/流式 token 都会触发一次布局读+样式写，元素就会「自己抖一下」。值不变时不写；数据到达后补两次 settle 测量（160/700ms）以接住 composer 的落位。样式变量只写消费它的子树（`--fairy-hero-lift` / `--fairy-eye-shift-x` 写 `.fairy-hero`）：写 `<html>` 会让整份文档失效重算。启动完成（`data-fairy-perf="ready"`）前沿用首个 compact 判定，避免输入卡瞬时宽度造成开-关反复。
 4. **看板限高公式**：`height = max(0, composerTop - boardTop - 14)`；单列让根滚动；双列右列整体限高（用自己的 `top`，因为 compact 下两列是上下叠的），左列只给 `.fairy-home-sessions` 限高（`height - 表头 - 8`），表头保持固定。compact 单列时由看板自己滚动，不再给两列写列高。
 5. **撤回在动作行里**：pending 气泡 = 当前主会话 `[data-chat-flow]` 内的 `[data-pending-steering]` 或 `[data-submission-echo]`，动作行 = 该气泡的 `[data-clock="start"]`；按归一化文案与 `inbox` 行匹配，把 `.fairy-recall` 追加在复制按钮之后。没有 `position:fixed`、没有坐标计算，也没有本标签页的 seen 基线：宿主投影里还有这一行就显示，被领取就移除，换设备打开同一会话结果一致。带 image/file 块的队列行不提供撤回。
 6. **已读游标只有一份**：`lib/shared/read-cursor.js`（宿主 import，客户端由构建内联）里的 `logIsNewer` 先比 size，size 为 0 视为未知只比 ms；`ackVersion` 必须 `ms = max(now, log.ms)` 前推；`versionKey` 用 size 做去重键。不要在任何一端另写一份比较，也不要用「等于旧值」的方式确认已读。
@@ -130,7 +130,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 自动（每次 build 后至少跑前两项）：
 
 ```bash
-node tools/verify.mjs                  # 65 项：调度、STOP、面板、召回、样式 token、侧栏单滚动、首帧接管、设置、飞书契约
+node tools/verify.mjs                  # 67 项：调度、STOP、面板、召回、样式 token、侧栏单滚动、首帧接管、设置、飞书契约
 node tools/test-home-workspaces.mjs    # 29 项：真实工作区、空工作区、overlay、去重、legacy size:0、session-version、组百分比口径、个人行语义、origin 防伪
 node tools/test-feishu-calendar.mjs    # 28 项：OAuth、显式同步、冲突、并发写、任务导入与回写
 node tools/test-home-performance.mjs   # 请求合并、精确批量已读、单读快照、冷扫描、活跃行更新
@@ -205,4 +205,4 @@ node tools/bench-list.mjs              # 列表耗时（可选）
 - `docs/` 只保留本文件与 `REQUIREMENTS.md`（另有 `screenshots/` 视觉基线）。
 - 需求变更改 REQUIREMENTS 的对应 R 段与验收；实现/路由/排障改本文件。
 - 不写轮次流水账（git 历史里已有）；只写**现在成立**的约定与判据。
-- 数字（65 项、29 项等）与代码同步：改测试后同时更新 §5 与 REQUIREMENTS §3。
+- 数字（67 项、29 项等）与代码同步：改测试后同时更新 §5 与 REQUIREMENTS §3。
