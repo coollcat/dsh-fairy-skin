@@ -36,8 +36,14 @@ assert.match(source, /cleanups\.forEach\(\(fn\) => fn\(\)\)/);
 
 // Styles are not gated behind html[data-fairy-skin]: GenUI stays on with the skin off.
 assert.match(css, /\.fairy-diagram-stage \{/);
+assert.match(css, /\.fairy-diagram-stage \{[\s\S]{0,260}?max-height: min\(520px, 62vh\);/);
+assert.match(css, /\[data-genui-mermaid-stage\] \[data-genui-mermaid-surface\] \{\n\s+display: flex; align-items: center; justify-content: center;\n\}/);
 assert.match(css, /\.fairy-diagram-has-selection g\.node\[data-fairy-focus=""\] \{ opacity: \.22; \}/);
 assert.match(css, /\.fairy-diagram-zoom\[hidden\], \.fairy-diagram-chip\[hidden\] \{ display: none; \}/);
+// The layout box is pinned to the natural size; the host stylesheet must not win.
+assert.match(source, /svg\.style\.maxWidth = 'none';/);
+assert.match(source, /svg\.style\.maxHeight = 'none';/);
+assert.match(source, /if \(originalStyle === null\) svg\.removeAttribute\('style'\);/);
 
 // Pure helpers, sliced out of the real source (no stubs).
 const helpers = source.slice(
@@ -46,10 +52,30 @@ const helpers = source.slice(
 );
 const context = vm.createContext({});
 vm.runInContext(helpers, context);
-const { fairyDiagramClamp, fairyDiagramNodeKey, fairyDiagramEdgeEnds } = context;
+const { fairyDiagramClamp, fairyDiagramFit, fairyDiagramNaturalSize, fairyDiagramNodeKey, fairyDiagramEdgeEnds } = context;
 
 assert.equal(fairyDiagramClamp(5, 0, 3), 3);
 assert.equal(fairyDiagramClamp(-1, 0, 3), 0);
+
+// Fit: never enlarge past the drawing's own size, shrink to the stage.
+assert.equal(fairyDiagramFit(1100, 520, 374, 66), 1);
+assert.equal(fairyDiagramFit(1100, 520, 1400, 400), 1100 / 1400);
+assert.equal(fairyDiagramFit(1100, 520, 179, 1259), 520 / 1259);
+assert.equal(fairyDiagramFit(0, 520, 179, 1259), 1);
+assert.equal(fairyDiagramFit(1100, 520, 0, 0), 1);
+
+const svgStub = (viewBox, attrs) => ({
+  viewBox: { baseVal: viewBox },
+  getAttribute: (name) => attrs[name] ?? null,
+});
+// Objects cross the vm realm boundary, so compare fields, not prototypes.
+const fromViewBox = fairyDiagramNaturalSize(svgStub({ width: 10, height: 20 }, {}));
+assert.equal(fromViewBox.width, 10);
+assert.equal(fromViewBox.height, 20);
+const fromAttrs = fairyDiagramNaturalSize(svgStub({ width: 0, height: 0 }, { width: '30', height: '40' }));
+assert.equal(fromAttrs.width, 30);
+assert.equal(fromAttrs.height, 40);
+assert.equal(fairyDiagramNaturalSize(svgStub({ width: 0, height: 0 }, {})), null);
 
 const svgId = 'genui-mermaid-0';
 assert.equal(fairyDiagramNodeKey({ id: `${svgId}-flowchart-A-0` }, svgId), 'A');

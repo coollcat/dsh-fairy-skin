@@ -314,6 +314,28 @@ const hostToolSchemasNew = '\t\tconst schemas = tools?.getAll(context.scope) ?? 
 // root argument Desktop passes positionally.
 const hostImportRootOld = '\tconst bin = realpathSync(process.argv[1] || "");\n\tconst installRoot = dirname(dirname(bin));';
 const hostImportRootNew = '\tconst roots = [];\n\tif (process.env.DSH_INSTALL_DIR) roots.push(process.env.DSH_INSTALL_DIR);\n\tif (process.argv[1]) { let current = dirname(realpathSync(process.argv[1])); for (;;) { roots.push(current); const parent = dirname(current); if (parent === current) break; current = parent; } }\n\tfor (const arg of process.argv.slice(1)) { if (arg) roots.push(join(resolve(arg), "node_modules", "@deepseek-ai", "dsh")); }\n\tconst installRoot = roots.find((dir) => { try { return JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name === "@deepseek-ai/dsh"; } catch { return false; } });\n\tif (!installRoot) throw new Error("cannot locate @deepseek-ai/dsh; set DSH_INSTALL_DIR");';
+// Fairy trims duplicate always-on prompt text. The full fence section already
+// states both channels and the panel fallback, and the render_ui tool
+// description carries the tool channel; the extra line only repeats them.
+const hostRenderGuidanceOld = 'const RENDER_UI_TOOL_GUIDANCE = "- Tool channel: render_ui 用于工具结果区域的独立 UI；正文内联用 dsh-ui 围栏。Fairy 只支持这两种通道；不要设置 panel/append，遗留 panel:true 会由 client 降级为 inline。两种通道都能交互并保存状态，按呈现位置选择。";';
+const hostRenderGuidanceNew = 'const RENDER_UI_TOOL_GUIDANCE = "- 通道：render_ui 输出到工具结果区；正文内联用 dsh-ui 围栏。只支持这两种，不要设 panel/append（遗留 panel:true 由 client 降级为 inline）；两者都能交互并保存状态。";';
+const hostFairyDeliveryOld = '\n- Fairy delivery: 只支持正文 inline dsh-ui 围栏与 render_ui 工具；不要设置 panel/append。遗留 panel:true 由 client 降级为 inline，不进入会话面板。';
+const hostFairyDeliveryNew = '';
+// system-prompt/assemble runs for every model request. The bundled `genui`
+// skill is our own SKILL.md, so componentReference() parses the markdown and
+// scans every section only to return the same empty update each time. Cache
+// the result keyed by the loaded skill content.
+const hostRefDeclOld = '\tlet bundledRaw;\n\tctx.systemPrompt.section({';
+const hostRefDeclNew = '\tlet bundledRaw, refCacheRaw, refCacheSkill, refCacheText;\n\tctx.systemPrompt.section({';
+const hostRefComputeOld = '\t\t\t\t\treferenceUpdate = componentReference(bundledRaw ??= readFileSync(bundledSkillPath(), "utf8"), skill.content);';
+const hostRefComputeNew = '\t\t\t\t\tconst refRaw = bundledRaw ??= readFileSync(bundledSkillPath(), "utf8");\n\t\t\t\t\tif (refCacheRaw !== refRaw) { refCacheRaw = refRaw; refCacheSkill = void 0; refCacheText = ""; }\n\t\t\t\t\tif (refCacheSkill !== skill.content) { refCacheSkill = skill.content; refCacheText = componentReference(refRaw, skill.content); }\n\t\t\t\t\treferenceUpdate = refCacheText;';
+// Tool descriptions are injected on every request. Trim the render_ui
+// paragraph that repeats the fence section and the validate_dsh_ui wording
+// that repeats the repair protocol already stated in the same string.
+const hostRenderDescriptionOld = 'Use it for a standalone UI in the tool result; use a dsh-ui fence for inline reply content. Fairy supports only these two channels: do not set panel or append; legacy panel:true specs are downgraded to inline by the client. Both supported channels preserve interaction state; choose by placement. Follow the current usage preference and user request. The card is interactive client-side (tabs, buttons, inputs, switches); components carrying an';
+const hostRenderDescriptionNew = 'Use it for a standalone UI in a tool result; use a dsh-ui fence for inline reply content. Fairy supports only these two channels: do not set panel or append. Components carrying an';
+const hostValidateDescriptionOld = 'A warning=unknown_field requires fixing the indicated path and another validation call. A warning=block_markdown requires the indicated replacement node and another validation call. When native_fence_json is returned, emit that exact JSON: it keeps the web items and adds the existing dsh-go native projection. Native [dsh-ui reply] messages carry visible choices, not hidden action payloads.';
+const hostValidateDescriptionNew = 'Fix unknown_field and block_markdown warnings, then validate again. When native_fence_json is returned, emit that exact JSON: it keeps the web items and adds the existing dsh-go native projection. Native [dsh-ui reply] messages carry visible choices, not hidden action payloads.';
 let genuiHost = genuiHostSource;
 for (const [oldText, newText, label] of [
   [hostImageSchemaOld, hostImageSchemaNew, 'schema'],
@@ -323,6 +345,12 @@ for (const [oldText, newText, label] of [
   [hostAssetPathOld, hostAssetPathNew, 'asset path'],
   [hostToolSchemasOld, hostToolSchemasNew, 'tool schema compat'],
   [hostImportRootOld, hostImportRootNew, 'install root'],
+  [hostRenderGuidanceOld, hostRenderGuidanceNew, 'render guidance dedupe'],
+  [hostFairyDeliveryOld, hostFairyDeliveryNew, 'delivery line dedupe'],
+  [hostRefDeclOld, hostRefDeclNew, 'reference cache declaration'],
+  [hostRefComputeOld, hostRefComputeNew, 'reference cache compute'],
+  [hostRenderDescriptionOld, hostRenderDescriptionNew, 'render_ui description trim'],
+  [hostValidateDescriptionOld, hostValidateDescriptionNew, 'validate_dsh_ui description trim'],
 ]) {
   if (genuiHost.split(oldText).length - 1 !== 1) {
     failBuild([`[build] GenUI host image patch target changed (${label}); update the asserted patch before shipping.`]);
@@ -412,6 +440,16 @@ const maplibrePatches = [
     'return{getView(){return{center:f.getCenter(),zoom:f.getZoom()}},jumpTo(e,t){!o&&!s&&f.jumpTo({center:e,zoom:t})},update(e,t){p=e,m=t,b()},select:v,',
     'view accessors',
   ],
+  [
+    'features:(p.routes??[]).filter(e=>e.coordinates.every(BF)).map(e=>({type:`Feature`,properties:{},geometry:{type:`LineString`,coordinates:YF(e.coordinates)}}))',
+    'features:(p.routes??[]).filter(e=>e.coordinates.every(BF)).map(e=>({type:`Feature`,properties:e.color?{fairyColor:e.color}:{},geometry:{type:`LineString`,coordinates:YF(e.coordinates)}}))',
+    'route colors',
+  ],
+  [
+    'source:HF,paint:{"line-color":`#315fa8`,"line-width":4}',
+    'source:HF,paint:{"line-color":["case",["has","fairyColor"],["get","fairyColor"],"#315fa8"],"line-width":4}',
+    'route color paint',
+  ],
 ];
 for (const [oldText, newText, label] of maplibrePatches) {
   if (maplibre.split(oldText).length - 1 !== 1) {
@@ -436,11 +474,11 @@ if (genuiClient.split(panelRenderOld).length !== 2
 }
 genuiClient = genuiClient.replace(panelRenderOld, panelRenderNew).replace(sidechatPanelSkipOld, sidechatPanelSkipNew);
 
-// Do not prefetch the heavy Mermaid/Three assets when the owner chose the
-// low-power effect tier (or asked the browser to save data). The renderer still
-// loads an asset on demand when a fence actually needs it.
+// Never prefetch the heavy Mermaid/Three assets: the old hook downloaded both
+// (4.1 MB raw / 1.08 MB gzip) after the first GenUI fence even for plain
+// tables. The renderer already loads an asset on demand when a fence needs it.
 const genuiPrefetchOld = 'function JE(){if(!(typeof document>`u`))for(let e of[`mermaid.js`,`three.js`])';
-const genuiPrefetchNew = 'function JE(){if(typeof document<`u`&&document.documentElement?.getAttribute(`data-fairy-fx`)===`low`||typeof document<`u`&&navigator.connection?.saveData)return;if(!(typeof document>`u`))for(let e of[`mermaid.js`,`three.js`])';
+const genuiPrefetchNew = 'function JE(){return;if(!(typeof document>`u`))for(let e of[`mermaid.js`,`three.js`])';
 if (genuiClient.split(genuiPrefetchOld).length - 1 !== 1) {
   failBuild(['[build] GenUI asset prefetch hook changed; update the asserted low-power patch.']);
 }
@@ -557,7 +595,120 @@ for (const [locale, oldText] of Object.entries(choicesLabelOld)) {
   genuiClient = genuiClient.replace(oldText, choicesLabelNew[locale]);
 }
 genuiClient = genuiClient.replace(choicesButtonOld, choicesButtonNew);
+
+// 6) An action message carries the choice, not a paragraph. The old template
+//    named the action twice and wrapped the payload in instructions; the model
+//    only needs what was selected. Send a button's `label` alone (the payload is
+//    exactly {type,label} there), fall back to the payload JSON for forms, and
+//    use the action id only when a component sends no data at all.
+const genuiActionTexts = [
+  ['en inline',
+    '`[genui-action] {action}. The user just triggered this action "{action}" in the interface. Carry it out using the component data, then reply with an updated dsh-ui fence.{payload}`',
+    '`{payload}`'],
+  ['zh inline',
+    '`[genui-action] {action}。用户刚刚在界面中触发了动作 "{action}"，请根据组件数据执行相应操作，并用 dsh-ui 输出更新后的界面。{payload}`',
+    '`{payload}`'],
+  ['en payload', '` Component data: {json}`', '` {json}`'],
+  ['zh payload', '` 组件数据: {json}`', '` {json}`'],
+];
+for (const [label, oldText, newText] of genuiActionTexts) {
+  if (genuiClient.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] GenUI action text patch target changed (${label}); update the asserted patch.`]);
+  }
+  genuiClient = genuiClient.replace(oldText, newText);
+}
+const genuiActionSendOld = 'let a=Object.keys(r).length===0?``:Y(`action.payload`,{json:JSON.stringify(r)});i.send(Y(`action.inline`,{action:n,payload:a}))';
+const genuiActionSendNew = 'let a=Object.keys(r).length===0?n:r.type===`button`&&typeof r.label==`string`&&r.label!==``?r.label:Y(`action.payload`,{json:JSON.stringify(r)});i.send(Y(`action.inline`,{action:n,payload:a}))';
+if (genuiClient.split(genuiActionSendOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI action send patch target changed; update the asserted patch.']);
+}
+genuiClient = genuiClient.replace(genuiActionSendOld, genuiActionSendNew);
+
+// 7) Never hide the stock code block before React has actually committed the
+//    GenUI replacement. `root.render()` is asynchronous; the old code set
+//    `display:none` immediately, so a slow render left an empty
+//    `.genui-dom-fence` and a blank hole in the conversation (a long history
+//    with dozens of fences could stay blank for tens of seconds). Keep the
+//    block visible until the mount has children, then hide it; on a host
+//    re-render/re-attach, apply the same rule instead of hiding unconditionally.
+const genuiRevealAnchor = 'function he(e){if(e.hasAttribute(TT))return;';
+const genuiRevealHelper = 'function fairyRevealFence(e,t){if(!e.isConnected||!t.isConnected)return;if(t.childElementCount>0){e.style.display=`none`;return}e.style.display=``;let h=window.setTimeout(()=>{n.disconnect()},12e4),n=new MutationObserver(()=>{if(!e.isConnected||!t.isConnected){n.disconnect();window.clearTimeout(h);return}if(t.childElementCount>0){e.style.display=`none`;n.disconnect();window.clearTimeout(h)}});n.observe(t,{childList:!0})}';
+const genuiMountHideOld = 'e.style.display=`none`,e.setAttribute(TT,``),r.set(e,{root:h,container:p,block:e,lastRaw:o,lastSettled:n,language:u,lastNode:f,skeleton:d===null}),a.set(p,e),ze(e,p)}';
+const genuiMountHideNew = 'e.setAttribute(TT,``),r.set(e,{root:h,container:p,block:e,lastRaw:o,lastSettled:n,language:u,lastNode:f,skeleton:d===null}),a.set(p,e),ze(e,p),fairyRevealFence(e,p)}';
+const genuiReattachHideOld = 't.style.display!==`none`&&(t.style.display=`none`),t.hasAttribute(TT)||t.setAttribute(TT,``),ze(t,e.container)';
+const genuiReattachHideNew = 't.hasAttribute(TT)||t.setAttribute(TT,``),fairyRevealFence(t,e.container),ze(t,e.container)';
+for (const [label, target, count] of [
+  ['reveal helper anchor', genuiRevealAnchor, 1],
+  ['initial mount hide', genuiMountHideOld, 1],
+  ['re-attach hide', genuiReattachHideOld, 1],
+]) {
+  if (genuiClient.split(target).length - 1 !== count) {
+    failBuild([`[build] GenUI fallback-commit patch target changed (${label}); update the asserted patch.`]);
+  }
+}
+genuiClient = genuiClient.replace(genuiRevealAnchor, genuiRevealHelper + genuiRevealAnchor)
+  .replace(genuiMountHideOld, genuiMountHideNew)
+  .replace(genuiReattachHideOld, genuiReattachHideNew);
+
+// 8) The renderer subscribes to the current chat binding and used to set the
+//    "full rescan" flag on every chat snapshot; each streamed token/render
+//    tick then re-validated every mounted fence. DOM changes are already
+//    handled by the MutationObserver, and `oe()` still sets the full flag on a
+//    session switch, so the subscription only needs the pending-set flag.
+//    Also slow the periodic fallbacks (5/s selector sweep, 5s text sweep, 15s
+//    full validation) without removing the visibilitychange recovery path.
+const genuiStreamingPatches = [
+  ['subscribe(()=>{k=!0,g=!0,ke()})', 'subscribe(()=>{g=!0,ke()})', 'chat subscription rescan'],
+  [
+    'let Je=window.setInterval(()=>{document.hidden||je.length===1&&je[0]===document||qe()},200)',
+    'let fairyQeTick=0,Je=window.setInterval(()=>{if(document.hidden||je.length===1&&je[0]===document)return;let ok=je.every(e=>e===document||e.isConnected);if(ok&&(++fairyQeTick%5))return;fairyQeTick=0;qe()},200)',
+    'root sweep timer',
+  ],
+  [
+    ',Ye=window.setInterval(()=>{document.hidden||Oe(!0)},15e3),Xe=window.setInterval(()=>{document.hidden||(we(performance.now()+8),Se())},5e3),',
+    ',Ye=window.setInterval(()=>{document.hidden||Oe(!0)},45e3),Xe=window.setInterval(()=>{document.hidden||(we(performance.now()+8),Se())},15e3),',
+    'fallback timers',
+  ],
+  [
+    'for(let t of[...e].reverse()){if(t.removedNodes.length===0||t.target.childNodes.length>0)continue;let e=t.target,n=a.get(e)',
+    'for(let fairyRecs=e,i=fairyRecs.length-1;i>=0;--i){let t=fairyRecs[i];if(t.removedNodes.length===0||t.target.childNodes.length>0)continue;let e=t.target,n=a.get(e)',
+    'mutation reverse copy',
+  ],
+];
+for (const [oldText, newText, label] of genuiStreamingPatches) {
+  if (genuiClient.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] GenUI streaming patch target changed (${label}); update the asserted patch before shipping.`]);
+  }
+  genuiClient = genuiClient.replace(oldText, newText);
+}
 genuiClient = genuiClient.replace(/\s*$/, '') + '\n';
+
+// The GenUI client ships as a package-local DSH client chunk, not inline in the
+// skin bundle. `lib/client.js` is materialised at boot; the ~0.9 MB GenUI client
+// (74% of the old bundle before pruning) is loaded with `require.async` the
+// first time a conversation is visible. The chunk route serves
+// `/plugins/dsh-fairy-skin/client.genui.js?rev=<entry rev>` from this same lib
+// directory, so no host change or extra route is needed. Inside the chunk the
+// vendored GenUI module registers itself under its own id; a host that ships
+// GenUI natively already resolves that id, and the duplicate registration is
+// swallowed there.
+const genuiChunk = `window.__ModuleLoader__.load({
+  id: 'dsh-fairy-skin',
+  chunk: 'client.genui.js',
+  deps: [],
+  factory: (require) => {
+    var module = { exports: {} };
+    var exports = module.exports;
+    try {
+${genuiClient}
+    } catch (error) {
+      if (!/duplicate factory registration/.test(String(error && error.message))) throw error;
+      console.warn('[fairy-skin] host already provides GenUI; vendored copy skipped');
+    }
+    return module.exports;
+  }
+});
+`;
 
 const bundle = `window.__ModuleLoader__.load({
   id: 'dsh-fairy-skin',
@@ -568,17 +719,9 @@ const bundle = `window.__ModuleLoader__.load({
     return module.exports;
   }
 });
-// Newer hosts ship GenUI as a first-party module; loading our vendored copy
-// then throws "duplicate factory registration" inside ModuleLoader, which
-// aborts activation and blanks the whole skin. Keep the vendored copy for
-// older hosts, and swallow only that one duplicate case.
-try {
-${genuiClient}
-} catch (error) {
-  if (!/duplicate factory registration/.test(String(error && error.message))) throw error;
-  console.warn('[fairy-skin] host already provides GenUI; vendored copy skipped');
-}`
+`;
 
 fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib/client.js'), bundle);
-console.log('built lib/client.js', (bundle.length / 1024).toFixed(1) + 'KB', 'css', (css.length / 1024).toFixed(1) + 'KB');
+fs.writeFileSync(path.join(root, 'lib/client.genui.js'), genuiChunk);
+console.log('built lib/client.js', (bundle.length / 1024).toFixed(1) + 'KB', 'client.genui.js', (genuiChunk.length / 1024).toFixed(1) + 'KB', 'css', (css.length / 1024).toFixed(1) + 'KB');

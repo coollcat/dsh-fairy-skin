@@ -168,18 +168,23 @@
         if (!lastRetry) lastRetry = window.setTimeout(() => { lastRetry = 0; decorate(); }, 1400);
       };
       document.addEventListener('genui:fence-mounted', schedule);
-      schedule();
+      // GenUI dispatches fence-mounted for every fence it mounts (including
+      // maps restored from history), so boot needs no speculative full-document
+      // scan; the old unconditional schedule() ran three on every page.
       // Mirror a marker or list selection into the sidebar map. The pressed
       // state is written after the click handler ran, so read it next tick.
       const mirror = (event) => {
         const target = event.target && event.target.closest ? event.target : event.target?.parentElement;
         if (!target || typeof target.closest !== 'function') return;
         if (target.closest('[data-fairy-map-surface]')) return;
-        const section = target.closest('section:has(.maplibregl-map)');
-        if (!section) return;
         // Only a location pick should mirror; the tile select, zoom buttons
         // and the 「侧栏」 button live in the same card.
         if (!target.closest('ul button') && !target.closest('.genui-map-marker')) return;
+        // Cheap filters first: :has(.maplibregl-map) ran on every click in the
+        // page. The section is only checked for clicks that can be a pick.
+        const section = target.closest('section');
+        if (!section || !section.querySelectorAll
+          || section.querySelectorAll('.maplibregl-map').length === 0) return;
         window.setTimeout(() => {
           const button = section.querySelector('ul button[aria-pressed="true"]');
           const data = button ? fairyMapButtonData(button) : null;
@@ -252,6 +257,10 @@
     const FAIRY_MAP_MODES = [
       ['driving', '驾车'], ['transit', '公交'], ['walking', '步行'], ['bicycling', '骑行'],
     ];
+    // Per-leg colors: the map, the leg rows and the legend read this list in
+    // the same order, so one color always means the same segment.
+    const FAIRY_ROUTE_COLORS = ['#e8590c', '#2f9e44', '#1971c2', '#9c36b5', '#c2255c', '#0c8599', '#f08c00', '#495057'];
+    const fairyRouteColor = (index) => FAIRY_ROUTE_COLORS[index % FAIRY_ROUTE_COLORS.length];
     // The right-sidebar tab type shared by the tab registration (40-apply) and
     // the conversation card's "侧栏" button.
     const FAIRY_MAP_TAB_ID = 'dsh-fairy-skin/map';
@@ -493,9 +502,15 @@
         routes: route && Array.isArray(route.legs)
           ? route.legs
             .filter((leg) => Array.isArray(leg.geometry) && leg.geometry.length >= 2)
-            .map((leg, index) => ({ id: 'leg-' + index, label: '第 ' + (index + 1) + ' 段', coordinates: leg.geometry }))
+            .map((leg, index) => ({
+              id: 'leg-' + index,
+              label: '第 ' + (index + 1) + ' 段 · '
+                + (FAIRY_MAP_MODES.find(([key]) => key === (legs[index]?.mode || 'driving')) || ['', '驾车'])[1],
+              coordinates: leg.geometry,
+              color: fairyRouteColor(index),
+            }))
           : [],
-      }), [stops, places, route]);
+      }), [stops, places, route, legs]);
       nodeRef.current = node;
 
       const routeKey = stops.map((stop) => stop.coordinates.join(',')).join(';')
@@ -934,15 +949,31 @@
         : null;
       return h('div', { className: 'fairy-map-page' + (panel ? ' is-panel' : ''), 'data-fairy-map-surface': '' },
         h('div', { className: 'fairy-map-toolbar' },
-          h('form', { className: 'fairy-map-search', onSubmit: (event) => { event.preventDefault(); runSearch(query, false); } },
-            h('input', {
-              type: 'search',
-              value: query,
-              placeholder: '搜索地点或地址…',
-              'aria-label': '搜索地点或地址',
-              onChange: (event) => setQuery(event.target.value),
-            }),
-            h('button', { type: 'submit', disabled: searching || !query.trim() }, searching ? '搜索中…' : '搜索'),
+          h('div', { className: 'fairy-map-searchcol' },
+            h('form', { className: 'fairy-map-search', onSubmit: (event) => { event.preventDefault(); runSearch(query, false); } },
+              h('input', {
+                type: 'search',
+                value: query,
+                placeholder: '搜索地点或地址…',
+                'aria-label': '搜索地点或地址',
+                onChange: (event) => setQuery(event.target.value),
+              }),
+              h('button', { type: 'submit', disabled: searching || !query.trim() }, searching ? '搜索中…' : '搜索'),
+            ),
+            stops.length >= 2
+              ? h('div', { className: 'fairy-map-exportrows', 'aria-label': '导出与导航' },
+                h('button', { type: 'button', onClick: copyRoute }, '复制行程文本'),
+                h('button', {
+                  type: 'button', onClick: () => fairyDownload('fairy-route.geojson', fairyRouteGeoJson(stops, legs, route), 'application/geo+json'),
+                }, '下载 GeoJSON'),
+                h('button', {
+                  type: 'button', onClick: () => fairyDownload('fairy-route.gpx', fairyRouteGpx(stops, route), 'application/gpx+xml'),
+                }, '下载 GPX'),
+                h('button', { type: 'button', onClick: () => openNavLink('amap') }, '高德导航'),
+                h('button', { type: 'button', onClick: () => openNavLink('tencent') }, '腾讯导航'),
+                exportState ? h('div', { className: 'fairy-map-hint' }, exportState) : null,
+              )
+              : null,
           ),
           h('div', { className: 'fairy-map-tools' },
             h('select', {
@@ -968,7 +999,8 @@
               : null,
           ),
           h('aside', { className: 'fairy-map-aside' },
-            h('section', { className: 'fairy-map-card' },
+            places.length || searching || searchState
+              ? h('section', { className: 'fairy-map-card' },
               h('div', { className: 'fairy-map-cardhead' },
                 h('b', null, '地点'),
                 h('span', null, places.length ? String(places.length) : ''),
@@ -1019,7 +1051,7 @@
                   ),
                 ); }))
                 : null,
-            ),
+              ) : null,
             h('section', { className: 'fairy-map-card' },
               h('div', { className: 'fairy-map-cardhead' },
                 h('b', null, '路线'),
@@ -1055,7 +1087,7 @@
                     ),
                   ),
                   index < stops.length - 1
-                    ? h('li', { key: stop.id + '-leg', className: 'fairy-map-leg' },
+                    ? h('li', { key: stop.id + '-leg', className: 'fairy-map-leg', style: { borderLeftColor: fairyRouteColor(index) } },
                       h('select', {
                         value: legs[index]?.mode || 'driving',
                         'aria-label': '第 ' + (index + 1) + ' 段出行方式',
@@ -1094,6 +1126,18 @@
                 )
                 : null,
               route && route.legs?.length
+                ? h('div', { className: 'fairy-map-legend', 'aria-label': '路线颜色图例' },
+                  routeStale
+                    ? h('div', { className: 'fairy-map-legend-state' }, '路线已变更，颜色仍对应上次规划')
+                    : null,
+                  route.legs.map((leg, index) => h('div', { key: index, className: 'fairy-map-legend-row' },
+                    h('i', { 'aria-hidden': true, style: { background: fairyRouteColor(index) } }),
+                    h('span', null, '第 ' + (index + 1) + ' 段 · '
+                      + (FAIRY_MAP_MODES.find(([key]) => key === (legs[index]?.mode || 'driving')) || ['', '驾车'])[1]),
+                    h('em', null, fairyDistanceText(leg.distanceM) + ' · ' + Math.max(1, Math.round(leg.durationS / 60)) + ' 分钟'),
+                  )))
+                : null,
+              route && route.legs?.length
                 ? h('details', { className: 'fairy-map-stepsbox' },
                   h('summary', null, '分段详情'),
                   route.legs.map((leg, index) => h('div', { key: index, className: 'fairy-map-stepleg' },
@@ -1102,23 +1146,6 @@
                     h('ol', null, (leg.steps || []).slice(0, 6).map((step, position) =>
                       h('li', { key: position }, step.instruction || '继续前行'))),
                   )))
-                : null,
-              stops.length >= 2
-                ? h('details', { className: 'fairy-map-export' },
-                  h('summary', null, '导出'),
-                  h('div', { className: 'fairy-map-exportrows' },
-                    h('button', { type: 'button', onClick: copyRoute }, '复制行程文本'),
-                    h('button', {
-                      type: 'button', onClick: () => fairyDownload('fairy-route.geojson', fairyRouteGeoJson(stops, legs, route), 'application/geo+json'),
-                    }, '下载 GeoJSON'),
-                    h('button', {
-                      type: 'button', onClick: () => fairyDownload('fairy-route.gpx', fairyRouteGpx(stops, route), 'application/gpx+xml'),
-                    }, '下载 GPX'),
-                    h('button', { type: 'button', onClick: () => openNavLink('amap') }, '高德导航'),
-                    h('button', { type: 'button', onClick: () => openNavLink('tencent') }, '腾讯导航'),
-                  ),
-                  exportState ? h('div', { className: 'fairy-map-hint' }, exportState) : null,
-                )
                 : null,
             ),
           ),

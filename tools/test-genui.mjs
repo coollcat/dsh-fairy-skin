@@ -78,8 +78,10 @@ assert.ok(customSkills.get('genui-full').content.includes('scene3d'));
 for (const name of ['genui:fence', 'genui:reference', 'fairy:genui-guidance', 'fairy:map-guidance']) {
   assert.ok(sections.some((section) => section.name === name), `${name} registered`);
 }
-assert.match(sections.find((section) => section.name === 'fairy:genui-guidance').text(), /主动使用/);
-assert.match(sections.find((section) => section.name === 'fairy:genui-guidance').text(), /render_ui/);
+const genuiGuidance = sections.find((section) => section.name === 'fairy:genui-guidance').text();
+assert.match(genuiGuidance, /genui-full/);
+assert.match(genuiGuidance, /先加载 `genui` skill/);
+assert.doesNotMatch(genuiGuidance, /不要设置 panel/, 'channel rules live in the fence section only');
 
 const tools = [];
 const toolsInjection = injects.find((entry) => entry.names.includes('tools'));

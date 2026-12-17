@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { installGenuiHostBridge } from '../lib/genui-bridge.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const client = fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8');
+// GenUI renderer assertions live in the lazy GenUI chunk.
+const client = fs.readFileSync(path.join(root, 'lib/client.genui.js'), 'utf8');
 const host = fs.readFileSync(path.join(root, 'lib/genui-host.js'), 'utf8');
 const vendorHost = fs.readFileSync(path.join(root, 'vendor/genui/lib/host.js'), 'utf8');
 

@@ -65,7 +65,7 @@ node tools/vendor-refresh.mjs     # 从 web profile 刷新 vendored session-mana
 | 路径 | 用途 |
 | --- | --- |
 | `src/client/parts/*.js` / `skin.css` | 客户端按顺序拼接；本目录之外禁止另写一份；改完必须 build |
-| `lib/` | 宿主实际加载：`client.js` / `early.css` / `maplibre.js`（PC 滚轮缩放 + 比例尺补丁）是构建产物，`index.js` / `list-accel.js` 是手写宿主代码 |
+| `lib/` | 宿主实际加载：`client.js` / `client.genui.js`（懒加载 GenUI chunk）/ `early.css` / `maplibre.js`（PC 滚轮缩放 + 比例尺补丁）是构建产物，`index.js` / `list-accel.js` 是手写宿主代码 |
 | `lib/map-engine/` | Fairy 原生 `fairy_map_*` 工具、高德/OSM 客户端与按需 GCJ-02 路线几何；源文件来自 MIT 项目 dsh-map-tools，见 `NOTICE` |
 | `NOTICE` | dsh-map-tools 上游归属、MIT 许可与 Fairy 修改清单 |
 | `vendor/session-manager/` | 逐字节 vendored 客户端，构建校验 sha256 |
@@ -83,9 +83,18 @@ Fairy 内置 GenUI 的 Host、Client、基础/完整 skill 与按需资产，不
 `diagram` / `mermaid` / `chart` / `timeline`，并强制先 `validate_dsh_ui` 再发围栏。它是
 model-invocable 的，不需要用户手动点名。
 
+Mermaid 图在会话里按容器自适应（`mermaid` 组件与 mermaid 代码围栏同一套渲染）：永远不超过
+图的自然尺寸，放不下时等比缩小并居中，拖拽平移、滚轮/双指缩放，右下角百分比或 Esc 回到适配视图；
+点「放大」的预览弹层也按自然尺寸显示，不再按弹层高度把小图拉大。
+
 Fairy 不恢复输入框上方的胶囊面板；遗留 `panel:true` 会降级为正文内联渲染，避免模型输出后界面消失。
 
 `image` 除 `src` 外还接受 `svg` / `html` 内联源码（各 ≤12000 字符，至少填一项）：`svg` 经原有 DOMParser 净化后转成 data URL 图片，`html` 在禁用脚本的 sandbox iframe 中渲染。转换全在浏览器完成，服务端不做渲染。验收：`node tools/test-image-svg-html.mjs`。
+
+GenUI 客户端是独立的包内 chunk，只在首次出现会话时加载；首页首屏不再下载或解析 GenUI，宿主自带的 GenUI 会被优先使用。
+首个 `dsh-ui` 围栏不会再预取 mermaid/three；会话更新不再全量重扫已挂载围栏。常驻系统提示与工具描述去掉了
+与 GenUI skill 重复的段落，`system-prompt/assemble` 对组件参考按 skill 内容缓存。验收：`node tools/test-genui.mjs`、
+`node tools/test-genui-live.mjs`（真实模型请求）。
 
 ## 地图引擎
 

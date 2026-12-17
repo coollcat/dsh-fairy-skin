@@ -106,6 +106,7 @@ function shellObserver() {
   let observe;
   const c = hostContext({
     window: t, ROOT: root, document: { body }, composerCard: card, wings: { left, right }, timersDisposed: false, pendingValues: false,
+    surfaceDirty: false, composerLookupDirty: false, invalidateComposerCard() {},
     inChrome: (n) => seat.contains(n),
     queueValues: () => counts.values++, queueComposerInput: () => counts.input++,
     syncComposerStructure: () => counts.structure++, closeFairyPopovers() {}, renderTimerBar() {},
@@ -220,7 +221,7 @@ await test('Composer fit short-circuits unchanged text and still checks manual o
   assert.equal(h.events.slice(firstWrite).some((event) => event.startsWith('read:')), false,
     'manual overflow measurements happen before attribute publication');
 });
-await test('One values pass resolves the visible composer once and stays fresh outside it', () => {
+await test('One values pass resolves the visible composer once; a resolved card is reused until invalidated', () => {
   const root = new Node();
   const main = new Node({ cls: 'mP3x-q_mainPanel', parent: root });
   const seat = new Node({ attrs: { 'data-composer-seat': '' }, parent: main });
@@ -243,7 +244,7 @@ await test('One values pass resolves the visible composer once and stays fresh o
   const passEnd = shellSource.indexOf('    // The service-side answer to the same question', passStart);
   assert.ok(passStart >= 0 && passEnd > passStart, 'composer pass-cache source boundaries');
   vm.runInContext(shellSource.slice(passStart, passEnd)
-    + '\nglobalThis.api = { pass: passComposerCard, begin: beginCardPass, end: endCardPass, visible: findVisibleConversationId };', c);
+    + '\nglobalThis.api = { pass: passComposerCard, begin: beginCardPass, end: endCardPass, visible: findVisibleConversationId, invalidate: invalidateComposerCard };', c);
   c.api.begin();
   const first = c.api.pass();
   const second = c.api.pass();
@@ -251,12 +252,16 @@ await test('One values pass resolves the visible composer once and stays fresh o
   const inPass = scans;
   c.api.end();
   c.api.pass();
-  const outside = scans - inPass;
-  metrics.composerCardPass = { inPass, outside };
+  const cached = scans - inPass;
+  c.api.invalidate();
+  c.api.pass();
+  const refreshed = scans - inPass - cached;
+  metrics.composerCardPass = { inPass, cached, refreshed };
   assert.equal(first, card);
   assert.equal(second, card);
   assert.equal(inPass, 2, 'one card scan and one session scan serve the whole pass');
-  assert.equal(outside, 2, 'outside a pass every probe stays fresh');
+  assert.equal(cached, 0, 'outside a pass the connected, marked card is reused');
+  assert.equal(refreshed, 2, 'a structural invalidation forces a fresh card and session probe');
 });
 await test('100 Fairy label commits never feed their own decoration loop', () => {
   const s = shellObserver();
@@ -312,17 +317,19 @@ await test('100 unrelated clicks schedule no values or layout timers; layout fal
   assert.equal(t.timers.size, 1, 'burst of layout clicks shares one fallback');
   cleanups.forEach((fn) => fn()); assert.equal(t.timers.size, 0); assert.equal(compact, 0);
 });
-await test('100 equal model-mode paints write localStorage once; a changed mode writes once', () => {
+await test('100 equal mode paints update the chip once; a changed preset updates it once', () => {
   let writes = 0;
   const label = new Node({ cls: 'm2hUqa_seatLabel', text: 'Standard mode' });
   const seat = new Node(); label.parentElement = seat; seat.children.push(label);
-  const c = hostContext({ document: { querySelectorAll: () => [seat] }, text: (n) => n?.textContent || '',
-    displayLabel: (s) => s, cachedModeLabel: '', localStorage: { setItem: () => writes++ },
-    lastValues: { mode: null }, inputs: {}, setTextIf() {} });
-  const run = new vm.Script(`{ ${slice('        const modeSeats =', '        const perm =')} }`);
+  const c = hostContext({ document: { querySelectorAll: () => [seat], querySelector: () => null },
+    text: (n) => n?.textContent || '', displayLabel: (s) => s, PRESET_NAMES: {}, ROOT: { getAttribute: () => 'active' },
+    projectionValue: () => undefined, activeSessionId: () => undefined, card: { contains: () => true },
+    lastValues: { mode: null }, inputs: {}, setTextIf() { writes++; } });
+  const modeSlice = "        // DSH names the Session's preset in three places";
+  const run = new vm.Script(`{ ${slice(modeSlice, '        const perm =')} }`);
   for (let i = 0; i < 100; i++) run.runInContext(c);
-  metrics.modeStorageWrites = writes; assert.equal(writes, 1);
-  label.textContent = 'Agent team'; vm.runInContext(`{ ${slice('        const modeSeats =', '        const perm =')} }`, c);
+  metrics.modeChipWrites = writes; assert.equal(writes, 1);
+  label.textContent = 'PTC mode'; vm.runInContext(`{ ${slice(modeSlice, '        const perm =')} }`, c);
   assert.equal(writes, 2);
 });
 await test('Restore hook installs once when ready and retries only while unavailable', () => {

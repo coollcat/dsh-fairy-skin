@@ -13,6 +13,8 @@ const homeSource = fs.readFileSync(path.join(root, 'lib/home.js'), 'utf8');
 const genuiBridgeSource = fs.readFileSync(path.join(root, 'lib/genui-bridge.js'), 'utf8');
 const genuiBuildSource = fs.readFileSync(path.join(root, 'tools/build.mjs'), 'utf8');
 const builtClientSource = fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8');
+// The GenUI client is a lazy package-local chunk in the same lib directory.
+const builtGenuiSource = fs.readFileSync(path.join(root, 'lib/client.genui.js'), 'utf8');
 // Exercise the exact scheduler and reasoning calculations without a browser,
 // model request, running Host, or real clock. Rendering is outside this test.
 // Client slices call the host-class helper; the VM contexts must expose it.
@@ -718,8 +720,8 @@ await test('Visible primary composer wins over hidden and embedded cards', () =>
   assert.ok(structure.indexOf('revealGate()') > structure.indexOf('ensureWings(card)'), 'gate opens after decoration');
   assert.match(structure, /card\.setAttribute\(COMPOSER_ATTR, ''\);\s*\n\s*revealGate\(\);/);
   assert.match(structure, /try \{\s*ensureWings\(card\);\s*\} catch \(error\) \{[\s\S]{0,180}return;/);
-  assert.match(source, /if \(composerCardNode\(\) !== composerCard\) \{[\s\S]{0,320}syncComposerStructure\(\);/);
-  assert.match(source, /composerCardNode\(\) !== composerCard\s*\n\s*\|\| !composerCard/);
+  assert.match(source, /const currentCard = ensureComposerCard\(\);\s*\n\s*if \(currentCard !== composerCard\) \{[\s\S]{0,320}syncComposerStructure\(\);/);
+  assert.match(source, /\(heartbeatTick % 5 === 0 && composerCardNode\(\) !== composerCard\)\s*\n\s*\|\| !composerCard/);
   const cleanup = source.slice(source.indexOf('      // disposal'));
   assert.match(cleanup, /ROOT\.removeAttribute\('data-fairy-skin'\)/);
   assert.match(cleanup, /ROOT\.removeAttribute\('data-fairy-ready'\)/);
@@ -838,6 +840,24 @@ await test('No-anchor WebView: native menu portal repositioned onto the tapped c
   // Never reposition our own popovers (they carry no _portal_ class).
   assert.doesNotMatch(block, /querySelectorAll\('\.fairy-model-pop/);
 });
+await test('Mode chip follows DSH preset sources, not a stale cache', () => {
+  const block = between("        // DSH names the Session's preset in three places", '        const perm =');
+  assert.match(block, /const seatName = \(node\) =>/);
+  assert.match(block, /hostSelector\('m2hUqa_seatLabel'\)/);
+  assert.match(block, /hostSelector\('SVAs4q_label'\)/);
+  assert.match(block, /projectionValue\(activeSessionId\(\), 'agentPreset'\)/);
+  assert.match(block, /PRESET_NAMES\[presetId\] \|\| presetId/);
+  assert.doesNotMatch(block, /localStorage/);
+  assert.doesNotMatch(block, /cachedModeLabel/);
+  assert.match(source, /const PRESET_NAMES = \{ standard: '标准模式', ptc: 'PTC 模式', chat: '聊天模式', cordis: '创造模式', minimal: '极简模式' \};/);
+  assert.match(source, /'PTC mode': 'PTC 模式'/);
+  assert.match(hostSelector('OD4Lwa_seat'), /\.OD4Lwa_seat/);
+  assert.match(hostSelector('SVAs4q_label'), /\.SVAs4q_label/);
+  // The composer's own seat wins; a clipped hero chip is still clickable.
+  const open = between('      const openModeMenu = (anchor) => {', '      const openPermissionMenu');
+  assert.match(open, /seats\.find\(\(node\) => node\.closest\('\[data-fairy-composer\]'\)\) \|\| seats\[0\]/);
+  assert.match(block, /ROOT\.getAttribute\('data-fairy-surface'\) === 'hero' \? heroSeat : null/);
+});
 await test('Timer bar uses theme tokens with lighter alpha, not the old hardcoded fills', () => {
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /--fairy-timer-bg: rgba\(90, 208, 255, \.028\)/);
@@ -883,12 +903,13 @@ await test('Width grips belong only to the active visible conversation column', 
   assert.match(block, /setAttrIf\(col, 'data-fairy-chat-column', ''\)/);
   assert.match(block, /other\.querySelectorAll\('\.fairy-chat-resizer'\)\.forEach\(\(node\) => node\.remove\(\)\)/);
   assert.match(block, /chatWidthBody = col\.closest\('\[data-conversation-content\]'\);/);
-  assert.match(block, /columnRoot !== chatWidthDomRoot/);
-  assert.match(block, /chatWidthDomObserver = new MutationObserver/);
-  assert.match(block, /node\.matches\(hostSelector\('V4vHZW_column'\)\)/);
+  // The duplicate column observer was removed: the shell observer already
+  // treats V4vHZW_column as a structural boundary.
+  assert.doesNotMatch(block, /chatWidthDomObserver/);
+  assert.match(source, /shellBoundaries = `\[data-composer-card\], \[data-composer-seat\], \$\{hostSelector\('mP3x-q_mainPanel'\)\}, \$\{hostSelector\('wtg9ga_root'\)\}, \[data-sidebar-right-panel\], \$\{hostSelector\('V4vHZW_column'\)\}/);
   assert.match(source, /if \(chatWidthColumn && \(!chatWidthColumn\.isConnected \|\| !chatWidthBody\?\.isConnected\)\) ensureChatResizer\(\);/);
   assert.match(source, /const onInput = queueComposerInput;/);
-  assert.match(source, /if \(structural \|\| relevant\) pendingValues = true;/);
+  assert.match(source, /if \(structural \|\| relevant\) \{ pendingValues = true; surfaceDirty = true; \}/);
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.equal((css.match(/\.fairy-chat-resizer \{\s*position: absolute/g) || []).length, 1, 'one canonical grip rule');
   assert.match(css, /\.fairy-chat-resizer-left \{ left: -18px !important; right: auto !important; \}/);
@@ -1148,10 +1169,11 @@ await test('Fairy map engine stays host-owned, credential-safe and free-form', (
   assert.match(genuiBridgeSource, /loadSkill\(FAIRY_DIAGRAM_SKILL_FILE, 'fairy-diagram'\)/);
 });
 await test('GenUI client disposer and optional service gates are correct', () => {
-  assert.match(source, /disposeGenui = genuiModule\.apply\(ctx\)/);
-  assert.match(source, /ctx\.effect\(\(\) => \(\) => \{[\s\S]{0,240}dispose\(\)/);
-  assert.match(source, /exports\.inject = \['slots', 'sessions'\]/);
-  assert.doesNotMatch(source, /exports\.inject = \[[^\]]*remote\.agentTeams/);
+  assert.match(source, /applyGenui = \(module\) => \{[\s\S]{0,400}disposeGenui = module\.apply\(ctx\)/);
+  assert.match(source, /ctx\.effect\(\(\) => dispose, 'fairy-skin: genui client'\)/);
+  // The vendored GenUI module still declares its own slot/session injection.
+  assert.match(builtGenuiSource, /n\.inject=\[`slots`,`sessions`\]/);
+  assert.doesNotMatch(builtGenuiSource, /n\.inject=\[[^\]]*remote\.agentTeams/);
 });
 await test('GenUI host is vendored and panel contract is inline-only', () => {
   assert.doesNotMatch(genuiBridgeSource, /GENUI_PACKAGE|loadGenuiModule|require\.resolve/);
@@ -1162,10 +1184,15 @@ await test('GenUI host is vendored and panel contract is inline-only', () => {
   // module is pruned rather than shipped as unreachable bundle weight.
   assert.match(genuiBuildSource, /reactDomModuleStart/);
   assert.match(genuiBuildSource, /reactDomModuleEnd/);
-  assert.match(builtClientSource, /ps=u\(\(t=>\{t\.exports=e\("react-dom"\);return\}\)\),ms=/);
-  assert.doesNotMatch(builtClientSource, /@license React\s+\* react-dom\.production\.min\.js/);
-  assert.match(builtClientSource, /function dS\(e,t,n\)\{let r=lS\(e,n\);return r===null\?null:uS\(t,n,r\)\}/);
-  assert.doesNotMatch(builtClientSource, /if\(l===null\|\|l\.panel===!0\)continue;/);
+  assert.match(builtGenuiSource, /ps=u\(\(t=>\{t\.exports=e\("react-dom"\);return\}\)\),ms=/);
+  assert.doesNotMatch(builtGenuiSource, /@license React\s+\* react-dom\.production\.min\.js/);
+  assert.match(builtGenuiSource, /function dS\(e,t,n\)\{let r=lS\(e,n\);return r===null\?null:uS\(t,n,r\)\}/);
+  assert.doesNotMatch(builtGenuiSource, /if\(l===null\|\|l\.panel===!0\)continue;/);
+  // The lazy chunk is loaded by the skin only when a conversation is visible;
+  // the boot bundle no longer registers the GenUI module itself.
+  assert.match(builtGenuiSource, /chunk: 'client\.genui\.js'/);
+  assert.doesNotMatch(builtClientSource, /id:`@changfenhuang\/dsh-genui`/);
+  assert.match(builtClientSource, /require\.async\('\.\/client\.genui\.js'\)/);
   const skill = fs.readFileSync(path.join(root, 'vendor/genui/SKILL.md'), 'utf8');
   assert.match(skill, /通道有两条/);
   assert.match(skill, /不要设置 `panel` 或 `append`/);
@@ -1174,9 +1201,23 @@ await test('GenUI host is vendored and panel contract is inline-only', () => {
   // client falls back to a default label whenever `action` exists, and the
   // model-facing skill copy spells the pairing rule out.
   assert.match(genuiBuildSource, /choicesButtonOld/);
-  assert.match(builtClientSource, /!c&&\(e\.submit!==void 0&&e\.submit!==``\|\|!l\)&&\(0,_\.jsx\)\(`button`/);
-  assert.match(builtClientSource, /"block\.choices\.send":`发送`/);
-  assert.match(builtClientSource, /"block\.choices\.send":`Send`/);
+  assert.match(builtGenuiSource, /!c&&\(e\.submit!==void 0&&e\.submit!==``\|\|!l\)&&\(0,_\.jsx\)\(`button`/);
+  assert.match(builtGenuiSource, /"block\.choices\.send":`发送`/);
+  assert.match(builtGenuiSource, /"block\.choices\.send":`Send`/);
+  // Action messages carry only the choice: no `[genui-action] id` prefix and no
+  // instruction sentence. The button payload is exactly its label; forms fall
+  // back to the payload JSON, and a payload-less action sends its id.
+  assert.match(genuiBuildSource, /genuiActionSendOld/);
+  assert.match(builtGenuiSource, /"action\.inline":`\{payload\}`/);
+  assert.doesNotMatch(builtGenuiSource, /用户刚刚在界面中触发了动作/);
+  assert.match(builtGenuiSource, /r\.type===`button`&&typeof r\.label==`string`/);
+  // The stock fence stays visible until the replacement root has committed;
+  // otherwise async React work leaves blank holes in long conversations.
+  assert.match(genuiBuildSource, /genuiRevealHelper/);
+  assert.match(builtGenuiSource, /function fairyRevealFence\(e,t\)\{/);
+  assert.match(builtGenuiSource, /fairyRevealFence\(e,p\)/);
+  assert.match(builtGenuiSource, /fairyRevealFence\(t,e\.container\)/);
+  assert.doesNotMatch(builtGenuiSource, /e\.style\.display=`none`,e\.setAttribute\(TT,``\),r\.set\(e,/);
   const genuiSkillPatched = fs.readFileSync(path.join(root, 'lib/genui-SKILL.md'), 'utf8');
   assert.match(genuiSkillPatched, /`submit`（提交按钮文案）与 `action` 必须成对给出/);
   const genuiHostPatched = fs.readFileSync(path.join(root, 'lib/genui-host.js'), 'utf8');
@@ -1533,6 +1574,16 @@ await test('Home new-chat actions use the native startSession entry point', () =
   const css = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
   assert.match(css, /\.fairy-home-newchat \{[^}]*min-height: 28px/);
   assert.match(css, /@media \(pointer: coarse\) \{\s*\/\* Keep the 44px touch target[^}]*\.fairy-home-newchat \{ min-height: 44px; margin-block: -8px; \}/);
+  // The two dashboard header actions share the line instead of wrapping, and
+  // keep the headline summary truncatable when the column gets narrow.
+  assert.match(css, /\.fairy-home-head > span:not\(\.r\) \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+  assert.match(css, /\.fairy-home-head \.r \{[^}]*display: inline-flex;[^}]*white-space: nowrap;/);
+  assert.match(css, /\.fairy-home-head \.r \.fairy-home-addtodo,[^}]*\.fairy-home-readall \{[^}]*min-height: 44px;[^}]*margin-block: -10px;/);
+  assert.match(source, /'fairy-chip fairy-team-btn fairy-mobile-team'/);
+  assert.match(css, /@container \(max-width: 760px\) \{[^}]*--fairy-wing-l: 148px; --fairy-wing-r: 168px;[^}]*\}/);
+  assert.match(css, /html\[data-fairy-skin="on"\] \.sm-page \.sm-rowTitle > span:first-child \{ flex: 0 1 auto;/);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*html\[data-fairy-skin="on"\] \.sm-page \.sm-rowMain/);
+  assert.match(css, /\.sm-page \.sm-rowActions \.sm-rowBtn \{ min-height: 44px;/);
 });
 
 await test('Home session task body owns vertical scrolling', () => {

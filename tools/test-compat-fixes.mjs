@@ -239,6 +239,7 @@ test('hero surface ignores hidden retained and Sidebar-embedded heroes', () => {
         setAttribute: (key, value) => attrs.set(key, value),
         getAttribute: (key) => attrs.get(key) ?? null,
       },
+      surfaceDirty: true,
       q: () => null,
       setAttrIf: (node, key, value) => node && node.setAttribute(key, value),
     });

@@ -320,6 +320,19 @@ test('acknowledgements and malformed snapshots never replace dashboard data', ()
   assert.equal(c.states[0], snapshot, 'the existing complete snapshot survives invalid replies');
 });
 
+test('a poll with an unchanged content rev keeps the dashboard object', () => {
+  const c = client();
+  const view = c.render();
+  const first = { ...homeView(20, true), rev: 'abc' };
+  assert.equal(view.accept(first), true);
+  assert.equal(c.states[0], first);
+  assert.equal(view.accept({ ...homeView(30, false), rev: 'abc' }), true, 'same content is accepted without replacing data');
+  assert.equal(c.states[0], first, 'unchanged content must not re-render the board');
+  const changed = { ...homeView(40, true), rev: 'def' };
+  assert.equal(view.accept(changed), true);
+  assert.equal(c.states[0], changed, 'changed content replaces the snapshot');
+});
+
 test('client marks all read with one exact-version POST and folds expensive content lazily', () => {
   const mark = clientSource.slice(clientSource.indexOf('      const markRead ='), clientSource.indexOf('      const markAllSeenAll'));
   assert.match(mark, /op: 'markAll', items/);

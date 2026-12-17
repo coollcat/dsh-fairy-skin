@@ -484,6 +484,9 @@
       const [failed, setFailed] = React.useState(false);
       const alive = React.useRef(true);
       const generation = React.useRef(0);
+      // Monotonic request clock; updatedAt is not part of the content rev, so
+      // the board must still reject an answer older than one already accepted.
+      const updatedAtRef = React.useRef(0);
       const retryTimer = React.useRef(0);
       // The Host keeps serving its last good scan while it refreshes behind
       // the request, so an "expired" answer is a reason to ask again, not a
@@ -515,7 +518,17 @@
         generation.current += 1;
         const clean = prepare ? prepare(next) : next;
         fairyMarkVisibleSessionSeen(clean);
-        setData((current) => current && Number(current.updatedAt) > Number(clean.updatedAt) ? current : clean);
+        const stamp = Number(clean.updatedAt);
+        if (stamp >= updatedAtRef.current) {
+          updatedAtRef.current = stamp;
+          setData((current) => {
+            // Unchanged host content (and no seen-floor row filtered by
+            // prepare): keep the same object so the board does not re-render
+            // and re-run its layout fit on every 10/30 s poll.
+            if (current && current.rev && clean.rev && current.rev === clean.rev && clean === next) return current;
+            return current && Number(current.updatedAt) > stamp ? current : clean;
+          });
+        }
         setFailed(false);
         scheduleStaleRetry(next.stale === true);
         if (next.pending !== true) window.clearTimeout(retryTimer.current);
@@ -635,6 +648,15 @@
             for (const column of node.querySelectorAll('.fairy-home-col')) {
               clearStyle(column, 'maxHeight');
               clearStyle(column, 'overflowY');
+            }
+            // A width change or an open/closed right panel can turn a
+            // two-column board into one column. The old dual-column cap was
+            // written inline on the session body; clear it so the single
+            // column falls back to its stylesheet height instead of keeping a
+            // stale measurement from the wider layout.
+            for (const body of node.querySelectorAll('.fairy-home-sessions')) {
+              clearStyle(body, 'maxHeight');
+              clearStyle(body, 'overflowY');
             }
           } else {
             // Two columns: cap the right column, and cap the session body

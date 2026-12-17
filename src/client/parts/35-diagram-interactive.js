@@ -5,11 +5,32 @@
     // pure DOM work in our own bundle: the hash-locked GenUI vendor stays
     // byte-identical, and every listener is torn down with the client.
     const FAIRY_DIAGRAM_HOST = '[data-genui-mermaid]';
+    const FAIRY_DIAGRAM_DIALOG = '[data-genui-mermaid-stage]';
     const FAIRY_DIAGRAM_MIN_ZOOM = 0.4;
     const FAIRY_DIAGRAM_MAX_ZOOM = 4;
 
     function fairyDiagramClamp(value, min, max) {
       return Math.max(min, Math.min(max, value));
+    }
+
+    // Natural size of a rendered diagram: the viewBox is authoritative (it is
+    // the coordinate space the SVG content is drawn in); width/height are only
+    // a fallback for hand-written SVG without one.
+    function fairyDiagramNaturalSize(svg) {
+      const box = svg && svg.viewBox && svg.viewBox.baseVal;
+      if (box && box.width > 0 && box.height > 0) return { width: box.width, height: box.height };
+      const width = parseFloat(svg && svg.getAttribute('width'));
+      const height = parseFloat(svg && svg.getAttribute('height'));
+      if (width > 0 && height > 0) return { width, height };
+      return null;
+    }
+
+    // Display scale for a diagram: never above its own size (that is what blows
+    // a small flowchart up to the full column on a PC), shrinking only as far
+    // as the stage needs to show the whole drawing.
+    function fairyDiagramFit(stageWidth, stageHeight, width, height) {
+      if (!(stageWidth > 0) || !(stageHeight > 0) || !(width > 0) || !(height > 0)) return 1;
+      return Math.min(1, stageWidth / width, stageHeight / height);
     }
 
     // `genui-mermaid-0-flowchart-A-0` -> `A`; keeps hyphens and underscores
@@ -50,6 +71,18 @@
       if (svg.__fairyDiagramEnhanced) return null;
       svg.__fairyDiagramEnhanced = true;
       stage.classList.add('fairy-diagram-stage');
+
+      // The host stylesheet stretches the SVG to the column (width:100%) and
+      // clamps it with max-height, which fights the drawing's own ratio. Pin
+      // the layout box to the natural size; the view below does the scaling.
+      const natural = fairyDiagramNaturalSize(svg);
+      const originalStyle = svg.getAttribute('style');
+      if (natural) {
+        svg.style.width = natural.width + 'px';
+        svg.style.height = natural.height + 'px';
+        svg.style.maxWidth = 'none';
+        svg.style.maxHeight = 'none';
+      }
 
       const cleanups = [];
       const on = (target, type, handler, options) => {
@@ -140,20 +173,37 @@
         chip.hidden = false;
       };
 
+      // The fitted view is the baseline: the diagram is shown whole at its own
+      // size or smaller, and zoom, pan and reset are relative to it.
       const view = { scale: 1, x: 0, y: 0 };
+      const fit = { scale: 1, x: 0, y: 0 };
+      let touched = false;
+      const sameAsFit = () => Math.abs(view.scale - fit.scale) <= 0.001
+        && Math.abs(view.x - fit.x) <= 0.5 && Math.abs(view.y - fit.y) <= 0.5;
       const applyView = () => {
         svg.style.transformOrigin = '0 0';
         svg.style.transform = 'translate(' + view.x + 'px, ' + view.y + 'px) scale(' + view.scale + ')';
-        const zoomed = Math.abs(view.scale - 1) > 0.001 || Math.abs(view.x) > 0.5 || Math.abs(view.y) > 0.5;
-        zoomChip.hidden = !zoomed;
-        zoomChip.textContent = Math.round(view.scale * 100) + '%';
+        zoomChip.hidden = sameAsFit();
+        zoomChip.textContent = Math.round(view.scale / fit.scale * 100) + '%';
       };
       const resetView = () => {
-        view.scale = 1;
-        view.x = 0;
-        view.y = 0;
+        const box = stage.getBoundingClientRect();
+        fit.scale = natural ? fairyDiagramFit(box.width, box.height, natural.width, natural.height) : 1;
+        fit.x = natural ? (box.width - natural.width * fit.scale) / 2 : 0;
+        fit.y = natural ? (box.height - natural.height * fit.scale) / 2 : 0;
+        view.scale = fit.scale;
+        view.x = fit.x;
+        view.y = fit.y;
+        touched = false;
         applyView();
       };
+      let resizeObserver = null;
+      if (natural && typeof ResizeObserver === 'function') {
+        // A column or window resize changes the fitted baseline; follow it only
+        // while the reader has not zoomed away from that baseline.
+        resizeObserver = new ResizeObserver(() => { if (!touched) resetView(); });
+        resizeObserver.observe(stage);
+      }
 
       on(stage, 'wheel', (event) => {
         if (!event.deltaY) return;
@@ -163,13 +213,14 @@
         const py = event.clientY - rect.top;
         const next = fairyDiagramClamp(
           view.scale * Math.exp(-event.deltaY * 0.0015),
-          FAIRY_DIAGRAM_MIN_ZOOM,
+          Math.min(FAIRY_DIAGRAM_MIN_ZOOM, fit.scale),
           FAIRY_DIAGRAM_MAX_ZOOM,
         );
         const ratio = next / view.scale;
         view.x = px - ratio * (px - view.x);
         view.y = py - ratio * (py - view.y);
         view.scale = next;
+        touched = true;
         applyView();
       }, { passive: false });
 
@@ -211,11 +262,12 @@
         if (pinch && pointers.size >= 2) {
           const points = Array.from(pointers.values()).slice(0, 2);
           const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) || 1;
-          const next = fairyDiagramClamp(pinch.scale * (distance / pinch.distance), FAIRY_DIAGRAM_MIN_ZOOM, FAIRY_DIAGRAM_MAX_ZOOM);
+          const next = fairyDiagramClamp(pinch.scale * (distance / pinch.distance), Math.min(FAIRY_DIAGRAM_MIN_ZOOM, fit.scale), FAIRY_DIAGRAM_MAX_ZOOM);
           const ratio = next / pinch.scale;
           view.x = pinch.mid.x - ratio * (pinch.mid.x - pinch.x);
           view.y = pinch.mid.y - ratio * (pinch.mid.y - pinch.y);
           view.scale = next;
+          touched = true;
           applyView();
           return;
         }
@@ -232,6 +284,7 @@
         }
         view.x += dx;
         view.y += dy;
+        touched = true;
         applyView();
       });
 
@@ -269,7 +322,7 @@
           applySelection(null);
           return;
         }
-        if (Math.abs(view.scale - 1) > 0.001 || view.x || view.y) {
+        if (!sameAsFit()) {
           event.stopPropagation();
           resetView();
         }
@@ -295,15 +348,18 @@
         if (key) applySelection(selectedKey === key ? null : key);
       });
 
-      applyView();
+      resetView();
 
       return () => {
+        if (resizeObserver) resizeObserver.disconnect();
         cleanups.forEach((fn) => fn());
         stage.classList.remove('fairy-diagram-stage');
         stage.removeAttribute('data-fairy-dragging');
         svg.classList.remove('fairy-diagram-has-selection');
         svg.style.transform = '';
         svg.style.transformOrigin = '';
+        if (originalStyle === null) svg.removeAttribute('style');
+        else svg.setAttribute('style', originalStyle);
         nodes.forEach((node) => {
           node.removeAttribute('data-fairy-focus');
           node.removeAttribute('tabindex');
@@ -313,6 +369,20 @@
         labels.forEach((label) => label.removeAttribute('data-fairy-edge-label'));
         svg.__fairyDiagramEnhanced = false;
       };
+    }
+
+    // The preview dialog sizes the diagram by the stage height, so a small
+    // flowchart opens several times larger than it was drawn. Pin the SVG to
+    // its natural box; the dialog's own zoom and pan still work on top.
+    const dialogCapped = new WeakSet();
+    function fairyDiagramCapDialog(host) {
+      const svg = host.querySelector('svg');
+      if (!svg || dialogCapped.has(svg)) return;
+      const natural = fairyDiagramNaturalSize(svg);
+      if (!natural) return;
+      dialogCapped.add(svg);
+      svg.style.maxWidth = natural.width + 'px';
+      svg.style.maxHeight = natural.height + 'px';
     }
 
     // Watch the conversation for newly rendered Mermaid diagrams. Streaming
@@ -338,6 +408,7 @@
           const cleanup = fairyDiagramEnhance(svg);
           if (cleanup) active.set(svg, cleanup);
         });
+        document.querySelectorAll(FAIRY_DIAGRAM_DIALOG).forEach(fairyDiagramCapDialog);
       };
       const schedule = () => {
         if (raf) return;
@@ -353,15 +424,16 @@
           if (record.type === 'attributes') return true;
           for (const node of record.addedNodes) {
             if (node.nodeType !== 1) continue;
-            if (node.matches?.(FAIRY_DIAGRAM_HOST) || node.closest?.(FAIRY_DIAGRAM_HOST)
-              || node.querySelector?.(FAIRY_DIAGRAM_HOST)) return true;
-          }
-          if (active.size) {
-            for (const node of record.removedNodes) if (node.nodeType === 1) return true;
+            if (node.matches?.(DIAGRAM_ANY) || node.closest?.(DIAGRAM_ANY)
+              || node.querySelector?.(DIAGRAM_ANY)) return true;
           }
         }
+        // Any removed element used to schedule a full scan while a diagram was
+        // active (toasts, pending bubbles). Only an actual disconnect matters.
+        if (active.size) for (const svg of active.keys()) if (!svg.isConnected) return true;
         return false;
       };
+      const DIAGRAM_ANY = `${FAIRY_DIAGRAM_HOST}, ${FAIRY_DIAGRAM_DIALOG}`;
       let observer = null;
       if (typeof MutationObserver === 'function') {
         observer = new MutationObserver((records) => { if (touchesDiagrams(records)) schedule(); });

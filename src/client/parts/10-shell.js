@@ -646,6 +646,11 @@
     let cardPassFor = -1;
     let cardPassValue = null;
     let cardPassActive = false;
+    // Last card resolved outside a pass. Callers such as visibleSessionId and
+    // the optimizer used to re-measure every composer card on each call; a
+    // connected, marked card is stable until a structural change clears this.
+    let composerCardCache = null;
+    const invalidateComposerCard = () => { composerCardCache = null; };
     const beginCardPass = () => { cardPassToken += 1; cardPassActive = true; };
     const endCardPass = () => { cardPassActive = false; cardPassFor = -1; cardPassValue = null; };
     const findComposerCard = () => {
@@ -693,13 +698,22 @@
       return visible.find((card) => !card.closest('[data-sidebar-chat]')) || visible[0];
     };
     const passComposerCard = () => {
-      // Event handlers outside a values/heartbeat pass keep the original
-      // always-fresh probe; only the pass itself shares one resolution.
-      if (!cardPassActive) return findComposerCard();
+      // Event handlers outside a values/heartbeat pass reuse the cached card
+      // while it is still connected and marked; structural changes invalidate
+      // it. The pass itself still resolves fresh once per pass (geometry probe).
+      if (!cardPassActive) {
+        if (composerCardCache && composerCardCache.isConnected
+          && typeof composerCardCache.hasAttribute === 'function'
+          && composerCardCache.hasAttribute('data-composer-card')) return composerCardCache;
+        const card = findComposerCard();
+        composerCardCache = card;
+        return card;
+      }
       if (cardPassFor === cardPassToken && cardPassValue?.isConnected) return cardPassValue;
       const card = findComposerCard();
       cardPassFor = cardPassToken;
       cardPassValue = card;
+      composerCardCache = card;
       return card;
     };
     // Shared by Settings, the optimizer and composer value sync. The DOM is

@@ -1,57 +1,120 @@
     function apply(ctx) {
       fairyCtx = ctx;
-      // One reader for the host composer: the textarea value, or the Lexical
-      // contenteditable's rendered text. Four call sites kept their own copy
-      // and two of them disagreed about innerText vs textContent.
+      // One reader for the host composer: the textarea value, or a layout-free
+      // walk of the Lexical contenteditable. `innerText` forced a synchronous
+      // style/layout on every values pass, keystroke and height sync; this walk
+      // mirrors the paragraph breaks without reading layout.
       const composerInputText = (input) => {
         if (!input) return '';
         if (input.tagName === 'TEXTAREA') return input.value || '';
-        return input.innerText || input.textContent || '';
+        let out = '';
+        const walk = (node) => {
+          for (let child = node.firstChild; child; child = child.nextSibling) {
+            if (child.nodeType === 3) { out += child.nodeValue; continue; }
+            if (child.nodeType !== 1) continue;
+            const tag = child.tagName;
+            if (tag === 'BR') { out += '\n'; continue; }
+            if (tag === 'P' || tag === 'DIV' || tag === 'LI' || tag === 'PRE' || tag === 'BLOCKQUOTE') {
+              if (out && !out.endsWith('\n')) out += '\n';
+              walk(child);
+            } else {
+              walk(child);
+            }
+          }
+        };
+        walk(input);
+        return out || input.textContent || '';
       };
       // Whitespace is presentation in Lexical; every "did the write land"
       // comparison uses the same normalization.
       const flatText = (text) => String(text || '').replace(/[\s\u00a0]+/g, '');
       installSettingsSync(ctx);
-      // GenUI's browser half was vendored into this bundle (its own
-      // __ModuleLoader__.load registration). Materialise it with our ctx so its
-      // tool views and fence renderer mount. The input-dock chip, /panel
-      // command and achievement toasts were physically removed from the
-      // vendored bundle, so nothing needs to be filtered here.
+      // ── GenUI client (lazy) ──────────────────────────────────────────────
+      // The GenUI renderer used to be inlined into this bundle (1.09 MB, 74%
+      // of it) and applied synchronously before the skin revealed the composer.
+      // It now ships as a package-local client chunk (client.genui.js) loaded
+      // with require.async the first time a conversation is on screen; the
+      // chunk registers the GenUI module through __ModuleLoader__, so
+      // require('@changfenhuang/dsh-genui') resolves it. A host that ships
+      // GenUI itself resolves that require immediately.
       let genuiModule = null;
       let disposeGenui = null;
-      try {
-        genuiModule = require('@changfenhuang/dsh-genui');
-        fairyGenuiModule = genuiModule;
-        if (genuiModule && typeof genuiModule.apply === 'function') disposeGenui = genuiModule.apply(ctx);
-        // Host-owned basemap style (never from model JSON): Amap raster tiles
-        // are GCJ-02, matching Amap MCP coordinates, so markers/routes line up.
-        // Offline fallback remains when tiles fail or WebGL is unavailable.
-        if (genuiModule && typeof genuiModule.setGenuiMapConfig === 'function') {
-          genuiModule.setGenuiMapConfig({ style: fairyMapStyle() });
+      let genuiLoading = null;
+      let genuiDisposed = false;
+      let genuiObserver = null;
+      const genuiOnConversation = () => Boolean(document.querySelector('[data-chat-flow], [data-conversation-session], [data-genui-tool]'));
+      const applyGenui = (module) => {
+        if (!module || genuiDisposed || genuiModule) return;
+        genuiModule = module;
+        fairyGenuiModule = module;
+        try {
+          if (typeof module.apply === 'function') disposeGenui = module.apply(ctx);
+          // Host-owned basemap style (never from model JSON): Amap raster tiles
+          // are GCJ-02, matching Amap MCP coordinates, so markers/routes line up.
+          // Offline fallback remains when tiles fail or WebGL is unavailable.
+          if (typeof module.setGenuiMapConfig === 'function') module.setGenuiMapConfig({ style: fairyMapStyle() });
+        } catch (error) {
+          console.warn('[fairy-skin] genui client bridge failed', error);
         }
-      } catch (error) {
-        console.warn('[fairy-skin] genui client bridge failed', error);
-      }
-      try {
-        const stopMapNav = installMapNavLinks();
-        if (ctx && typeof ctx.effect === 'function') ctx.effect(() => stopMapNav, 'fairy-skin: map nav links');
-        else window.addEventListener('pagehide', stopMapNav, { once: true });
-      } catch (error) {
-        console.warn('[fairy-skin] map nav links failed', error);
-      }
+      };
+      // Older hosts without require.async still serve package-local chunks at
+      // /plugins/<package>/client.<name>.js?rev=<entry rev>.
+      const loadGenuiChunkScript = () => new Promise((resolve) => {
+        const rev = (window.__DSH_BOOT__?.entries?.find((entry) => entry.id === 'dsh-fairy-skin')?.rev) || '';
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = '/plugins/dsh-fairy-skin/client.genui.js' + (rev ? '?rev=' + encodeURIComponent(rev) : '');
+        script.addEventListener('load', () => {
+          try { require('./client.genui.js'); resolve(true); } catch (error) { resolve(false); }
+        }, { once: true });
+        script.addEventListener('error', () => resolve(false), { once: true });
+        document.head.appendChild(script);
+      });
+      const requireGenui = () => {
+        try { return require('@changfenhuang/dsh-genui'); } catch (error) { return null; }
+      };
+      const ensureGenui = () => {
+        if (genuiModule || genuiDisposed) return;
+        const registered = requireGenui();
+        if (registered) { applyGenui(registered); return; }
+        if (genuiLoading) return;
+        genuiLoading = (typeof require.async === 'function'
+          ? require.async('./client.genui.js').then(() => true, () => false)
+          : loadGenuiChunkScript())
+          .then((loaded) => {
+            genuiLoading = null;
+            if (!loaded) { console.warn('[fairy-skin] genui client chunk failed to load'); return; }
+            if (genuiDisposed || genuiModule) return;
+            applyGenui(requireGenui());
+          });
+      };
+      const armGenui = () => {
+        if (genuiModule || genuiDisposed) return;
+        if (genuiOnConversation()) { window.setTimeout(() => { if (!genuiDisposed) ensureGenui(); }, 0); return; }
+        if (typeof MutationObserver !== 'function') return;
+        genuiObserver = new MutationObserver(() => {
+          if (!genuiOnConversation()) return;
+          genuiObserver?.disconnect();
+          genuiObserver = null;
+          window.setTimeout(ensureGenui, 0);
+        });
+        genuiObserver.observe(document.body, { childList: true, subtree: true });
+      };
+      armGenui();
       // GenUI is independent of the visual skin switch, but its DOM renderer,
       // prefetch listener and slot registrations still belong to this apply.
       // Upstream returns an explicit disposer; never drop it on HMR/unload.
-      if (typeof disposeGenui === 'function') {
-        const dispose = disposeGenui;
-        if (ctx && typeof ctx.effect === 'function') {
-          ctx.effect(() => () => {
-            try { dispose(); } catch (error) { console.warn('[fairy-skin] genui dispose failed', error); }
-            try { genuiModule?.setGenuiMapConfig?.(undefined); } catch (error) { /* module may be gone */ }
-          }, 'fairy-skin: genui client');
-        } else {
-          window.addEventListener('pagehide', dispose, { once: true });
-        }
+      {
+        const dispose = () => {
+          genuiDisposed = true;
+          try { genuiObserver?.disconnect(); } catch (error) { /* ignore */ }
+          genuiObserver = null;
+          try { disposeGenui?.(); } catch (error) { console.warn('[fairy-skin] genui dispose failed', error); }
+          try { genuiModule?.setGenuiMapConfig?.(undefined); } catch (error) { /* module may be gone */ }
+          disposeGenui = null;
+        };
+        if (ctx && typeof ctx.effect === 'function') ctx.effect(() => dispose, 'fairy-skin: genui client');
+        else window.addEventListener('pagehide', dispose, { once: true });
       }
       // Master switch, persisted on the host (cross-device). The <head> marker
       // script publishes it synchronously; `fairySettings.enabled` is the
@@ -1001,6 +1064,10 @@
       };
       const LABELS = {
         'Standard mode': '标准模式',
+        'PTC mode': 'PTC 模式',
+        'Chat mode': '聊天模式',
+        'Creator mode': '创造模式',
+        'Minimal mode': '极简模式',
         'Agent team': '智能体团队',
         'Full access': '完全访问',
         'Read Only': '只读',
@@ -1013,6 +1080,10 @@
         'Off': '关闭',
       };
       const displayLabel = (label) => LABELS[label] || label;
+      // The agentPreset projection carries only the preset id; DSH's roster
+      // names live in its own client. Cover the built-ins and let a custom
+      // preset fall back to its id when no chip or header label is on screen.
+      const PRESET_NAMES = { standard: '标准模式', ptc: 'PTC 模式', chat: '聊天模式', cordis: '创造模式', minimal: '极简模式' };
       // Native menu anchoring — one path for all three host menus.
       // The host positions its workspace / permission portals with CSS anchor
       // positioning: the portal carries a `position-anchor` pointing at a hidden
@@ -1174,7 +1245,12 @@
         return true;
       };
       const openModeMenu = (anchor) => {
-        const trigger = document.querySelector(hostSelector('m2hUqa_seat'));
+        // The preset seat is transient: the hero chip on the new-task screen,
+        // the composer chip only while a started Session's preset can still
+        // change. Prefer the composer's own seat; the hero chip can be clipped
+        // at phone widths while its menu still opens anchored to the chip.
+        const seats = [...document.querySelectorAll(hostSelector('m2hUqa_seat'))];
+        const trigger = seats.find((node) => node.closest('[data-fairy-composer]')) || seats[0] || null;
         if (!trigger) return false;
         openNativeMenu(anchor, trigger, () => trigger.click());
         return true;
@@ -1312,7 +1388,6 @@
         });
       };
       let thinkManualUntil = 0;
-      let cachedModeLabel = (() => { try { return window.localStorage.getItem('dsh-fairy-mode-label') || ''; } catch (error) { return ''; } })();
       let sendToastTimer = 0;
       let toastNode = null;
       const showFairyToast = (text) => {
@@ -2238,6 +2313,7 @@
         // lift: the shift below only moves `left`, never the top or height the
         // lift reads, so a second rect read would only force another layout.
         const eyeRect = eye.getBoundingClientRect();
+        const heroRect = hero.getBoundingClientRect();
         // Align the eye horizontally to the gap between the two home cards.
         // The eye follows the hero centre (viewport), while the board is a
         // narrower centred column — so without this it sits right of the gap.
@@ -2268,7 +2344,15 @@
         // arithmetically instead of writing 0 and forcing a layout readback.
         const previousLift = parseFloat(fxHost.style.getPropertyValue('--fairy-hero-lift')) || 0;
         const baseCenter = eyeRect.top + eyeRect.height / 2 - previousLift;
-        const lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
+        let lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
+        // The whole hero (eye + board on home) carries this translate. A
+        // negative lift that pulls its base top above the content viewport
+        // slips the eye under the header; clamp the lift at the header's
+        // lower edge instead of letting the centering target win.
+        const baseTop = heroRect.top - previousLift;
+        const minTop = top + 8;
+        const floorLift = Math.ceil(minTop - baseTop);
+        if (lift < floorLift) lift = floorLift;
         // Deadband: sub-pixel rounding used to flip the lift between N and N±1
         // on every runValues pass, which read as the hero twitching by a pixel.
         if (Math.abs(lift - previousLift) < 2) return;
@@ -2277,8 +2361,6 @@
       };
       let chatWidthObserver = null;
       let chatWidthObservedBody = null;
-      let chatWidthDomObserver = null;
-      let chatWidthDomRoot = null;
       let chatWidthColumn = null;
       let chatWidthBody = null;
       let widthDragging = false;
@@ -2410,17 +2492,10 @@
           delete col.dataset.fairyIntendedW;
         }
         setAttrIf(col, 'data-fairy-chat-column', '');
-        const columnRoot = col.closest(hostSelector('mP3x-q_mainPanel')) || document.body;
-        if (columnRoot !== chatWidthDomRoot && window.MutationObserver) {
-          chatWidthDomObserver?.disconnect();
-          chatWidthDomRoot = columnRoot;
-          chatWidthDomObserver = new MutationObserver((records) => {
-            const columnChanged = records.some((record) => [...record.addedNodes, ...record.removedNodes].some((node) =>
-              node.nodeType === 1 && (node.matches(hostSelector('V4vHZW_column')) || node.querySelector?.(hostSelector('V4vHZW_column')))));
-            if (columnChanged) queueStructure();
-          });
-          chatWidthDomObserver.observe(columnRoot, { childList: true, subtree: true });
-        }
+        // Column replacement is already a structural event for the shell
+        // observer (shellBoundaries includes V4vHZW_column), which queues
+        // syncComposerStructure -> ensureChatResizer. A second subtree observer
+        // here walked every streamed node for a duplicate answer.
         const body = col.closest('[data-conversation-content]');
         if (!body) return;
         chatWidthBody = body;
@@ -3075,7 +3150,10 @@
         mobileUpload.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>';
         // Phone mirrors the same parameter in a compact seat next to the model
         // button; both seats share the projection read and the toggle handler.
-        mobileTeamBtn = make('button', 'fairy-chip fairy-mobile-team', {
+        // Keep the shared team class: the on/off, unavailable and light-theme
+        // states are all styled on `.fairy-team-btn`; without it the phone
+        // button only changed its dot and never its border, fill or label.
+        mobileTeamBtn = make('button', 'fairy-chip fairy-team-btn fairy-mobile-team', {
           type: 'button', 'aria-pressed': 'false', 'data-on': 'false', 'data-available': 'false',
           title: '启用智能体团队协作',
         });
@@ -3545,6 +3623,18 @@
       let composerCard = null;
       let composerRoot = null;
       let chromeRoots = [];
+      // The hero visibility probe below forces layout; structural/session
+      // changes mark it dirty instead of measuring on every values pass.
+      let surfaceDirty = true;
+      // The visible composer card changes only with structure; values and
+      // heartbeat passes reuse it unless this flag or its connectivity says
+      // otherwise (re-reading every card's rect each frame was costly).
+      let composerLookupDirty = true;
+      const ensureComposerCard = () => {
+        if (!composerLookupDirty && composerCard && composerCard.isConnected && composerCard.hasAttribute(COMPOSER_ATTR)) return composerCard;
+        composerLookupDirty = false;
+        return composerCardNode();
+      };
       const refreshChromeRoots = () => {
         chromeRoots = [
           q('[data-composer-seat]'),
@@ -3712,6 +3802,8 @@
         // Decide the column layout before the first decorated paint: the boot
         // gate below only opens once the card is marked, so the phone/compact
         // composition is in place instead of being swapped in after reveal.
+        surfaceDirty = true;
+        composerLookupDirty = false;
         const compactNow = ROOT.hasAttribute('data-fairy-compact');
         cachedColumnWidth = columnWidth();
         toggleAttrIf(ROOT, 'data-fairy-compact', compactFor(cachedColumnWidth, compactNow));
@@ -3796,17 +3888,33 @@
         }
         toggleAttrIf(inputs.project, 'data-static', !workspaceTrigger());
 
-        const modeSeats = [...document.querySelectorAll(hostSelector('m2hUqa_seat'))].filter((node) => node.getClientRects().length);
-        const modeBtn = modeSeats.find((node) => node.closest('[data-composer-card]')) || modeSeats[0] || null;
-        const modeLabel = text(modeBtn && modeBtn.querySelector(hostSelector('m2hUqa_seatLabel')))
-          || text(modeBtn)
-          || (modeBtn && (modeBtn.getAttribute('aria-label') || modeBtn.getAttribute('title')))
-          || '';
-        const resolvedMode = displayLabel(modeLabel || cachedModeLabel) || '标准模式';
-        if (modeLabel && modeLabel !== cachedModeLabel) {
-          cachedModeLabel = modeLabel;
-          try { localStorage.setItem('dsh-fairy-mode-label', modeLabel); } catch (error) { /* ignore */ }
-        }
+        // DSH names the Session's preset in three places that come and go:
+        // the composer seat while the choice can still change, the hero seat
+        // on the new-task screen, and the read-only header label afterwards.
+        // A chip that read only the seat kept its last value forever, so a
+        // PTC Session still showed Standard mode.
+        const seatName = (node) => node
+          ? text(node.querySelector(hostSelector('m2hUqa_seatLabel')))
+            || text(node)
+            || node.getAttribute('aria-label') || node.getAttribute('title') || ''
+          : '';
+        const seats = [...document.querySelectorAll(hostSelector('m2hUqa_seat'))]
+          .filter((node) => !node.closest('[data-sidebar-chat]'));
+        // Pick by ownership and label, not geometry: getClientRects() forced a
+        // style and layout on every values pass. The composer card is already
+        // resolved as the visible card; the hero seat only wins on the hero
+        // surface, where the stage is not in the Session projection yet.
+        const heroSeat = seats.find((node) => !card.contains(node) && seatName(node)) || null;
+        const modeBtn = seats.find((node) => card.contains(node) && seatName(node))
+          || (ROOT.getAttribute('data-fairy-surface') === 'hero' ? heroSeat : null)
+          || seats.find(seatName) || null;
+        const headerName = text(document.querySelector(`[data-slot="conversation.session.header.actions"] ${hostSelector('SVAs4q_label')}`));
+        const presetId = projectionValue(activeSessionId(), 'agentPreset');
+        const modeLabel = seatName(modeBtn)
+          || headerName
+          || (typeof presetId === 'string' ? (PRESET_NAMES[presetId] || presetId) : '')
+          || seatName(seats[0]);
+        const resolvedMode = displayLabel(modeLabel) || '模式';
         if (resolvedMode !== lastValues.mode) {
           lastValues.mode = resolvedMode;
           setTextIf(inputs.modeName, resolvedMode);
@@ -3881,7 +3989,9 @@
         applyPluginVisibility();
       };
 
-      const syncSurfaceFlags = () => {
+      const syncSurfaceFlags = (force = false) => {
+        if (!force && !surfaceDirty) return;
+        surfaceDirty = false;
         // Only the main conversation's visible hero counts: a retained or
         // Sidebar-embedded hero must not flip the whole page's surface rules.
         const hero = [...document.querySelectorAll(hostSelector('an3WzG_composerHero'))].some((node) => {
@@ -4146,6 +4256,8 @@
           if (displayedSessionId !== sessionId || displayedVisibleSessionId !== visibleId) {
             displayedSessionId = sessionId;
             displayedVisibleSessionId = visibleId;
+            surfaceDirty = true;
+            composerLookupDirty = true;
             // A new conversation entry starts keyboard-closed on touch; the
             // previous session's tap must not leak permission into this mount.
             // Keep a genuinely fresh editor tap if the user beat this rAF.
@@ -4161,8 +4273,9 @@
           syncSurfaceFlags();
           attachObservers();
           closeIdleComposerFocus();
-          if (composerCardNode() !== composerCard) {
-            if (!hasFreshInputGesture(composerCardNode())) userInteracted = false;
+          const currentCard = ensureComposerCard();
+          if (currentCard !== composerCard) {
+            if (!hasFreshInputGesture(currentCard)) userInteracted = false;
             closeIdleComposerFocus();
             syncComposerStructure();
           }
@@ -4228,7 +4341,6 @@
         if (composerObserver) composerObserver.disconnect();
         if (centerObserver) centerObserver.disconnect();
         if (chatWidthObserver) chatWidthObserver.disconnect();
-        if (chatWidthDomObserver) chatWidthDomObserver.disconnect();
         clearWidthOverride(chatWidthBody, chatWidthColumn);
         dropChatGrips();
         window.clearTimeout(composerKickTimer);
@@ -4242,6 +4354,7 @@
         if (timersDisposed || structureFrame) return;
         structureFrame = window.requestAnimationFrame(() => {
           structureFrame = 0;
+          invalidateComposerCard();
           syncComposerStructure();
           queueValues();
         });
@@ -4289,7 +4402,8 @@
             || changed.some((node) => containsMatch(node, shellChrome)))) relevant = true;
           if (structural && relevant) break;
         }
-        if (structural || relevant) pendingValues = true;
+        if (structural || relevant) { pendingValues = true; surfaceDirty = true; }
+        if (structural) { composerLookupDirty = true; invalidateComposerCard(); }
         if (structural) queueStructure();
         else if (relevant) queueValues();
         else if (inputChanged) queueComposerInput();
@@ -4352,14 +4466,19 @@
         beginCardPass();
         try {
           syncSessionSignals();
-          if (composerCardNode() !== composerCard
+          heartbeatTick += 1;
+          // A swapped or hidden card usually comes from a structural change the
+          // observer already marks dirty; keep a 10 s safety probe for missed
+          // mounts instead of resolving every card's rect on every beat.
+          if (composerLookupDirty
+            || (heartbeatTick % 5 === 0 && composerCardNode() !== composerCard)
             || !composerCard || !composerCard.isConnected || !composerCard.hasAttribute(COMPOSER_ATTR)
             || !wings || !wings.left.isConnected || !wings.right.isConnected) {
             syncComposerStructure();
             queueValues();
             return;
           }
-          syncSurfaceFlags();
+          syncSurfaceFlags(heartbeatTick % 8 === 0);
           // Host layout/scroll adjustments do not always emit viewport or
           // internal scroll events. Reconcile the card-to-IME gap slowly even
           // when those events are missed.
@@ -4384,6 +4503,7 @@
           endCardPass();
         }
       };
+      let heartbeatTick = 0;
       // Safety net only; structural changes still queue through the observer.
       // 2s keeps idle DOM work down without making panel state visibly stale.
       const heartbeatTimer = window.setInterval(heartbeat, 2000);

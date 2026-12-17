@@ -7,7 +7,7 @@
 
 ```bash
 node tools/build.mjs                # src/client/ 改动必跑；写 lib/client.js + lib/early.css + lib/maplibre.js
-node tools/verify.mjs               # 67 项静态/VM 回归，秒级
+node tools/verify.mjs               # 68 项静态/VM 回归，秒级
 node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 ```
 
@@ -27,8 +27,9 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `src/client/skin.css` | 全部皮肤样式，只作用于 `html[data-fairy-skin="on"]` |
 | `tools/parts.mjs` | 客户端拼接顺序（顺序即依赖，不可乱） |
 | `lib/index.js` | 宿主插件入口：设置、路由、余额、地图配置、GenUI 安装 |
-| `lib/genui-bridge.js` | 内置 GenUI Host 桥：系统提示、工具、skills（`genui-full` / `fairy-map` / `fairy-diagram`）与兼容资产路由；图分析 skill 正文在 `skills/fairy-diagram/SKILL.md` |
-| `lib/genui-host.js` | 构建生成的 GenUI Host（含 Fairy 内联图补丁）；上游原件在 `vendor/genui/` |
+| `lib/genui-bridge.js` | 内置 GenUI Host 桥：精简后的常驻提醒、工具、skills（`genui-full` / `fairy-map` / `fairy-diagram`）；图分析 skill 正文在 `skills/fairy-diagram/SKILL.md` |
+| `lib/genui-host.js` | 构建生成的 GenUI Host（含 Fairy 内联图补丁、精简后的提示/工具描述、assemble 缓存）；上游原件在 `vendor/genui/` |
+| `lib/client.genui.js` | 构建生成的 GenUI 懒加载 chunk（由皮肤首次出现会话时 `require.async('./client.genui.js')`）；首屏 `client.js` 不含 GenUI |
 | `lib/feishu.js` | 飞书多维表双向镜像、`todos.ics` 导出与 `/feishu-sync` 路由 |
 | `lib/session-manager-client.js` | 构建产物：vendored 会话/工作区页面客户端（immutable 长缓存） |
 | `lib/session-open-accel.js` | 被动打开会话：读取历史时不激活常驻 Agent |
@@ -84,6 +85,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | 侧栏余额 | `/balance` 的凭据存在性与 provider 明细；宿主 30s 缓存/在途请求 | 首次挂载读取可用 provider，切换时读取明细；没有 provider 不画入口 |
 | 会话与工作区页面 | 按需加载 vendored manager，再使用宿主 sessions/workspaces | 打开页面才加载，直接等待加载 Promise；失败可重试，不使用常驻导出探针 |
 | 模型与思考档、团队、上下文统计 | 当前会话的 model directory 与 `agentTeam`、`contextPressure`、`contextBreakdown`、`tokenUsage`、`sessionStats` 投影 | 当前数据源订阅只触发值同步；切会话取消旧订阅；结构挂卸才重装装饰，输入只做局部适配 |
+| 模式 chip（Agent preset） | 当前会话的 `agentPreset` 投影；DSH 自己渲染的预设座（composer / 首页 hero）与会话头部只读标签 | 只从可见座打开原生菜单；预设或会话切换后的宿主 DOM 变动触发值同步；不再用 localStorage 缓存旧标签 |
 | 附件、命令、权限、工作区菜单、STOP | 原生按钮及会话动作，Fairy 映射可见入口 | 用户点击才委托原生动作；菜单只绑定本次触发器，保留 STOP 原生优先路径 |
 | 提示词优化与撤销 | 当前草稿 → `/optimize-prompt` → 宿主 LLM；模型解析在宿主 | 明确点击；通过宿主 `setDraft` 写回，撤销监听所属编辑器，不用全局 input/600ms 轮询 |
 | 延时发送与撤回消息 | 延时项为本标签页 sessionStorage；撤回以宿主 `inbox` 投影为准 | 到期发送固定文本到原会话；pending 行存在且气泡在流里时才显示撤回，由 inbox 订阅、发送后短探测与心跳重算，不另开轮询 |
@@ -94,7 +96,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 
 保留会话列表缓存与被动打开，是为了避免浏览历史对话时逐个常驻 Agent。保留首页低频轮询，是为了获取其他会话和设备的输出；保留可见 pending 消息的检查，是为了确认 Agent 是否已领取。流式文本、皮肤自己写标签和普通点击不能作为结构重建的信号，投影值变化也不能触发重建。
 
-`tools/test-home-performance.mjs` 用真实 handler/请求函数和隔离 I/O 计数：36 行已读全部为 **1 请求、1 快照、2 次 store 读、1 次写**；稳定 GET 为 1 次读，轻量 seen 为 1 次读、0 次快照，同游标为 0 次写。冷扫描以侧栏列表首轮完成为开扫信号，最多等 6s；项目进度按项目一次分组，已完成 live 行复用缓存日志大小、不再重复 stat。`tools/test-shell-performance.mjs --baseline` 可对比 Git HEAD 与工作区：100 次输入/皮肤标签/消息 phase 不应产生结构重建；一次 values/heartbeat 只解析一次可见 composer，输入自动适配从每次 6 次布局读取降到 3 次，且高度样式写入后不再读布局；输入高度自适配按视口缓存 padding，列宽由 ResizeObserver 缓存，值同步不每帧强读布局；图表观察器只在触及图表节点的变动时扫描；1,000 条流式 childList 的目标祖先查询从 2,000 次降到 1,000 次。100 次同模式绘制只落盘一次，100 次宽度协调只创建一个 ResizeObserver。`tools/test-client-data.mjs` 限定 100 个 fence 同时挂载为 3 次地图查询，并验证设置串行、失败重试与晚响应。这里计量的是工作次数，不代表真实浏览器帧率或端到端耗时。
+`tools/test-home-performance.mjs` 用真实 handler/请求函数和隔离 I/O 计数：36 行已读全部为 **1 请求、1 快照、2 次 store 读、1 次写**；稳定 GET 为 1 次读，轻量 seen 为 1 次读、0 次快照，同游标为 0 次写；同 `rev` 的轮询不替换看板对象。冷扫描以侧栏列表首轮完成为开扫信号，最多等 6s；项目进度按项目一次分组，已完成 live 行复用缓存日志大小、不再重复 stat。`tools/test-shell-performance.mjs --baseline` 可对比 Git HEAD 与工作区：100 次输入/皮肤标签/消息 phase 不应产生结构重建；一次 values/heartbeat 只解析一次可见 composer，输入自动适配从每次 6 次布局读取降到 3 次，且高度样式写入后不再读布局；输入高度自适配按视口缓存 padding，列宽由 ResizeObserver 缓存，值同步不每帧强读布局；contenteditable 文本读取不再走 `innerText`；模式 chip / hero 表面 / 可见 composer 在结构未变时不读几何，结构变化由 `invalidateComposerCard()` 失效；图表观察器只在触及图表节点的变动时扫描；1,000 条流式 childList 的目标祖先查询从 2,000 次降到 1,000 次。100 次同模式绘制只落盘一次，100 次宽度协调只创建一个 ResizeObserver。`tools/test-client-data.mjs` 限定 100 个 fence 同时挂载为 3 次地图查询，并验证设置串行、失败重试与晚响应。`tools/test-genui.mjs` 验证 GenUI Host 的提醒/工具描述已精简且 chunk 可独立加载；`tools/test-genui-live.mjs` 在真机新会话里验证懒加载后的围栏渲染。这里计量的是工作次数，不代表真实浏览器帧率或端到端耗时。
 
 ## 4. 硬约定
 
@@ -124,13 +126,16 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 21. **侧栏只有一个滚动面**：侧栏的 `_scrollArea`（两套构建的名字见 `host-classes.js`）是唯一滚动容器，工作区树（`_root` / `listArea`）必须展开到它里面（`max-height:none`、`overflow:visible`），不要与宿主的两级滚动抢手势。宿主用 `scroll-state(scrollable:bottom)` 在内层还能滚时把它的 `overflow` 改成 hidden，触摸手势会锁在外层：表现就是「滑到插件栏消失就卡住」和「下拉到顶直接刷新页面」。侧栏与文档层都要 `overscroll-behavior` 兜底（侧栏 `contain`、`html/body` `none`），固定高度壳不需要下拉刷新。
 22. **首帧就是 Fairy**：内核 boot 页由 `early.css` 在 `<head>` 接管 —— `html` 画布、boot 卡背景、`FAIRY` 字样、spinner 与提示色全部在客户端 bundle 之前生效；宿主的产品名用结构选择器换掉（卡片首个子元素），不靠会随构建变化的哈希类名。失败列表不得被隐藏。真·换壳（换 React 外壳/入口）不是插件能力：宿主固定服务 `@deepseek-ai/dsh-web-frontend/dist`，完整替换是 fork 前端包并在组合层换 `frontend-static` 的 `distIndex`，或直接替换 nginx 静态目录，升级需自维护。
 23. **宿主哈希类名只认映射表**：DSH 的 CSS module 前缀是构建产物，Web 与 Desktop 不是同一套哈希（同一个 header 可能是 `an3WzG_header` 或 `wSkVaW_header`）。源码里可以继续写可读的 `family_local`，但等价族必须登记在 `lib/shared/host-classes.js`：构建期把 skin.css 的 `.family_local` 统一展开成 `:is(.a_local,.b_local)`（`client.js`、`early.css`、`early-fx.css` 同一来源），客户端代码用 `hostSelector()` / `hasHostClass()`，不要写死某一套前缀，也不要另写一份映射。升级或新增宿主时先补表、再改选择器，并跑一遍 live 布局回归。
+24. **GenUI 客户端是包内懒加载 chunk**：`tools/build.mjs` 产出 `lib/client.genui.js`（注册为 `dsh-fairy-skin` 的 `client.genui.js` chunk），皮肤在首次出现会话（`[data-chat-flow]` / `[data-conversation-session]` / `[data-genui-tool]`）时用 `require.async('./client.genui.js')` 加载并调用 `apply`；不要在 `lib/client.js` 里重新内联 GenUI。宿主已内置 GenUI 时优先用宿主模块；chunk 内重复注册只吞 `duplicate factory registration`。首个围栏不再预取 mermaid/three；会话投影更新不再触发全量围栏重扫，周期兜底保持低频（1s 根 / 15s 文本 / 45s 全量）。
+25. **常驻提示只写一遍**：GenUI 的通道、panel 降级与校验协议分别只在 `genui:fence`、工具描述、skill 中说一次；Fairy 桥只留精简提醒（`lib/genui-bridge.js`）。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存，不每轮解析 skill 文档。改提示词时同步 `tools/test-genui.mjs` / `tools/test-map-skill.mjs` 的断言，不要恢复与 skill 重复的长段。
+26. **values/heartbeat 不读几何**：composer 的 rAF 值同步和 2s 心跳只在结构/会话/尺寸变化（`surfaceDirty` / `composerLookupDirty` / 卡片失效）时调用 `getBoundingClientRect` / `getClientRects`；`composerInputText` 不得回退到 `innerText`；`findVisibleConversationId` 复用已解析卡片，结构变化用 `invalidateComposerCard()` 失效。结构观察器已覆盖列替换，不要恢复第二个列子树观察者；`30-map.js` 只在 `genui:fence-mounted` 后装饰，点击先用廉价条件过滤再查地图。
 
 ## 5. 回归清单
 
 自动（每次 build 后至少跑前两项）：
 
 ```bash
-node tools/verify.mjs                  # 67 项：调度、STOP、面板、召回、样式 token、侧栏单滚动、首帧接管、设置、飞书契约
+node tools/verify.mjs                  # 68 项：调度、STOP、面板、召回、样式 token、侧栏单滚动、首帧接管、设置、飞书契约
 node tools/test-home-workspaces.mjs    # 29 项：真实工作区、空工作区、overlay、去重、legacy size:0、session-version、组百分比口径、个人行语义、origin 防伪
 node tools/test-feishu-calendar.mjs    # 28 项：OAuth、显式同步、冲突、并发写、任务导入与回写
 node tools/test-home-performance.mjs   # 请求合并、精确批量已读、单读快照、冷扫描、活跃行更新
@@ -199,6 +204,10 @@ node tools/bench-list.mjs              # 列表耗时（可选）
 | 侧栏下拉变成整页刷新 | 侧栏 `overscroll-behavior` 是 auto，越界后链到文档层 | 侧栏 `contain` + `html/body` `none`；见 §4.21 |
 | 打开先闪 HARNESS 原版 boot 页/白屏 | boot 页样式只在客户端 bundle 里，首帧还是宿主默认 | boot 接管写进 `early.css`（宽高、FAIRY 字样、spinner、画布背景）；见 §4.22 |
 | 老提醒越积越多、今天要翻很久 | 过去日期按天平铺且 `done` 被强制为 false | 今天优先；未完成的逾期行不展示，已完成收进「历史」；个人行读取真实 done |
+| 旧会话加载后 GenUI 预览先空白、几十秒后才出现 | `root.render()` 异步提交前就把原生代码块藏了；旧历史围栏还要排进 GenUI 的延迟扫描队列 | 构建补丁 `fairyRevealFence` 等 `.genui-dom-fence` 真的有子节点后才隐藏原代码块；未提交时保留原文，不再留白洞 |
+| 首页看板标题行换行，手机上“＋ 待办 / 已读全部”竖排、眼睛顶进页头 | `.r` 是普通行内 span 可被折行；hero lift 没有页头下限 | `.r` 改为不折行的 inline-flex、窄列按钮保留 44px 命中盒并用负外边距；`centerHeroEye()` 的 lift 夹在内容视口顶部以下 |
+| 会话与工作区管理页徽标被甩到最右、操作在手机挤成错位两行 | 独页沿用了 680px 浮窗样式：标题首个 span 撑满整行、空 `.sm-rowBadges` 吃掉弹性空间、`.sm-rowSecondary` 不换行 | `skin.css` 以 `.sm-page` 作用域覆盖：徽标随标题、元数据回左、≤720px 操作独立成行并保持 44px 触控高度 |
+| 1024px 窗口下面板“标准模式 / 完全权限”被截成“标… / 完…” | composer 容器 661–760px 时左翼仅 148px，却仍保留图标、权限圆点和 8px 内边距 | `@container (max-width: 760px)` 隐藏左翼装饰图标与权限圆点并收紧内边距，与 ≤660px 规则一致 |
 
 ## 7. 文档规则
 

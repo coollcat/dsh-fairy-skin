@@ -2280,6 +2280,7 @@ html[data-fairy-skin="on"] .fairy-send-menu-item {
 }
 html[data-fairy-skin="on"] .fairy-send-menu-item:hover { background: var(--fairy-row-hover); }
 html[data-fairy-skin="on"] .fairy-send-menu-item[data-danger] { color: #ff8d8d; }
+html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-send-menu-item[data-danger] { color: #b3262e; }
 html[data-fairy-skin="on"] .fairy-send-times { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 html[data-fairy-skin="on"] .fairy-toast {
   position: fixed; left: 50%; bottom: 180px; transform: translateX(-50%) translateY(8px);
@@ -2405,6 +2406,15 @@ html[data-fairy-skin="on"] [data-fairy-composer-root] { container-type: inline-s
   html[data-fairy-skin="on"] [data-fairy-composer] {
     --fairy-wing-l: 148px; --fairy-wing-r: 168px;
   }
+  /* 148px is narrower than the mode icon + a 4-character preset label.
+     At this width the icons are decoration and the dot is redundant with
+     the permission label; dropping them keeps "标准模式 / 完全权限" whole
+     instead of rendering "标… / 完…". The ≤660 container already does the
+     same, so the two breakpoints now agree. */
+  html[data-fairy-skin="on"] .fairy-wing-l .fairy-ic,
+  html[data-fairy-skin="on"] .fairy-chip .fairy-ic { display: none !important; }
+  html[data-fairy-skin="on"] .fairy-chip { padding: 0 5px !important; gap: 2px !important; }
+  html[data-fairy-skin="on"] .fairy-chip-perm .fairy-dot { display: none !important; }
 }
 @container (max-width: 660px) {
   html[data-fairy-skin="on"] [data-fairy-composer] {
@@ -3422,9 +3432,18 @@ html[data-fairy-skin="on"] [data-fairy-composer] {
 .fairy-diagram-stage {
   position: relative; overflow: hidden; touch-action: none;
   cursor: grab; border-radius: 8px;
+  /* The viewport the fitted view is computed against: a tall diagram is shown
+     whole at a smaller scale instead of growing the conversation by 1000px. */
+  max-height: min(520px, 62vh);
 }
 .fairy-diagram-stage[data-fairy-dragging] { cursor: grabbing; }
 .fairy-diagram-stage > svg { transform-origin: 0 0; will-change: transform; }
+/* The preview dialog fills its stage by height, which enlarges a small diagram
+   several times over. Its SVG is capped to the natural box by the client; the
+   surface centers that box instead of stretching it to the stage. */
+[data-genui-mermaid-stage] [data-genui-mermaid-surface] {
+  display: flex; align-items: center; justify-content: center;
+}
 .fairy-diagram-stage svg g.node { cursor: pointer; outline: none; }
 .fairy-diagram-stage svg g.node:focus-visible { filter: drop-shadow(0 0 3px var(--dsl-g-accent, #5ad0ff)); }
 .fairy-diagram-has-selection g.node[data-fairy-focus=""] { opacity: .22; }
@@ -3477,16 +3496,17 @@ html[data-fairy-skin="on"] [data-fairy-composer] {
   position: absolute; right: 10px; bottom: 34px; z-index: 4;
   box-sizing: border-box; min-width: 40px; max-width: 140px;
   padding: 2px 5px 3px; border-radius: 4px;
-  background: rgba(255, 255, 255, .74);
-  color: #16222e; font: 600 9.5px/1.1 var(--fairy-mono, ui-monospace, monospace);
+  background: rgba(255, 255, 255, .4);
+  color: rgba(22, 34, 46, .82); font: 600 9.5px/1.1 var(--fairy-mono, ui-monospace, monospace);
   text-align: center; white-space: nowrap; pointer-events: none;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, .85);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .16);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .6);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .1);
+  backdrop-filter: blur(2px);
 }
 .fairy-map-scale::after {
   content: ''; display: block; height: 5px; margin-top: 2px;
-  border: 1px solid rgba(22, 34, 46, .8); border-top: 0;
-  background: linear-gradient(90deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .45));
+  border: 1px solid rgba(22, 34, 46, .55); border-top: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .2));
 }
 
 /* ── sidebar map page ───────────────────────────────────────────────────
@@ -3504,7 +3524,8 @@ html[data-fairy-skin="on"] .fairy-map-toolbar {
   border-bottom: 1px solid var(--fairy-line-2);
   background: var(--fairy-card);
 }
-html[data-fairy-skin="on"] .fairy-map-search { flex: 1 1 260px; min-width: 0; display: flex; gap: 8px; }
+html[data-fairy-skin="on"] .fairy-map-searchcol { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+html[data-fairy-skin="on"] .fairy-map-search { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; }
 html[data-fairy-skin="on"] .fairy-map-search input {
   flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 10px;
   border: 1px solid var(--fairy-line); border-radius: 8px;
@@ -3631,6 +3652,7 @@ html[data-fairy-compact][data-fairy-skin="on"] .fairy-map-places { max-height: 2
   html[data-fairy-skin="on"] .fairy-map-search input,
   html[data-fairy-skin="on"] .fairy-map-route input { height: 44px; font-size: 16px; }
   html[data-fairy-skin="on"] .fairy-map-search button,
+  html[data-fairy-skin="on"] .fairy-map-exportrows button,
   html[data-fairy-skin="on"] .fairy-map-tools button,
   html[data-fairy-skin="on"] .fairy-map-tools .fairy-tile-select,
   html[data-fairy-skin="on"] .fairy-map-go { height: 44px; }
@@ -3642,7 +3664,7 @@ html[data-fairy-compact][data-fairy-skin="on"] .fairy-map-places { max-height: 2
    stacks over its result sheet instead of keeping a side column. */
 html[data-fairy-skin="on"] .fairy-map-page.is-panel { background: transparent; }
 html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-toolbar { padding: 8px 10px; gap: 8px; }
-html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-search { flex-basis: 100%; }
+html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-searchcol { flex-basis: 100%; }
 html[data-fairy-skin="on"] .fairy-map-page.is-panel .fairy-map-stage {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(200px, 1.5fr) minmax(0, 1fr);
@@ -3733,17 +3755,13 @@ html[data-fairy-skin="on"] .fairy-map-legmeta {
 
 /* Per-leg steps and the export rows. */
 html[data-fairy-skin="on"] .fairy-map-stepsbox { margin-top: 8px; border-top: 1px dashed var(--fairy-line-2); padding-top: 4px; }
-html[data-fairy-skin="on"] .fairy-map-stepsbox > summary,
-html[data-fairy-skin="on"] .fairy-map-export > summary {
+html[data-fairy-skin="on"] .fairy-map-stepsbox > summary {
   min-height: 28px; display: flex; align-items: center; gap: 6px;
   list-style: none; cursor: pointer; color: var(--fairy-text-3); font: 400 11px var(--fairy-sans);
 }
-html[data-fairy-skin="on"] .fairy-map-stepsbox > summary::-webkit-details-marker,
-html[data-fairy-skin="on"] .fairy-map-export > summary::-webkit-details-marker { display: none; }
-html[data-fairy-skin="on"] .fairy-map-stepsbox > summary::before,
-html[data-fairy-skin="on"] .fairy-map-export > summary::before { content: '›'; transition: transform .15s; }
-html[data-fairy-skin="on"] .fairy-map-stepsbox[open] > summary::before,
-html[data-fairy-skin="on"] .fairy-map-export[open] > summary::before { transform: rotate(90deg); }
+html[data-fairy-skin="on"] .fairy-map-stepsbox > summary::-webkit-details-marker { display: none; }
+html[data-fairy-skin="on"] .fairy-map-stepsbox > summary::before { content: '›'; transition: transform .15s; }
+html[data-fairy-skin="on"] .fairy-map-stepsbox[open] > summary::before { transform: rotate(90deg); }
 html[data-fairy-skin="on"] .fairy-map-stepleg { padding: 4px 0 6px; border-top: 1px solid var(--fairy-line-2); }
 html[data-fairy-skin="on"] .fairy-map-stepleg:first-of-type { border-top: 0; }
 html[data-fairy-skin="on"] .fairy-map-stepleg b { font: 600 11px var(--fairy-sans); color: var(--fairy-text-2); }
@@ -3757,6 +3775,24 @@ html[data-fairy-skin="on"] .fairy-map-exportrows button {
   color: var(--fairy-text-2); font: 400 11px var(--fairy-sans); cursor: pointer;
 }
 html[data-fairy-skin="on"] .fairy-map-exportrows button:hover { color: var(--fairy-brand); border-color: rgba(90, 208, 255, .45); }
+html[data-fairy-skin="on"] .fairy-map-exportrows .fairy-map-hint { flex-basis: 100%; padding: 0; }
+/* Route legend: a chip per leg, matching the map line and the leg row. */
+html[data-fairy-skin="on"] .fairy-map-legend {
+  display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; padding: 5px 7px;
+  border: 1px dashed var(--fairy-line); border-radius: 8px; background: rgba(90, 208, 255, .04);
+}
+html[data-fairy-skin="on"] .fairy-map-legend-row {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  color: var(--fairy-text-2); font: 400 10.5px var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-map-legend-row i { flex: 0 0 14px; height: 3px; border-radius: 2px; }
+html[data-fairy-skin="on"] .fairy-map-legend-row span {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-map-legend-row em {
+  flex: 0 0 auto; font-style: normal; color: var(--fairy-text-3); font: 400 10px var(--fairy-mono);
+}
+html[data-fairy-skin="on"] .fairy-map-legend-state { color: var(--fairy-warn); font: 400 10px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-map-hint.is-warn { color: var(--fairy-warn); }
 
 /* Short landscape (phone rotated, small window): the result sheet keeps
@@ -3773,9 +3809,11 @@ html[data-fairy-skin="on"] .fairy-map-hint.is-warn { color: var(--fairy-warn); }
 
 /* Safety net before the script runs: the location list's trailing span is the
    raw lng,lat pair. Hide it only when the button has another span first, so a
-   purely numeric label never disappears. */
+   purely numeric label never disappears. User 2026-12-16: coordinates are not
+   pasted unless asked for, so remove the span from layout instead of shrinking
+   its text (a zero-size span still added a row gap and height). */
 section:has(.maplibregl-map) ul button > span:last-child:not(:first-child) {
-  font-size: 0;
+  display: none;
 }
 
 /* 底图切换：和缩放按钮同排，保持中性色，避免抢走跳转链接的强调色。 */
@@ -3800,10 +3838,13 @@ section:has(.maplibregl-map) ul button > span:last-child:not(:first-child) {
 .fairy-map-open:focus-visible { outline: 3px solid var(--dsw-alias-label-primary, #172330); outline-offset: 2px; }
 
 /* 地图卡的地点列表：条目少时从左到右排一行，多了自动换行，超过高度再纵向滚动。
-   上游把它做成 width:100% 的单列按钮，两三个地点会白占三行高度。 */
+   上游把它做成 width:100% 的单列按钮，两三个地点会白占三行高度。
+   2026-12-16：外层网格/弹性行把按钮拉成了高方块，这里把拉伸链逐段切断
+   （ul 的行对齐 → li 的交叉轴 → button 的高度），按钮只按内容取高。 */
 section:has(.maplibregl-map) ul[aria-label] {
   display: flex !important;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 8px;
   max-height: 40vh;
   overflow: auto;
@@ -3812,13 +3853,13 @@ section:has(.maplibregl-map) ul[aria-label] {
 section:has(.maplibregl-map) ul[aria-label] > li {
   flex: 0 1 auto;
   min-width: 0;
-  display: flex;            /* 让同一行的按钮被拉伸到同样高度 */
-  align-items: stretch;
+  display: flex;
+  align-items: flex-start;
 }
 section:has(.maplibregl-map) ul[aria-label] button {
   width: auto !important;
   max-width: 260px;
-  height: 100%;             /* 有 description 的条目不再比纯标签的条目高一截 */
+  height: auto;
   text-align: start;
   justify-content: center;
   align-items: start;
@@ -3848,6 +3889,30 @@ section:has(.maplibregl-map) ul[aria-label] button {
 /* 独立页里保留每条会话的相对日期（如「七天前」），浮窗样式默认隐藏它。 */
 .sm-page .sm-panelDialog .sm-rowMeta { display: block !important; }
 .sm-pageLoading { align-items: center; justify-content: center; }
+
+/* 独立页比原来的 680px 浮窗宽得多：标题后的徽标只跟随标题，元数据回到
+   左侧第二行，操作收在右缘；否则一个空的 Badges 弹性占位会把徽标和
+   「路径·时间」甩到整行最右，移动端再把操作挤成错位的两行。 */
+html[data-fairy-skin="on"] .sm-page .sm-rowTitle > span:first-child { flex: 0 1 auto; min-width: 0; }
+html[data-fairy-skin="on"] .sm-page .sm-rowBadges { flex: 0 0 auto; }
+html[data-fairy-skin="on"] .sm-page .sm-rowBadges:empty { display: none; }
+html[data-fairy-skin="on"] .sm-page .sm-rowSecondary { flex-wrap: wrap; gap: 4px 10px; }
+html[data-fairy-skin="on"] .sm-page .sm-rowMeta { flex: 0 1 auto; min-width: 0; }
+html[data-fairy-skin="on"] .sm-page .sm-rowActions { margin-left: auto; flex: 0 0 auto; flex-wrap: nowrap; }
+@media (max-width: 720px) {
+  html[data-fairy-skin="on"] .sm-page .sm-rowMain { flex-basis: 100%; }
+  html[data-fairy-skin="on"] .sm-page .sm-rowSecondary { align-items: flex-start; gap: 2px 8px; }
+  html[data-fairy-skin="on"] .sm-page .sm-rowMeta { flex: 1 1 100%; }
+  html[data-fairy-skin="on"] .sm-page .sm-rowActions {
+    width: 100%; flex: 1 1 100%; margin-left: 0; justify-content: flex-start;
+    flex-wrap: wrap; gap: 6px;
+  }
+  html[data-fairy-skin="on"] .sm-page .sm-rowActions .sm-rowBtn { min-height: 44px; padding: 0 10px; }
+  html[data-fairy-skin="on"] .sm-page .sm-rowActions .sm-rowBtn.sm-rowBtnIcon,
+  html[data-fairy-skin="on"] .sm-page .sm-rowActions .sm-rowBtn.sm-markIcon {
+    width: 44px; min-width: 44px;
+  }
+}
 
 
 /* ── home dashboard: session tasks + personal / project todos ──────────── */
@@ -3895,7 +3960,13 @@ html[data-fairy-skin="on"] .fairy-home-head {
   border-bottom: 1px solid var(--fairy-line-2); color: var(--fairy-text-3); font: 400 10.5px var(--fairy-sans);
 }
 html[data-fairy-skin="on"] .fairy-home-head b { color: var(--fairy-text); font: 600 12.5px var(--fairy-sans); white-space: nowrap; }
-html[data-fairy-skin="on"] .fairy-home-head .r { margin-left: auto; color: var(--fairy-brand); }
+html[data-fairy-skin="on"] .fairy-home-head > span:not(.r) {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-home-head .r {
+  margin-left: auto; color: var(--fairy-brand); flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 2px; white-space: nowrap;
+}
 html[data-fairy-skin="on"] .fairy-home-sessions { padding: 2px 0 4px; }
 html[data-fairy-skin="on"] .fairy-home-bar { flex: 1; max-width: 120px; height: 4px; border-radius: 99px; background: var(--fairy-line-2); overflow: hidden; }
 html[data-fairy-skin="on"] .fairy-home-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--fairy-brand-2), var(--fairy-brand)); }
@@ -4146,6 +4217,7 @@ html[data-fairy-skin="on"] .fairy-todo-date-row button { padding: 0 11px; }
 html[data-fairy-skin="on"] .fairy-todo-date-row button:hover { color: var(--fairy-brand); border-color: var(--fairy-brand); background: var(--todo-selected); }
 html[data-fairy-skin="on"] .fairy-todo-hint { color: var(--fairy-text-3); font: 400 10.5px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-todo-error { margin: 0 22px 14px; padding: 9px 11px; border: 1px solid rgba(224, 112, 112, .28); border-radius: 9px; background: rgba(224, 112, 112, .07); color: #e79a9a; font: 400 11.5px var(--fairy-sans); }
+html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-error { border-color: rgba(164, 38, 44, .28); background: rgba(164, 38, 44, .06); color: #a4262c; }
 html[data-fairy-skin="on"] .fairy-todo-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 22px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--todo-line); background: var(--todo-surface); }
 html[data-fairy-skin="on"] .fairy-todo-dialog-foot > span { color: var(--fairy-text-3); font: 400 10.5px var(--fairy-sans); }
 html[data-fairy-skin="on"] .fairy-todo-dialog-foot > div { display: flex; gap: 8px; }
@@ -4194,11 +4266,18 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-submit { box-sh
 
 html[data-fairy-skin="on"] .fairy-home-addtodo,
 html[data-fairy-skin="on"] .fairy-home-readall {
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+  min-height: 28px;
   border: 0; background: none; color: var(--fairy-text-3); cursor: pointer;
-  font: 400 10.5px var(--fairy-sans); padding: 0 8px 0 0;
+  font: 400 10.5px var(--fairy-sans); padding: 0 7px;
 }
-html[data-fairy-skin="on"] .fairy-home-addtodo { color: var(--fairy-brand); padding-right: 10px; }
+html[data-fairy-skin="on"] .fairy-home-addtodo { color: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-home-readall:hover { color: var(--fairy-brand); }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-home-head .r { gap: 0; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-home-head .r .fairy-home-addtodo,
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-home-head .r .fairy-home-readall {
+  min-height: 44px; padding: 0 6px; margin-block: -10px;
+}
 
 /* Board present: the hero has nothing left to say, so it yields vertical
    space to the panels. The board height itself is measured by fit() — two
@@ -4392,9 +4471,10 @@ html[data-fairy-skin="on"] .fairy-ag {
    height: flex-shrink squeezed the sync box to a 2px sliver at the bottom. */
 html[data-fairy-skin="on"] .fairy-ag > * { flex: 0 0 auto; }
 html[data-fairy-skin="on"] .fairy-ag-head { display: flex; align-items: flex-end; gap: 12px; }
+html[data-fairy-skin="on"] .fairy-ag-title { flex: 1 1 auto; min-width: 0; }
 html[data-fairy-skin="on"] .fairy-ag-title h1 { margin: 0; font: 650 22px var(--fairy-sans); letter-spacing: -.01em; }
 html[data-fairy-skin="on"] .fairy-ag-title span { display: block; margin-top: 4px; color: var(--fairy-text-3); font: 400 11.5px var(--fairy-mono); }
-html[data-fairy-skin="on"] .fairy-ag-new { margin-left: auto; height: 30px; padding: 0 12px; border-radius: 8px; border: 0; background: linear-gradient(180deg, #63d6ef, #22a8dd); color: #03131f; font: 600 12px var(--fairy-sans); cursor: pointer; }
+html[data-fairy-skin="on"] .fairy-ag-new { flex: 0 0 auto; white-space: nowrap; margin-left: auto; height: 30px; padding: 0 12px; border-radius: 8px; border: 0; background: linear-gradient(180deg, #63d6ef, #22a8dd); color: #03131f; font: 600 12px var(--fairy-sans); cursor: pointer; }
 html[data-fairy-skin="on"] .fairy-ag-year { border: 1px solid var(--fairy-line-2); border-radius: 11px; padding: 9px 12px 8px; background: rgba(90, 208, 255, .025); }
 html[data-fairy-skin="on"] .fairy-ag-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 html[data-fairy-skin="on"] .fairy-ag-month { padding: 0 6px; border-left: 1px solid var(--fairy-line-2); min-width: 0; }
@@ -4489,6 +4569,8 @@ html[data-fairy-skin="on"] .fairy-ag-empty { padding: 20px 2px; color: var(--fai
 html[data-fairy-skin="on"] .fairy-ag .fairy-todos-syncbox { margin-top: 8px; }
 @media (max-width: 760px) {
   html[data-fairy-skin="on"] .fairy-ag { padding: 14px 14px 20px; gap: 12px; }
+  html[data-fairy-skin="on"] .fairy-ag-head { align-items: flex-start; gap: 10px; }
+  html[data-fairy-skin="on"] .fairy-ag-title span { line-height: 1.55; }
   html[data-fairy-skin="on"] .fairy-ag-day { grid-template-columns: 1fr; gap: 6px; }
   html[data-fairy-skin="on"] .fairy-ag-date { display: flex; align-items: baseline; gap: 8px; }
   html[data-fairy-skin="on"] .fairy-ag-date span, html[data-fairy-skin="on"] .fairy-ag-date i { margin-top: 0; }
@@ -4511,6 +4593,8 @@ html[data-fairy-skin="on"] .fairy-ag .fairy-todos-syncbox { margin-top: 8px; }
 /* Same agenda layout when the *column* is narrow inside a wide window. Tap
    sizes stay on (pointer:coarse); only the stacking changes here. */
 html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag { padding: 14px 14px 20px; gap: 12px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-head { align-items: flex-start; gap: 10px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-title span { line-height: 1.55; }
 html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-day { grid-template-columns: 1fr; gap: 6px; }
 html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-date { display: flex; align-items: baseline; gap: 8px; }
 html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-date span,

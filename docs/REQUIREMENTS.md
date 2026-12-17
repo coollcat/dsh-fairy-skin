@@ -1,6 +1,6 @@
 # Fairy 需求与数据契约
 
-当前版本 0.3.25。本文件是**需求唯一真源**：用户看到什么、不能出现什么、验收怎么判。
+当前版本 0.3.27。本文件是**需求唯一真源**：用户看到什么、不能出现什么、验收怎么判。
 实现细节、路由、存储和回归操作见 [MAINTENANCE.md](MAINTENANCE.md)。
 
 ## 0. 不变量
@@ -135,6 +135,16 @@
 - **只做样式接管**：boot 接管只覆盖 CSS 与结构选择器，不替换宿主 index、入口 JS 或应用根；需要真正换壳时按 MAINTENANCE §4.22 的 fork 路径处理，不在插件里伪装。
 - 验收：抽屉里一次上滑可直接滚到会话列表底；到顶继续下拉不刷新；冷启动录屏首帧为 Fairy 背景与 FAIRY 字样。
 
+### R12 性能与注入边界
+
+- **GenUI 客户端按需加载**：`lib/client.js` 不再内联 GenUI 渲染器；它作为同目录的包内 chunk `lib/client.genui.js`，在首次出现会话（`[data-chat-flow]` / `[data-conversation-session]` / `[data-genui-tool]`）时通过 `require.async` 加载并注册。首页/新建任务首屏不下载、不解析、不执行 GenUI；宿主已内置 GenUI 时直接使用宿主实现。卸载/重建时释放已应用的 GenUI 实例。
+- **不预取重型资产**：首个 GenUI 围栏不再自动预取 `mermaid.js` / `three.js`；只有真正需要对应组件时才按需加载。
+- **扫描有主**：GenUI 客户端在会话投影更新时不再对全部已挂载围栏做全量重扫（由 DOM 观察与挂载事件处理，保留低频兜底）；200ms 根扫描退到 1s 兜底（根断开时仍立即恢复）；5s/15s 兜底放宽到 15s/45s。
+- **常驻提示不重复**：Fairy 只向 system prompt 注入精简后的 GenUI/地图提醒；通道、panel 降级、校验协议不重复出现在工具描述和围栏段里。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存，不再每轮解析 11KB skill 文档。
+- **显示热路径无强制布局**：composer 的 values/heartbeat 轮询只在结构或尺寸变化时读几何；模式 chip、hero 表面、可见 composer 都复用结构期结果；contenteditable 文本读取不调用 `innerText`；每个会话的 `findVisibleConversationId` 复用已解析的 composer 卡片，结构变动才失效。
+- **首页空轮询不重渲染**：`/home` 快照带内容指纹 `rev`（不含 `updatedAt`）；同一 `rev` 且无本地已读过滤时，客户端保留旧对象，不重渲染看板、不重跑 `useLayoutEffect` 的 `fit()`。
+- 验收：`node tools/verify.mjs` 68 项全过；`test-shell-performance`、`test-home-performance`、`test-genui`、`test-genui-live`、`test-client-data` 全过；真机刷新后首页与历史会话不再因 GenUI 1MB 脚本阻塞输入框显示。
+
 ## 2. 数据契约
 
 ### 2.1 首页快照（`lib/home.js`，`SCAN_SCHEMA = 3`）
@@ -150,6 +160,7 @@
 | `percent` | number | `progress` 整数；null 时按 running 0 / finished 100 |
 
 - 扫描缓存 TTL 1800s；每次请求刷新 running 标志；客户端运行中 10s、否则 30s 轮询。
+- 快照包含 `rev`（除 `updatedAt` 外的内容指纹）；客户端对同 `rev` 且 `prepare` 未改变会话行的响应保留当前对象，不触发看板重渲染与布局重测。`updatedAt` 仍是请求时钟，只用于旧响应排序。
 - 首页、待办页、首页设置共享在途 GET；写入串行，较早的 GET 不得覆盖写入后的状态，组件卸载后不得应用晚响应。
 - 冷扫描未完成明确返回 `pending:true`，首页保留骨架并每 3s 重试；待办页仍可使用已读取的待办，不将暂时空扫描当成最终空态。冷缓存下宿主等侧栏列表首轮扫描完成即开扫，最多等 6s，不再固定空等 6s。
 - 缓存外的新会话及缓存内活跃行通过 live overlay 更新（`agents.list()`、宿主投影、`sessionPersistence`、`sessionTitle`）；按 id 去重，刷新日志、标题与任务树。单轮 stat 并发不超过 8。
@@ -177,7 +188,7 @@
 
 ## 3. 验收基线
 
-- 自动：`node tools/build.mjs` 两次字节一致；`node tools/verify.mjs` 67 项全过；`tools/test-*.mjs` 全过（清单见 MAINTENANCE §5）。
+- 自动：`node tools/build.mjs` 两次字节一致；`node tools/verify.mjs` 68 项全过；`tools/test-*.mjs` 全过（清单见 MAINTENANCE §5）。
 - 手动：360 / 390 / 834 / 900 / 1024 / 1254 / 1440 七档宽度；暗色 + 亮色；触控 + 鼠标；首页、会话、待办页、右侧栏地图标签页、设置页、地图卡。
 - 每次改动只动一个面：客户端 CSS/JS 刷新页面即可；宿主 `lib/*.js` 必须重启 `dsh web` 才生效，重启前不要下结论。
 

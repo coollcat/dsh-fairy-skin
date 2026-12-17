@@ -55,13 +55,12 @@ assert.ok(plugin.inject.includes('systemPrompt'), 'systemPrompt injection declar
 await plugin.apply(scope);
 // genui itself may be absent in this harness; the map skill must still land.
 assert.ok(definition, 'fairy-map skill registered independently of genui');
-assert.equal(definition.name, 'fairy-map', 'map skill registers last');
 assert.deepEqual(
   registered.map((skill) => skill.name),
-  ['genui-full', 'fairy-map'],
+  ['genui-full', 'fairy-map', 'fairy-diagram'],
   'one map skill only; vendor detail is plain reference markdown',
 );
-definition = registered[1];
+definition = registered.find((skill) => skill.name === 'fairy-map');
 assert.equal(definition.name, 'fairy-map');
 assert.ok(definition.content.length < 8000, 'core skill stays small');
 assert.equal(definition.source, 'custom');
@@ -118,14 +117,14 @@ assert.match(mapSection.text(), /skill/);
 assert.match(mapSection.text(), /fairy-map/);
 assert.match(mapSection.text(), /fairy_map_\*/);
 assert.match(mapSection.text(), /includeGeometry:true/);
-assert.match(mapSection.text(), /free GenUI compositions/);
-assert.match(mapSection.text(), /not fixed dsh-map-tools RouteCard\/turnTail cards/);
-assert.match(mapSection.text(), /Do not search for real photos unless asked/);
+assert.match(mapSection.text(), /do not search for real photos unless asked/i);
 assert.match(mapSection.text(), /fairy-map\/amap\.md/, 'reminder points at reference files');
-assert.match(mapSection.text(), /no separate map sub-skill/i, 'reminder forbids sub-skill loading');
-assert.doesNotMatch(mapSection.text(), /Load fairy-map-amap/, 'reminder no longer asks for sub-skills');
-assert.match(genuiSection.text(), /主动使用/);
-assert.match(genuiSection.text(), /render_ui/);
+assert.match(mapSection.text(), /travel-plan\.md/, 'reminder points at the travel-plan checklist');
+assert.doesNotMatch(mapSection.text(), /Load fairy-map-amap/, 'reminder never asks for sub-skills');
+const genuiGuidance = genuiSection.text();
+assert.match(genuiGuidance, /genui-full/);
+assert.match(genuiGuidance, /先加载 `genui` skill/);
+assert.doesNotMatch(genuiGuidance, /不要设置 panel/, 'channel rules live in the fence section only');
 assert.ok(effects.includes('fairy-skin: genui skills and guidance'));
 
 console.log('[fairy-skin] fairy-map skill: registration + guidance ok');
