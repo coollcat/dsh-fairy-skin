@@ -126,6 +126,39 @@ assert.doesNotMatch(genuiSkill.content, /### Panel/);
 // A `choices` card is only usable when the model sends both halves: `action`
 // without `submit` used to render rows with no send button at all.
 assert.match(genuiSkill.content, /`submit`（提交按钮文案）与 `action` 必须成对给出/);
+// The ask card is a composition, not a new type: grouped choices (4 options),
+// one free-text input as the fifth row, and one submit for the whole card.
+assert.match(genuiSkill.content, /## 问卷：一卡多题 \+ 第 5 个输入框/);
+assert.match(genuiSkill.content, /`groups` 只列问题组的 `group` id/);
+assert.match(genuiSkill.content, /"type":"submit","label":"确定","action":"questionnaire"/);
+const questionnaire = {
+  items: [{
+    type: 'card',
+    items: [
+      { type: 'choices', group: 'seen', title: '你在哪里看到舒曼波天线的？', items: [
+        { label: '人体保健、助眠类舒曼波天线' },
+        { label: '自己制作的 7.83Hz 发射天线' },
+        { label: '检测地球舒曼共振的专业设备' },
+        { label: '宣称能量场、地球频率、人体共振的产品' },
+      ] },
+      { type: 'input', id: 'seen_other', label: '其他', placeholder: '补充你看到的具体产品…' },
+      { type: 'choices', group: 'goal', title: '你主要想了解什么？', items: [
+        { label: '改善睡眠、人体健康' },
+        { label: '天线工作原理和电路设计' },
+        { label: '实际效果和科学真实性' },
+        { label: '自己制作一套设备' },
+      ] },
+      { type: 'submit', label: '确定', action: 'questionnaire', groups: ['seen', 'goal'] },
+    ],
+  }],
+};
+const questionnaireValidation = await validate.execute({ spec: JSON.stringify(questionnaire) });
+assert.match(questionnaireValidation, /status=valid/);
+assert.match(questionnaireValidation, /next=emit_fence/);
+const skinCss = fs.readFileSync(path.join(root, 'src/client/skin.css'), 'utf8');
+for (const selector of ['.EJGP6G_submit', '.EJGP6G_control', '.V1MMBW_submitRow .V1MMBW_button.V1MMBW_submit', '.V1MMBW_card > .V1MMBW_field']) {
+  assert.ok(skinCss.includes(selector), `questionnaire style for ${selector}`);
+}
 
 const webInjection = injects.find((entry) => entry.names.includes('webServer'));
 assert.ok(webInjection, 'asset route dependency fiber registered');

@@ -1211,6 +1211,10 @@ await test('GenUI host is vendored and panel contract is inline-only', () => {
   assert.match(builtGenuiSource, /"action\.inline":`\{payload\}`/);
   assert.doesNotMatch(builtGenuiSource, /用户刚刚在界面中触发了动作/);
   assert.match(builtGenuiSource, /r\.type===`button`&&typeof r\.label==`string`/);
+  // A submitted form replies with a readable summary, not the raw payload.
+  assert.match(genuiBuildSource, /genuiSubmitPayloadOld/);
+  assert.match(builtGenuiSource, /r\.type===`submit`&&typeof r\.summary===`string`/);
+  assert.match(builtGenuiSource, /summary:p\.flatMap\(q=>\{/);
   // The stock fence stays visible until the replacement root has committed;
   // otherwise async React work leaves blank holes in long conversations.
   assert.match(genuiBuildSource, /genuiRevealHelper/);

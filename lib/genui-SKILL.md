@@ -105,6 +105,37 @@ list 项、table 文本列、keyvalue 值支持四种行内标记：`` `code` ``
 
 坐标系：本部署底图为高德 raster（GCJ-02），高德 MCP 返回的坐标可直接用；OSRM 等 WGS84 路线的折线必须先转成 GCJ-02（offset 转换）再写入 `routes`，否则在底图上偏移数百米。高级地图能力（POI 富数据/图标/路况/地理编码/导航 ETA）见 `genui-full`。
 
+## 问卷：一卡多题 + 第 5 个输入框
+
+用户要做选择、确认或补充信息时，用一张 `card` 装多组 `choices`：每组 4 个选项，后面接一个 `input` 当第 5 行（自由文本），最后用一个 `submit` 收全部答案。
+
+- 每组 `choices` 带唯一 `group`（如 `seen`），**不写** `action` / `submit`；`title` 就是问题，`items` 恰好 4 项。
+- 第 5 行是 `input`，给它 `id`（如 `seen_other`）和 `label`（"其他"）。它不必进 `submit.groups`：填了文字会随 `fields` 一起提交，空着也不阻塞确定按钮。
+- 一个 `submit`：`label` 用"确定"，`action` 必填（如 `questionnaire`，否则按钮永远禁用），`groups` 只列问题组的 `group` id（不要列 input，否则空输入会让按钮永远禁用）。
+- 多题就重复「choices + input」；卡片内的组之间自动有分隔线。
+
+示例（两道题，各 4 个选项 + 第 5 个输入框，一次提交）：
+
+```json
+{"items":[{"type":"card","items":[
+  {"type":"choices","group":"seen","title":"你在哪里看到舒曼波天线的？","items":[
+    {"label":"人体保健、助眠类舒曼波天线"},
+    {"label":"自己制作的 7.83Hz 发射天线"},
+    {"label":"检测地球舒曼共振的专业设备"},
+    {"label":"宣称能量场、地球频率、人体共振的产品"}]},
+  {"type":"input","id":"seen_other","label":"其他","placeholder":"补充你看到的具体产品…"},
+  {"type":"choices","group":"goal","title":"你主要想了解什么？","items":[
+    {"label":"改善睡眠、人体健康"},
+    {"label":"天线工作原理和电路设计"},
+    {"label":"实际效果和科学真实性"},
+    {"label":"自己制作一套设备"}]},
+  {"type":"input","id":"goal_other","label":"其他","placeholder":"补充你想了解的内容…"},
+  {"type":"submit","label":"确定","action":"questionnaire","groups":["seen","goal"]}
+]}]}
+```
+
+单题同理：一个 `choices` + 一个 `input` + 一个 `submit` 放在同一张 `card` 里。
+
 ## 使用规则
 
 1. 按通道选：正文内联直接写 `dsh-ui` 围栏（立即渲染，前后可穿插文字），或工具结果区 `render_ui`。两种通道都保存交互状态；不要设置 `panel`/`append`，遗留 `panel:true` 由 client 降级为 inline。

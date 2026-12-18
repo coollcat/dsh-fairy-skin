@@ -3489,6 +3489,156 @@ html[data-fairy-skin="on"] [data-fairy-composer] {
 .fairy-diagram-chip-meta { color: var(--dsw-alias-label-tertiary, #657b90); flex: none; }
 .fairy-diagram-zoom[hidden], .fairy-diagram-chip[hidden] { display: none; }
 
+/* ── GenUI questionnaire: ChatGPT-style ask card ───────────────────────────
+   The questionnaire is composed from existing GenUI primitives, not a new
+   type: a card holding one or more grouped `choices` (four options each), an
+   `input` for free text (the fifth row) and one `submit`. This block paints
+   that composition only: neutral rounded card, circular radios, one solid
+   full-width submit. It never changes what the components send. */
+/* Resolve on <body>: the light/dark alias palette is written there, so a
+   custom property declared on <html> would freeze the dark default. */
+html[data-fairy-skin="on"] body {
+  --fairy-ask-ink: var(--dsw-alias-label-primary, #e6f1fa);
+  --fairy-ask-muted: var(--dsw-alias-label-secondary, #9db0c2);
+  --fairy-ask-faint: var(--dsw-alias-label-tertiary, #7b90a4);
+  --fairy-ask-line: color-mix(in srgb, var(--fairy-ask-ink) 20%, transparent);
+  --fairy-ask-line-strong: color-mix(in srgb, var(--fairy-ask-ink) 32%, transparent);
+  --fairy-ask-wash: color-mix(in srgb, var(--fairy-ask-ink) 4%, transparent);
+  --fairy-ask-wash-2: color-mix(in srgb, var(--fairy-ask-ink) 8%, transparent);
+  --fairy-ask-solid: var(--fairy-ask-ink);
+  --fairy-ask-solid-ink: var(--dsw-alias-bg-base, #060d18);
+}
+/* Standing alone, the choices block is the card. */
+html[data-fairy-skin="on"] .EJGP6G_choices {
+  border: 1px solid var(--fairy-ask-line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--fairy-ask-ink) 2%, transparent);
+  padding: 14px 16px 12px;
+  gap: 8px;
+}
+/* Inside a card the card is the only frame: no double border, no inner fill. */
+html[data-fairy-skin="on"] .V1MMBW_card:has(> .EJGP6G_choices) {
+  border: 1px solid var(--fairy-ask-line);
+  border-radius: 18px;
+  box-shadow: none;
+  padding: 2px 16px 14px;
+  gap: 0;
+}
+/* The tool-call lane pins every card to an 8px frame with !important; the ask
+   card keeps its own larger radius and a single quiet border. */
+html[data-fairy-skin="on"] [data-chat-flow-kind="tool-call"] .V1MMBW_card:has(> .EJGP6G_choices) {
+  border-radius: 18px !important;
+  border-color: var(--fairy-ask-line) !important;
+  background: var(--dsw-alias-bg-layer-1, #fff) !important;
+}
+html[data-fairy-skin="on"] .V1MMBW_card:has(> .EJGP6G_choices) > .EJGP6G_choices {
+  border: 0; border-radius: 0; background: transparent;
+  padding: 12px 0 10px;
+}
+html[data-fairy-skin="on"] .V1MMBW_card:has(> .EJGP6G_choices) > :is(.EJGP6G_choices, .V1MMBW_fieldGroup, .V1MMBW_field) + :is(.EJGP6G_choices, .V1MMBW_fieldGroup, .V1MMBW_field) {
+  border-top: 1px solid var(--fairy-ask-line);
+}
+html[data-fairy-skin="on"] .EJGP6G_title {
+  font-size: 15px; font-weight: 650; line-height: 1.45; letter-spacing: -.01em;
+  color: var(--fairy-ask-ink); margin: 0;
+}
+html[data-fairy-skin="on"] .EJGP6G_prompt { font-size: 13px; color: var(--fairy-ask-muted); margin: 0; }
+html[data-fairy-skin="on"] .EJGP6G_list {
+  border: 0; border-radius: 0; background: transparent; overflow: visible; gap: 2px;
+}
+html[data-fairy-skin="on"] .EJGP6G_row {
+  border: 0; border-radius: 10px; padding: 8px 8px;
+  gap: 11px; align-items: center;
+  transition: background .12s ease;
+}
+html[data-fairy-skin="on"] .EJGP6G_row::before { display: none; }
+html[data-fairy-skin="on"] .EJGP6G_row:hover { background: var(--fairy-ask-wash); }
+html[data-fairy-skin="on"] .EJGP6G_rowActive,
+html[data-fairy-skin="on"] .EJGP6G_rowActive:hover { background: var(--fairy-ask-wash-2); }
+html[data-fairy-skin="on"] .EJGP6G_row:focus-within { outline: 2px solid var(--fairy-ask-line-strong); outline-offset: -2px; }
+/* One circular radio recipe for choices and for the legacy radio rows. */
+html[data-fairy-skin="on"] :is(.EJGP6G_control, .V1MMBW_radio input[type="radio"]) {
+  appearance: none; -webkit-appearance: none;
+  width: 18px; height: 18px; flex: none; margin: 0;
+  border: 1.5px solid var(--fairy-ask-line-strong);
+  border-radius: 50%; background: transparent;
+  transition: border-color .12s ease, background-color .12s ease;
+}
+html[data-fairy-skin="on"] :is(.EJGP6G_control, .V1MMBW_radio input[type="radio"]):hover {
+  border-color: var(--fairy-ask-muted);
+}
+html[data-fairy-skin="on"] :is(.EJGP6G_control, .V1MMBW_radio input[type="radio"]):checked {
+  border-color: var(--fairy-ask-ink);
+  background: radial-gradient(circle at center, var(--fairy-ask-ink) 0 4.5px, transparent 5px);
+}
+html[data-fairy-skin="on"] :is(.EJGP6G_control, .V1MMBW_radio input[type="radio"]):focus-visible {
+  outline: 2px solid var(--fairy-ask-line-strong); outline-offset: 2px;
+}
+html[data-fairy-skin="on"] .EJGP6G_label { font-size: 14px; font-weight: 400; color: var(--fairy-ask-ink); }
+html[data-fairy-skin="on"] .EJGP6G_labelLine { gap: 8px; }
+html[data-fairy-skin="on"] .EJGP6G_hint { font-size: 12px; color: var(--fairy-ask-faint); }
+html[data-fairy-skin="on"] .EJGP6G_meta { font-size: 11px; color: var(--fairy-ask-faint); }
+html[data-fairy-skin="on"] :is(.EJGP6G_recommended, .EJGP6G_unavailable) {
+  border-color: var(--fairy-ask-line); color: var(--fairy-ask-muted); background: transparent;
+}
+html[data-fairy-skin="on"] .EJGP6G_footer {
+  flex-direction: column; align-items: stretch; gap: 6px; margin-top: 4px;
+}
+html[data-fairy-skin="on"] .EJGP6G_submit {
+  order: 1; width: 100%; height: 40px;
+  border: 0; border-radius: 999px;
+  background: var(--fairy-ask-solid); color: var(--fairy-ask-solid-ink);
+  font-size: 14px; font-weight: 600;
+}
+html[data-fairy-skin="on"] .EJGP6G_submit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fairy-ask-solid) 86%, transparent);
+}
+html[data-fairy-skin="on"] .EJGP6G_submit:disabled { opacity: .35; }
+html[data-fairy-skin="on"] .EJGP6G_status { order: 2; font-size: 11px; color: var(--fairy-ask-faint); }
+/* A grouped question has no button of its own: the mode hint is noise there. */
+html[data-fairy-skin="on"] .EJGP6G_footer:not(:has(.EJGP6G_submit)):not(:has(.EJGP6G_localWarning)) .EJGP6G_status { display: none; }
+html[data-fairy-skin="on"] .EJGP6G_localWarning {
+  border-color: var(--fairy-ask-line); background: var(--fairy-ask-wash);
+  color: var(--fairy-ask-muted); font-size: 11px;
+}
+/* The external submit that closes a multi-question card is the same pill. */
+html[data-fairy-skin="on"] .V1MMBW_submitRow {
+  flex-direction: column; align-items: stretch; gap: 6px; margin-top: 4px;
+}
+html[data-fairy-skin="on"] .V1MMBW_submitRow .V1MMBW_button.V1MMBW_submit {
+  width: 100%; height: 40px; align-self: stretch;
+  border: 0; border-radius: 999px;
+  background: var(--fairy-ask-solid); color: var(--fairy-ask-solid-ink);
+  font-size: 14px; font-weight: 600;
+}
+html[data-fairy-skin="on"] .V1MMBW_submitRow .V1MMBW_button.V1MMBW_submit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fairy-ask-solid) 86%, transparent);
+}
+html[data-fairy-skin="on"] .V1MMBW_submitRow .V1MMBW_button.V1MMBW_submit:disabled { opacity: .35; }
+html[data-fairy-skin="on"] .V1MMBW_submitHint {
+  font-size: 11px; color: var(--fairy-ask-faint); text-align: center;
+}
+/* The fifth row: a free-text field sits on the same baseline as an option. */
+html[data-fairy-skin="on"] .V1MMBW_card > .V1MMBW_field {
+  flex-direction: row; align-items: center; gap: 10px; padding: 10px 8px;
+}
+html[data-fairy-skin="on"] .V1MMBW_card > .V1MMBW_field > span {
+  flex: none; font-size: 13px; color: var(--fairy-ask-muted);
+}
+html[data-fairy-skin="on"] .V1MMBW_card > .V1MMBW_field .V1MMBW_input {
+  flex: 1; min-width: 0; height: 34px;
+  border: 1px solid var(--fairy-ask-line); border-radius: 999px;
+  background: var(--fairy-ask-wash); color: var(--fairy-ask-ink);
+  padding: 0 13px; font-size: 13px;
+}
+html[data-fairy-skin="on"] .V1MMBW_card > .V1MMBW_field .V1MMBW_input:focus {
+  border-color: var(--fairy-ask-line-strong);
+  box-shadow: 0 0 0 3px var(--fairy-ask-wash-2);
+}
+html[data-fairy-skin="on"] .V1MMBW_card > .V1MMBW_field .V1MMBW_input::placeholder {
+  color: var(--fairy-ask-faint);
+}
+
 /* PC 地图：滚轮缩放由构建补丁启用，比例尺也由同一补丁注入（MapLibre 的
    ScaleControl 在资产包里被 tree-shake 掉了，所以按实时 zoom/lat 自己算）。
    比例尺固定在右下角，宽度由脚本按当前比例写成内联值；这里只负责外观。 */

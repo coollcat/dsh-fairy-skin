@@ -367,9 +367,50 @@ const genuiSkillChoicesNew = '- `choices`: title, prompt?, mode(single|multi), m
 if (genuiSkillSource.split(genuiSkillChoicesOld).length - 1 !== 1) {
   failBuild(['[build] GenUI SKILL.md choices section changed; update the asserted skill patch before shipping.']);
 }
+// Questionnaire recipe: the ask card is a composition of existing primitives
+// (card > grouped choices + input + one submit), so the model needs the shape,
+// not a new component. Anchor on the last section heading.
+const genuiSkillRulesAnchor = '\n## 使用规则\n';
+const genuiSkillQuestionnaire = `
+## 问卷：一卡多题 + 第 5 个输入框
+
+用户要做选择、确认或补充信息时，用一张 \`card\` 装多组 \`choices\`：每组 4 个选项，后面接一个 \`input\` 当第 5 行（自由文本），最后用一个 \`submit\` 收全部答案。
+
+- 每组 \`choices\` 带唯一 \`group\`（如 \`seen\`），**不写** \`action\` / \`submit\`；\`title\` 就是问题，\`items\` 恰好 4 项。
+- 第 5 行是 \`input\`，给它 \`id\`（如 \`seen_other\`）和 \`label\`（"其他"）。它不必进 \`submit.groups\`：填了文字会随 \`fields\` 一起提交，空着也不阻塞确定按钮。
+- 一个 \`submit\`：\`label\` 用"确定"，\`action\` 必填（如 \`questionnaire\`，否则按钮永远禁用），\`groups\` 只列问题组的 \`group\` id（不要列 input，否则空输入会让按钮永远禁用）。
+- 多题就重复「choices + input」；卡片内的组之间自动有分隔线。
+
+示例（两道题，各 4 个选项 + 第 5 个输入框，一次提交）：
+
+\`\`\`json
+{"items":[{"type":"card","items":[
+  {"type":"choices","group":"seen","title":"你在哪里看到舒曼波天线的？","items":[
+    {"label":"人体保健、助眠类舒曼波天线"},
+    {"label":"自己制作的 7.83Hz 发射天线"},
+    {"label":"检测地球舒曼共振的专业设备"},
+    {"label":"宣称能量场、地球频率、人体共振的产品"}]},
+  {"type":"input","id":"seen_other","label":"其他","placeholder":"补充你看到的具体产品…"},
+  {"type":"choices","group":"goal","title":"你主要想了解什么？","items":[
+    {"label":"改善睡眠、人体健康"},
+    {"label":"天线工作原理和电路设计"},
+    {"label":"实际效果和科学真实性"},
+    {"label":"自己制作一套设备"}]},
+  {"type":"input","id":"goal_other","label":"其他","placeholder":"补充你想了解的内容…"},
+  {"type":"submit","label":"确定","action":"questionnaire","groups":["seen","goal"]}
+]}]}
+\`\`\`
+
+单题同理：一个 \`choices\` + 一个 \`input\` + 一个 \`submit\` 放在同一张 \`card\` 里。
+`;
+if (genuiSkillSource.split(genuiSkillRulesAnchor).length - 1 !== 1) {
+  failBuild(['[build] GenUI SKILL.md rules heading changed; update the questionnaire recipe anchor before shipping.']);
+}
 fs.writeFileSync(
   path.join(root, 'lib/genui-SKILL.md'),
-  genuiSkillSource.replace(genuiSkillChoicesOld, genuiSkillChoicesNew),
+  genuiSkillSource
+    .replace(genuiSkillChoicesOld, genuiSkillChoicesNew)
+    .replace(genuiSkillRulesAnchor, `${genuiSkillQuestionnaire}${genuiSkillRulesAnchor}`),
 );
 for (const [relative, expected] of Object.entries(genuiUpstream.files || {})) {
   const file = path.join(root, relative);
@@ -618,11 +659,20 @@ for (const [label, oldText, newText] of genuiActionTexts) {
   genuiClient = genuiClient.replace(oldText, newText);
 }
 const genuiActionSendOld = 'let a=Object.keys(r).length===0?``:Y(`action.payload`,{json:JSON.stringify(r)});i.send(Y(`action.inline`,{action:n,payload:a}))';
-const genuiActionSendNew = 'let a=Object.keys(r).length===0?n:r.type===`button`&&typeof r.label==`string`&&r.label!==``?r.label:Y(`action.payload`,{json:JSON.stringify(r)});i.send(Y(`action.inline`,{action:n,payload:a}))';
+const genuiActionSendNew = 'let a=Object.keys(r).length===0?n:r.type===`submit`&&typeof r.summary===`string`&&r.summary!==``?r.summary:r.type===`button`&&typeof r.label==`string`&&r.label!==``?r.label:Y(`action.payload`,{json:JSON.stringify(r)});i.send(Y(`action.inline`,{action:n,payload:a}))';
 if (genuiClient.split(genuiActionSendOld).length - 1 !== 1) {
   failBuild(['[build] GenUI action send patch target changed; update the asserted patch.']);
 }
 genuiClient = genuiClient.replace(genuiActionSendOld, genuiActionSendNew);
+// The reply bubble after a form submission should read like an answer, not
+// raw JSON: summarise the in-scope members as `label：value` in registry order
+// and let the action message above use that summary verbatim.
+const genuiSubmitPayloadOld = 't(e.action,{type:`submit`,answers:b,...Object.keys(d).length>0?{fields:d}:{},total:h,answered:m})';
+const genuiSubmitPayloadNew = 't(e.action,{type:`submit`,answers:b,...Object.keys(d).length>0?{fields:d}:{},total:h,answered:m,summary:p.flatMap(q=>{let t=b[q.key]??d[q.key];return t===void 0||String(t).trim()===``?[]:[`${q.label??q.key}：${t}`]}).join(`；`)})';
+if (genuiClient.split(genuiSubmitPayloadOld).length - 1 !== 1) {
+  failBuild(['[build] GenUI submit payload patch target changed; update the asserted patch.']);
+}
+genuiClient = genuiClient.replace(genuiSubmitPayloadOld, genuiSubmitPayloadNew);
 
 // 7) Never hide the stock code block before React has actually committed the
 //    GenUI replacement. `root.render()` is asynchronous; the old code set

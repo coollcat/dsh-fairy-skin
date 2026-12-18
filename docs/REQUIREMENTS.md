@@ -1,6 +1,6 @@
 # Fairy 需求与数据契约
 
-当前版本 0.3.27。本文件是**需求唯一真源**：用户看到什么、不能出现什么、验收怎么判。
+当前版本 0.4.0。本文件是**需求唯一真源**：用户看到什么、不能出现什么、验收怎么判。
 实现细节、路由、存储和回归操作见 [MAINTENANCE.md](MAINTENANCE.md)。
 
 ## 0. 不变量
@@ -141,6 +141,7 @@
 - **不预取重型资产**：首个 GenUI 围栏不再自动预取 `mermaid.js` / `three.js`；只有真正需要对应组件时才按需加载。
 - **扫描有主**：GenUI 客户端在会话投影更新时不再对全部已挂载围栏做全量重扫（由 DOM 观察与挂载事件处理，保留低频兜底）；200ms 根扫描退到 1s 兜底（根断开时仍立即恢复）；5s/15s 兜底放宽到 15s/45s。
 - **常驻提示不重复**：Fairy 只向 system prompt 注入精简后的 GenUI/地图提醒；通道、panel 降级、校验协议不重复出现在工具描述和围栏段里。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存，不再每轮解析 11KB skill 文档。
+- **问卷一卡多题**：交互问卷用 `card` 包多组 `choices(group)`（每组 4 项）+ 每组第 5 行 `input` + 一个带 `action` 的 `submit`（`groups` 只列问题组）；卡片为描边圆角、圆形单选、全宽实心「确定」，提交后的回复气泡显示「问题：答案」摘要而不是原始 JSON。
 - **显示热路径无强制布局**：composer 的 values/heartbeat 轮询只在结构或尺寸变化时读几何；模式 chip、hero 表面、可见 composer 都复用结构期结果；contenteditable 文本读取不调用 `innerText`；每个会话的 `findVisibleConversationId` 复用已解析的 composer 卡片，结构变动才失效。
 - **首页空轮询不重渲染**：`/home` 快照带内容指纹 `rev`（不含 `updatedAt`）；同一 `rev` 且无本地已读过滤时，客户端保留旧对象，不重渲染看板、不重跑 `useLayoutEffect` 的 `fit()`。
 - 验收：`node tools/verify.mjs` 68 项全过；`test-shell-performance`、`test-home-performance`、`test-genui`、`test-genui-live`、`test-client-data` 全过；真机刷新后首页与历史会话不再因 GenUI 1MB 脚本阻塞输入框显示。
