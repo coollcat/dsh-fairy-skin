@@ -319,8 +319,6 @@ const hostImportRootNew = '\tconst roots = [];\n\tif (process.env.DSH_INSTALL_DI
 // description carries the tool channel; the extra line only repeats them.
 const hostRenderGuidanceOld = 'const RENDER_UI_TOOL_GUIDANCE = "- Tool channel: render_ui 用于工具结果区域的独立 UI；正文内联用 dsh-ui 围栏。Fairy 只支持这两种通道；不要设置 panel/append，遗留 panel:true 会由 client 降级为 inline。两种通道都能交互并保存状态，按呈现位置选择。";';
 const hostRenderGuidanceNew = 'const RENDER_UI_TOOL_GUIDANCE = "- 通道：render_ui 输出到工具结果区；正文内联用 dsh-ui 围栏。只支持这两种，不要设 panel/append（遗留 panel:true 由 client 降级为 inline）；两者都能交互并保存状态。";';
-const hostFairyDeliveryOld = '\n- Fairy delivery: 只支持正文 inline dsh-ui 围栏与 render_ui 工具；不要设置 panel/append。遗留 panel:true 由 client 降级为 inline，不进入会话面板。';
-const hostFairyDeliveryNew = '';
 // system-prompt/assemble runs for every model request. The bundled `genui`
 // skill is our own SKILL.md, so componentReference() parses the markdown and
 // scans every section only to return the same empty update each time. Cache
@@ -346,7 +344,6 @@ for (const [oldText, newText, label] of [
   [hostToolSchemasOld, hostToolSchemasNew, 'tool schema compat'],
   [hostImportRootOld, hostImportRootNew, 'install root'],
   [hostRenderGuidanceOld, hostRenderGuidanceNew, 'render guidance dedupe'],
-  [hostFairyDeliveryOld, hostFairyDeliveryNew, 'delivery line dedupe'],
   [hostRefDeclOld, hostRefDeclNew, 'reference cache declaration'],
   [hostRefComputeOld, hostRefComputeNew, 'reference cache compute'],
   [hostRenderDescriptionOld, hostRenderDescriptionNew, 'render_ui description trim'],
@@ -357,6 +354,37 @@ for (const [oldText, newText, label] of [
   }
   genuiHost = genuiHost.replace(oldText, newText);
 }
+// The fence section is the only GenUI instruction the model sees before it
+// loads the skill. Keep it to the trigger, the exact load call and the hard
+// constraints; component vocabulary, fields and examples live in the skill.
+// Replace the whole constant so a reordering cannot leave a stale duplicate.
+const hostSectionNew = [
+  'Render reply UI with a \\`dsh-ui\\` JSON block:',
+  '',
+  '\\`\\`\\`dsh-ui',
+  '{"items":[{"type":"callout","content":"一个 items 对象一个组件"},{"type":"table","columns":["组件","字段"],"rows":[["callout","content"]]}]}',
+  '\\`\\`\\`',
+  '',
+  '${LOAD_GENUI_SKILL} 要写围栏但本轮还没加载时，先加载：允许的 type 与字段名都在里面。',
+  '',
+  '结构比散文清楚时 SHOULD 用最小的合适组件（无配额，不按条数/字数触发）：比较/取舍 → table/choices；前后差异 → compare；趋势/占比/多指标 → chart/echart/table；步骤/流程/结构 → steps/diagram/mermaid；筛选/选择/问卷 → input/select/choices+submit。普通解释和短清单默认正文；用户明确要纯文字时 MUST 服从。card MAY 用作容器。',
+  '',
+  'Rules:',
+  '- LANGUAGE: MUST match reply+UI to conversation language; JSON keys/types/ids stay unchanged.',
+  '- JSON MUST 严格合法；≥3 节点或含 table 时 MUST 调 validate_dsh_ui，按诊断改到通过，再逐字复制它返回的 JSON（warning=block_markdown 按 replacement 改写后重验）。',
+  '- 规模 ≤200 节点、嵌套≤8 层（超出被截断）；组件节点必须带字符串 \\`type\\`。',
+  '- Secrets ban: 不索取密码、API Key、Token、恢复码；需要时拒绝并解释。',
+  '${RENDER_UI_TOOL_GUIDANCE}',
+  '- 围栏位置：\\`dsh-ui\\` 只写在**回答正文**；写在 reasoning/思考块里不渲染、用户看不到。',
+].join('\n');
+const hostSectionStart = 'const GENUI_SECTION_TEXT = `';
+const hostSectionEnd = '`;\n/** 最小围栏提示词要求模型加载完整组件规范。 */';
+if (genuiHost.split(hostSectionStart).length !== 2 || genuiHost.split(hostSectionEnd).length !== 2) {
+  failBuild(['[build] GenUI fence section changed; update the asserted section rewrite before shipping.']);
+}
+const hostSectionFrom = genuiHost.indexOf(hostSectionStart);
+const hostSectionTo = genuiHost.indexOf(hostSectionEnd, hostSectionFrom);
+genuiHost = genuiHost.slice(0, hostSectionFrom) + hostSectionStart + hostSectionNew + genuiHost.slice(hostSectionTo);
 fs.writeFileSync(path.join(root, 'lib/genui-host.js'), genuiHost);
 // The vendored SKILL.md is sha256-locked, so teach the model the `choices`
 // submit rule in a generated copy next to the patched host. Upstream drift still
@@ -364,8 +392,58 @@ fs.writeFileSync(path.join(root, 'lib/genui-host.js'), genuiHost);
 const genuiSkillSource = fs.readFileSync(path.join(root, 'vendor/genui/SKILL.md'), 'utf8');
 const genuiSkillChoicesOld = '- `choices`: title, prompt?, mode(single|multi), max?, items:[{label,hint?,meta?,recommended?,disabled?,reason?}], submit?, action?；≤8 项。要读者做决定时用，每项带代价 hint。';
 const genuiSkillChoicesNew = '- `choices`: title, prompt?, mode(single|multi), max?, items:[{label,hint?,meta?,recommended?,disabled?,reason?}], submit?, action?；≤8 项。要读者做决定时用，每项带代价 hint。**要模型收到选择并推进对话，`submit`（提交按钮文案）与 `action` 必须成对给出**：只写 `action` 不写 `submit` 时卡片没有提交入口，选择只留在本地；只写 `submit` 不写 `action` 会被校验拒绝。';
-if (genuiSkillSource.split(genuiSkillChoicesOld).length - 1 !== 1) {
-  failBuild(['[build] GenUI SKILL.md choices section changed; update the asserted skill patch before shipping.']);
+// The basic skill is the only spec the model gets after loading `genui`, so its
+// vocabulary must equal the Host's component schema. It used to omit core types
+// (card, callout, text…) that the system prompt and Fairy recipes already use,
+// which taught the model to distrust the skill exactly when it loaded it.
+const genuiSkillVocabOld = [
+  '布局：`col` `grid` `carousel` `divider` `arrow`',
+  '展示：`stat` `badge` `progress` `list` `table` `keyvalue` `avatar` `image` `image-group` `compare` `audio` `video` `timeline` `file-tree` `breadcrumb` `diff` `json` `steps` `blocks`',
+  '图表：`chart` `plot` `echart` `map`',
+  '交互：`button` `input` `select` `checkbox` `radio` `switch` `slider` `textarea` `editor` `date-picker` `segmented-control` `copy` `link` `submit` `choices`',
+  '高级：`svg` `mermaid` `diagram` `scene3d` `quiz` `entity-card`',
+].join('\n');
+const genuiSkillVocabNew = [
+  '布局：`text` `row` `col` `grid` `card` `carousel` `divider` `spacer` `arrow` `hero`',
+  '展示：`stat` `badge` `progress` `list` `table` `keyvalue` `avatar` `image` `image-group` `compare` `audio` `video` `timeline` `file-tree` `breadcrumb` `diff` `json` `code` `callout` `steps` `icon` `blocks`',
+  '图表：`chart`（bars/line/donut，可多序列）`plot`（数学函数图）`echart`（ECharts 全功能图表）`map`',
+  '交互：`button` `input` `select` `checkbox` `radio` `switch` `slider` `textarea` `editor` `date-picker` `segmented-control` `tabs` `accordion` `copy` `link` `submit` `popover` `choices`',
+  '高级：`svg` `mermaid` `diagram` `scene3d` `quiz` `entity-card`',
+].join('\n');
+const genuiSkillImageOld = '- `image`: src(http(s)/同源相对), alt, caption?；本机图用 `/api/file?path=<绝对路径percent-encoded>`。';
+const genuiSkillImageNew = '- `image`: src(http(s)/同源相对) 或 svg/html 内联源码（各≤12000 字符，至少一项）, alt, caption?；svg 转 data URL、html 进无脚本 sandbox iframe；本机图用 `/api/file?path=<绝对路径percent-encoded>`。';
+const genuiSkillFieldsAnchor = '- `audio`/`video`: src, alt, loop?, muted?, poster?(video), aspectRatio?(video)。';
+const genuiSkillFieldsExtra = [
+  '- `text`: size(display|h1|h2|h3|body|muted|caption), content, align?, tone?, mono?；display 一条回答 ≤1。',
+  '- `row`/`col`: items, wrap?, gap?, justify?(row), width?(col 1-100), spacer?。',
+  '- `card`: title?, eyebrow?, items, tone?, accent?, flat?；不是默认容器。',
+  '- `spacer`: 空占位。',
+  '- `hero`: title, subtitle?, value?, label?, delta?, spark?, tone?；一条回答 ≤1。',
+  '- `callout`: tone(info|success|warning|error), title?, content（JSON "\\n" 分行）。',
+  '- `code`: lang?, code。',
+  '- `icon`: name, tone?, size(16|20|24|32)?, tile?, label?。',
+  '- `tabs`: tabs:[{label, items}]。',
+  '- `accordion`: items:[{title, items}]。',
+  '- `popover`: label, content, trigger(click|hover)?, placement?。',
+].join('\n');
+// The routing description is the catalog line the model reads before deciding
+// whether to invoke the skill; say when to load it instead of "when structured
+// presentation beats prose".
+const genuiSkillDescriptionOld = 'description: "Render structured interactive UI inline with dsh-ui fences or through the render_ui tool. Use for key points, comparisons, flows, steps, status, data, demos and interactions when structured presentation beats prose. Keep conversation language for all user-visible text."';
+const genuiSkillDescriptionNew = 'description: "生成式 UI 规范：要输出 dsh-ui 围栏或 render_ui（比较、步骤、流程、状态、表格、图表、表单、问卷、地图、按钮等结构化或交互内容）时先加载，拿组件词汇与字段。用户可见文字跟随对话语言。"';
+const genuiSkillPatches = [
+  [genuiSkillChoicesOld, genuiSkillChoicesNew, 'choices submit'],
+  [genuiSkillVocabOld, genuiSkillVocabNew, 'component vocabulary'],
+  [genuiSkillImageOld, genuiSkillImageNew, 'image svg/html'],
+  [genuiSkillFieldsAnchor, `${genuiSkillFieldsAnchor}\n${genuiSkillFieldsExtra}`, 'core fields'],
+  [genuiSkillDescriptionOld, genuiSkillDescriptionNew, 'routing description'],
+];
+let genuiSkill = genuiSkillSource;
+for (const [oldText, newText, label] of genuiSkillPatches) {
+  if (genuiSkillSource.split(oldText).length - 1 !== 1) {
+    failBuild([`[build] GenUI SKILL.md ${label} changed; update the asserted skill patch before shipping.`]);
+  }
+  genuiSkill = genuiSkill.replace(oldText, newText);
 }
 // Questionnaire recipe: the ask card is a composition of existing primitives
 // (card > grouped choices + input + one submit), so the model needs the shape,
@@ -408,9 +486,7 @@ if (genuiSkillSource.split(genuiSkillRulesAnchor).length - 1 !== 1) {
 }
 fs.writeFileSync(
   path.join(root, 'lib/genui-SKILL.md'),
-  genuiSkillSource
-    .replace(genuiSkillChoicesOld, genuiSkillChoicesNew)
-    .replace(genuiSkillRulesAnchor, `${genuiSkillQuestionnaire}${genuiSkillRulesAnchor}`),
+  genuiSkill.replace(genuiSkillRulesAnchor, `${genuiSkillQuestionnaire}${genuiSkillRulesAnchor}`),
 );
 for (const [relative, expected] of Object.entries(genuiUpstream.files || {})) {
   const file = path.join(root, relative);

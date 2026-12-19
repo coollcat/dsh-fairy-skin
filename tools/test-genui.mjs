@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGenuiHostBridge } from '../lib/genui-bridge.js';
+import { GENUI_SECTION_TEXT as BUILT_GENUI_SECTION_TEXT } from '../lib/genui-host.js';
 import { GENUI_SECTION_TEXT, serveGenuiAsset } from '../vendor/genui/lib/host.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,6 +17,12 @@ assert.match(hostSource, /async function importDshPackage/);
 assert.match(hostSource, /if \(config\?\.fenceFeedback !== false\) installFenceFeedback/);
 assert.match(GENUI_SECTION_TEXT, /SHOULD 优先直接用最小的合适组件/);
 assert.doesNotMatch(GENUI_SECTION_TEXT, /Panel:|panel["']?:\s*true 只渲染/);
+// The shipped section is the slimmed rewrite: trigger + load call + hard rules.
+assert.match(BUILT_GENUI_SECTION_TEXT, /Before emitting UI, MUST call the skill tool to load `genui`/);
+assert.match(BUILT_GENUI_SECTION_TEXT, /validate_dsh_ui/);
+assert.match(BUILT_GENUI_SECTION_TEXT, /table\/choices/);
+assert.ok(BUILT_GENUI_SECTION_TEXT.length < GENUI_SECTION_TEXT.length * 0.7, 'fence section is slimmed');
+assert.doesNotMatch(BUILT_GENUI_SECTION_TEXT, /LOCAL-FIRST|RFC2119|Fairy delivery/);
 
 const customSkills = new Map();
 const sections = [];
@@ -79,8 +86,8 @@ for (const name of ['genui:fence', 'genui:reference', 'fairy:genui-guidance', 'f
   assert.ok(sections.some((section) => section.name === name), `${name} registered`);
 }
 const genuiGuidance = sections.find((section) => section.name === 'fairy:genui-guidance').text();
-assert.match(genuiGuidance, /genui-full/);
-assert.match(genuiGuidance, /先加载 `genui` skill/);
+assert.match(genuiGuidance, /svg\/html/);
+assert.doesNotMatch(genuiGuidance, /genui-full|先加载 `genui` skill|问卷/, 'bridge keeps only the Fairy-specific delta');
 assert.doesNotMatch(genuiGuidance, /不要设置 panel/, 'channel rules live in the fence section only');
 
 const tools = [];
@@ -123,6 +130,20 @@ const genuiSkill = await provider.get();
 assert.equal(genuiSkill.name, 'genui');
 assert.match(genuiSkill.content, /通道有两条/);
 assert.doesNotMatch(genuiSkill.content, /### Panel/);
+assert.match(genuiSkill.description, /先加载/);
+// The basic skill is the only spec after loading `genui`; its vocabulary must
+// match the full reference (and therefore the Host schema), not omit card /
+// callout / text while the system prompt uses them.
+const fullSkill = fs.readFileSync(path.join(root, 'vendor/genui/SKILL.full.md'), 'utf8');
+const vocabularyTypes = (raw) => new Set([...raw.split('\n')
+  .filter((line) => /^(布局|展示|图表|交互|高级)：/.test(line))
+  .join('\n')
+  .matchAll(/`([a-z0-9-]+)`/g)].map((match) => match[1]));
+assert.deepEqual(
+  [...vocabularyTypes(genuiSkill.content)].sort(),
+  [...vocabularyTypes(fullSkill)].sort(),
+  'basic vocabulary equals the full reference',
+);
 // A `choices` card is only usable when the model sends both halves: `action`
 // without `submit` used to render rows with no send button at all.
 assert.match(genuiSkill.content, /`submit`（提交按钮文案）与 `action` 必须成对给出/);
@@ -195,5 +216,32 @@ await serveGenuiAsset(
   traversal,
 );
 assert.equal(traversal.statusCode, 404);
+
+// system-prompt/assemble must not add a second copy of what the skill already
+// carries: when the loaded content covers the component reference, the
+// genui:reference section is empty and the fence section keeps one load call.
+const assemble = listeners.find((entry) => entry.name === 'system-prompt/assemble');
+assert.ok(assemble, 'assemble listener registered');
+baseScope.reflect = {
+  get(name) {
+    if (name === 'skills') return {
+      list: async () => [{ name: 'genui', invocation: { modelInvocable: true } }],
+      get: async () => ({ name: 'genui', invocation: { modelInvocable: true }, content: genuiSkill.content }),
+    };
+    if (name === 'tools') return {
+      get: () => ({ parameters: { properties: { name: { type: 'string' } } }, output: { schema: { properties: { content: { type: 'string' } } } } }),
+      getAll: () => [{ name: 'skill' }],
+    };
+    if (name === 'workingDirectory') return { ensure: async () => '/tmp' };
+    return undefined;
+  },
+};
+const assembly = { sections: [
+  { name: 'genui:reference', text: 'dsh-genui:component-reference' },
+  { name: 'genui:fence', text: BUILT_GENUI_SECTION_TEXT },
+] };
+const assembled = await assemble.fn(assembly, { scope: {}, signal: undefined }, async () => assembly);
+assert.equal(assembled.sections[0].text, '', 'skill content satisfies the component reference');
+assert.equal(assembled.sections[1].text, BUILT_GENUI_SECTION_TEXT, 'fence section is not duplicated at assemble time');
 
 console.log('[fairy-skin] GenUI independence: host tools, skills, prompts, assets and validation ok');

@@ -122,8 +122,8 @@ assert.match(mapSection.text(), /fairy-map\/amap\.md/, 'reminder points at refer
 assert.match(mapSection.text(), /travel-plan\.md/, 'reminder points at the travel-plan checklist');
 assert.doesNotMatch(mapSection.text(), /Load fairy-map-amap/, 'reminder never asks for sub-skills');
 const genuiGuidance = genuiSection.text();
-assert.match(genuiGuidance, /genui-full/);
-assert.match(genuiGuidance, /先加载 `genui` skill/);
+assert.match(genuiGuidance, /svg\/html/);
+assert.doesNotMatch(genuiGuidance, /genui-full|先加载 `genui` skill/, 'load call lives in the fence section');
 assert.doesNotMatch(genuiGuidance, /不要设置 panel/, 'channel rules live in the fence section only');
 assert.ok(effects.includes('fairy-skin: genui skills and guidance'));
 

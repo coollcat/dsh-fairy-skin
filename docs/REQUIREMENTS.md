@@ -140,7 +140,7 @@
 - **GenUI 客户端按需加载**：`lib/client.js` 不再内联 GenUI 渲染器；它作为同目录的包内 chunk `lib/client.genui.js`，在首次出现会话（`[data-chat-flow]` / `[data-conversation-session]` / `[data-genui-tool]`）时通过 `require.async` 加载并注册。首页/新建任务首屏不下载、不解析、不执行 GenUI；宿主已内置 GenUI 时直接使用宿主实现。卸载/重建时释放已应用的 GenUI 实例。
 - **不预取重型资产**：首个 GenUI 围栏不再自动预取 `mermaid.js` / `three.js`；只有真正需要对应组件时才按需加载。
 - **扫描有主**：GenUI 客户端在会话投影更新时不再对全部已挂载围栏做全量重扫（由 DOM 观察与挂载事件处理，保留低频兜底）；200ms 根扫描退到 1s 兜底（根断开时仍立即恢复）；5s/15s 兜底放宽到 15s/45s。
-- **常驻提示不重复**：Fairy 只向 system prompt 注入精简后的 GenUI/地图提醒；通道、panel 降级、校验协议不重复出现在工具描述和围栏段里。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存，不再每轮解析 11KB skill 文档。
+- **常驻提示不重复**：Fairy 只向 system prompt 注入精简后的 GenUI/地图提醒；GenUI 常驻段只保留触发、先加载 `genui` 的指令与硬约束（语言、合法 JSON、校验、规模、秘密、围栏位置），组件词汇、字段、范例与问卷配方只在 skill 中说一次；Fairy 桥只留宿主没有的扩展（image 的 svg/html 内联）。基础版 skill 词汇与宿主 schema 对齐。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存，不再每轮解析 skill 文档。
 - **问卷一卡多题**：交互问卷用 `card` 包多组 `choices(group)`（每组 4 项）+ 每组第 5 行 `input` + 一个带 `action` 的 `submit`（`groups` 只列问题组）；卡片为描边圆角、圆形单选、全宽实心「确定」，提交后的回复气泡显示「问题：答案」摘要而不是原始 JSON。
 - **显示热路径无强制布局**：composer 的 values/heartbeat 轮询只在结构或尺寸变化时读几何；模式 chip、hero 表面、可见 composer 都复用结构期结果；contenteditable 文本读取不调用 `innerText`；每个会话的 `findVisibleConversationId` 复用已解析的 composer 卡片，结构变动才失效。
 - **首页空轮询不重渲染**：`/home` 快照带内容指纹 `rev`（不含 `updatedAt`）；同一 `rev` 且无本地已读过滤时，客户端保留旧对象，不重渲染看板、不重跑 `useLayoutEffect` 的 `fit()`。

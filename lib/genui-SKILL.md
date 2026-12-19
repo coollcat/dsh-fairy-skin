@@ -1,6 +1,6 @@
 ---
 name: genui
-description: "Render structured interactive UI inline with dsh-ui fences or through the render_ui tool. Use for key points, comparisons, flows, steps, status, data, demos and interactions when structured presentation beats prose. Keep conversation language for all user-visible text."
+description: "生成式 UI 规范：要输出 dsh-ui 围栏或 render_ui（比较、步骤、流程、状态、表格、图表、表单、问卷、地图、按钮等结构化或交互内容）时先加载，拿组件词汇与字段。用户可见文字跟随对话语言。"
 ---
 
 # GenUI — 生成式 UI 输出规范
@@ -19,10 +19,10 @@ Fairy 只支持以上两种通道。不要设置 `panel` 或 `append`；遗留 `
 
 ## 组件词汇（只允许这些 type）
 
-布局：`col` `grid` `carousel` `divider` `arrow`
-展示：`stat` `badge` `progress` `list` `table` `keyvalue` `avatar` `image` `image-group` `compare` `audio` `video` `timeline` `file-tree` `breadcrumb` `diff` `json` `steps` `blocks`
-图表：`chart` `plot` `echart` `map`
-交互：`button` `input` `select` `checkbox` `radio` `switch` `slider` `textarea` `editor` `date-picker` `segmented-control` `copy` `link` `submit` `choices`
+布局：`text` `row` `col` `grid` `card` `carousel` `divider` `spacer` `arrow` `hero`
+展示：`stat` `badge` `progress` `list` `table` `keyvalue` `avatar` `image` `image-group` `compare` `audio` `video` `timeline` `file-tree` `breadcrumb` `diff` `json` `code` `callout` `steps` `icon` `blocks`
+图表：`chart`（bars/line/donut，可多序列）`plot`（数学函数图）`echart`（ECharts 全功能图表）`map`
+交互：`button` `input` `select` `checkbox` `radio` `switch` `slider` `textarea` `editor` `date-picker` `segmented-control` `tabs` `accordion` `copy` `link` `submit` `popover` `choices`
 高级：`svg` `mermaid` `diagram` `scene3d` `quiz` `entity-card`
 
 字段速查（未列字段按同名语义；`?` 表可选）：
@@ -63,10 +63,21 @@ Fairy 只支持以上两种通道。不要设置 `panel` 或 `append`；遗留 `
 - `svg`: code(完整 SVG 含 xmlns, ≤12000 字符), title?, height?(100-800)；`mermaid`: code(flowchart/sequence/class/gantt/pie/er/state/journey)。
 - `diagram`: kind(architecture 等 27 种), nodes:[{id,label,...}], edges:[{from,to,label?,kind?}], id?, title?；≤9 节点 ≤12 边；坐标类 kind 用 x/y/w/h。
 - `scene3d`: meshes(1-5), ambient?, background?；`quiz`: question, options:[{label,correct?,feedback?}], explanation?, action?。
-- `image`: src(http(s)/同源相对), alt, caption?；本机图用 `/api/file?path=<绝对路径percent-encoded>`。
+- `image`: src(http(s)/同源相对) 或 svg/html 内联源码（各≤12000 字符，至少一项）, alt, caption?；svg 转 data URL、html 进无脚本 sandbox iframe；本机图用 `/api/file?path=<绝对路径percent-encoded>`。
 - `image-group`: title, items:[{src,alt?,caption?}]；≤24 张。
 - `compare`: before{src,label?,caption?}, after{src,label?}, mode(side|stack|slider), height?；两张图对照必用。
 - `audio`/`video`: src, alt, loop?, muted?, poster?(video), aspectRatio?(video)。
+- `text`: size(display|h1|h2|h3|body|muted|caption), content, align?, tone?, mono?；display 一条回答 ≤1。
+- `row`/`col`: items, wrap?, gap?, justify?(row), width?(col 1-100), spacer?。
+- `card`: title?, eyebrow?, items, tone?, accent?, flat?；不是默认容器。
+- `spacer`: 空占位。
+- `hero`: title, subtitle?, value?, label?, delta?, spark?, tone?；一条回答 ≤1。
+- `callout`: tone(info|success|warning|error), title?, content（JSON "\n" 分行）。
+- `code`: lang?, code。
+- `icon`: name, tone?, size(16|20|24|32)?, tile?, label?。
+- `tabs`: tabs:[{label, items}]。
+- `accordion`: items:[{title, items}]。
+- `popover`: label, content, trigger(click|hover)?, placement?。
 
 配色：主题跟随宿主；只有语义需要才指定 palette。
 

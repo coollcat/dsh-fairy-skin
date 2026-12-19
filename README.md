@@ -77,7 +77,8 @@ node tools/vendor-refresh.mjs     # 从 web profile 刷新 vendored session-mana
 
 Fairy 内置 GenUI 的 Host、Client、基础/完整 skill 与按需资产，不再依赖 profile 中单独安装的
 `@changfenhuang/dsh-genui`。新会话会收到主动使用要求：比较、指标、流程、路线、地图等适合结构化
-表达时，先加载 `genui` skill，再使用正文 `dsh-ui` 围栏或 `render_ui` 工具。
+表达时，先加载 `genui` skill，再使用正文 `dsh-ui` 围栏或 `render_ui` 工具；常驻提示只保留触发与
+硬约束，组件词汇与字段在 skill 里，基础版词汇与宿主 schema 对齐。
 
 要把代码、文档、日志或数据画成图时加载 `fairy-diagram` skill：先抽实体和关系，再按语义选
 `diagram` / `mermaid` / `chart` / `timeline`，并强制先 `validate_dsh_ui` 再发围栏。它是
