@@ -319,11 +319,12 @@
       const titleId = React.useId();
       const today = props.today || fairyTodayKey();
       const selected = projects.find((item) => item.project === project) || null;
-      const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+      const rawLines = text.split('\n');
+      const lines = rawLines.map((line) => line.trim()).filter(Boolean);
       const chars = lines.reduce((sum, line) => sum + line.length, 0);
       // Grow with the pasted plan, never past 8 rows: a one-line todo must not
       // reserve seven fixed rows, and a long plan should not become a page.
-      const rows = Math.min(8, Math.max(3, text.split('\n').length));
+      const rows = Math.min(8, Math.max(3, rawLines.length));
       busyRef.current = busy;
 
       const close = React.useCallback(() => {

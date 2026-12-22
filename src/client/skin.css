@@ -554,7 +554,7 @@ html[data-fairy-skin="on"] .an3WzG_header button:not([role="tab"]):hover { backg
    must stay in host flow so expanded and collapsed rail geometry remain native. */
 html[data-fairy-skin="on"] { --fairy-top-toggle-center: 28px; }
 html[data-fairy-skin="on"] [data-sidebar-opener] {
-  position: fixed !important; top: var(--fairy-top-toggle-center) !important;
+  position: fixed !important; top: calc(var(--fairy-top-toggle-center) + env(safe-area-inset-top, 0px)) !important;
   transform: translateY(-50%) !important; z-index: 30 !important;
   height: 28px !important; min-height: 28px !important; max-height: 28px !important;
 }
@@ -564,7 +564,7 @@ html[data-fairy-skin="on"] [data-sidebar-opener] {
    overlapped the session-panel button and could make the utilities wrap. */
 html[data-fairy-skin="on"][data-fairy-surface="hero"] [data-dsh-bottom-toggle],
 html[data-fairy-skin="on"][data-fairy-surface="hero"] [data-sidebar-right-expand] {
-  position: fixed !important; top: var(--fairy-top-toggle-center) !important;
+  position: fixed !important; top: calc(var(--fairy-top-toggle-center) + env(safe-area-inset-top, 0px)) !important;
   transform: translateY(-50%) !important; z-index: 30 !important;
   height: 28px !important; min-height: 28px !important; max-height: 28px !important;
 }
@@ -718,9 +718,9 @@ html[data-fairy-skin="on"] .m2hUqa_seat:hover { background: rgba(90, 208, 255, .
 html[data-fairy-skin="on"] .GRgSLq_root { position: relative !important; width: 100% !important; max-width: none !important; padding: 0 !important; }
 html[data-fairy-surface="hero"] .an3WzG_composerStack { max-width: none !important; width: 100% !important; padding: 0 !important; }
 html[data-fairy-surface="hero"] .an3WzG_composerSeat { padding: 0 !important; }
-html[data-fairy-surface="hero"] .an3WzG_scrollBody { display: flex !important; flex-direction: column !important; min-height: calc(100dvh - 40px) !important; }
+html[data-fairy-surface="hero"] .an3WzG_scrollBody { display: flex !important; flex-direction: column !important; min-height: calc(100vh - 40px) !important; min-height: calc(100dvh - 40px) !important; }
 html[data-fairy-surface="hero"] .an3WzG_composerSeat { flex: 0 0 auto !important; margin-top: auto !important; }
-html[data-fairy-surface="hero"] .an3WzG_composerStack { display: flex !important; flex-direction: column !important; justify-content: flex-end !important; min-height: calc(100dvh - 92px) !important; }
+html[data-fairy-surface="hero"] .an3WzG_composerStack { display: flex !important; flex-direction: column !important; justify-content: flex-end !important; min-height: calc(100vh - 92px) !important; min-height: calc(100dvh - 92px) !important; }
 html[data-fairy-surface="hero"] .WOwLGG_root { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; justify-content: center !important; padding-bottom: 8px !important; }
 
 /* The dock is keyed on [data-fairy-composer], the marker JS puts on the ONE
@@ -1201,6 +1201,7 @@ html[data-fairy-theme="light"] [role="dialog"] { background: linear-gradient(160
 html[data-fairy-skin="on"] [role="menu"],
 html[data-fairy-skin="on"] [role="listbox"] {
   border-radius: 10px !important; border: 1px solid var(--fairy-card-edge) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
   backdrop-filter: blur(22px) saturate(140%) !important;
   box-shadow: 0 26px 64px -22px rgba(0, 0, 0, .92) !important;
 }
@@ -2283,7 +2284,7 @@ html[data-fairy-skin="on"] .fairy-send-menu-item[data-danger] { color: #ff8d8d; 
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-send-menu-item[data-danger] { color: #b3262e; }
 html[data-fairy-skin="on"] .fairy-send-times { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 html[data-fairy-skin="on"] .fairy-toast {
-  position: fixed; left: 50%; bottom: 180px; transform: translateX(-50%) translateY(8px);
+  position: fixed; left: 50%; bottom: calc(180px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(8px);
   z-index: 10002; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--fairy-line-2);
   background: var(--dsw-alias-bg-layer-1, #0a1520); color: var(--fairy-text); font: 400 var(--fairy-fs-meta)/1.3 var(--fairy-sans);
   opacity: 0; pointer-events: none; transition: opacity .16s, transform .16s;
@@ -3651,7 +3652,7 @@ html[data-fairy-skin="on"] .V1MMBW_card > .V1MMBW_field .V1MMBW_input::placehold
   text-align: center; white-space: nowrap; pointer-events: none;
   text-shadow: 0 1px 0 rgba(255, 255, 255, .6);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .1);
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
 }
 .fairy-map-scale::after {
   content: ''; display: block; height: 5px; margin-top: 2px;
@@ -4159,7 +4160,7 @@ html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { flex: 1 1
 
   /* Compact is the phone composition whatever the window size. The height cap
      is measured by fit(); this is only the pre-measure fallback. */
-  html[data-fairy-compact][data-fairy-skin="on"] .fairy-home { margin-top: 2px; max-height: calc(100dvh - 300px); }
+  html[data-fairy-compact][data-fairy-skin="on"] .fairy-home { margin-top: 2px; max-height: calc(100vh - 300px); max-height: calc(100dvh - 300px); }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-home-panel { border-radius: 12px; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-home-head { padding: 7px 10px; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-home-todo { padding: 5px 10px; }
@@ -4205,6 +4206,7 @@ html[data-fairy-skin="on"] .fairy-home-grid.single .fairy-home-panel { width: 10
 html[data-fairy-compact][data-fairy-skin="on"][data-fairy-home="on"] .fairy-home {
   width: calc(100% - 20px);
   margin: 0 auto;
+  max-height: calc(100vh - 300px);
   max-height: calc(100dvh - 300px);
   overflow-y: auto;
   padding-bottom: 4px;
@@ -4295,7 +4297,7 @@ html[data-fairy-skin="on"] .fairy-home-sessions {
 }
 /* Pre-measure fallback only. fit() replaces this with the real composer gap
    before the first paint, so the board never paints under the composer. */
-html[data-fairy-skin="on"] .fairy-home { max-height: calc(100dvh - 420px); overflow-y: auto; padding-bottom: 4px; }
+html[data-fairy-skin="on"] .fairy-home { max-height: calc(100vh - 420px); max-height: calc(100dvh - 420px); overflow-y: auto; padding-bottom: 4px; }
 html[data-fairy-skin="on"] .fairy-home-sgroup-bar { flex: 1 1 auto; max-width: 120px; min-width: 40px; height: 4px; margin: 0 6px; }
 html[data-fairy-skin="on"] .fairy-home-running {
   flex: 0 0 auto; padding: 1px 6px; border-radius: 99px; background: rgba(90, 208, 255, .16);
@@ -4313,11 +4315,12 @@ html[data-fairy-skin="on"] .fairy-todo-overlay {
   --todo-submit-muted: #27445b;
   --todo-submit-text: #04121f;
   position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center;
-  padding: 20px; background: rgba(2, 8, 16, .64); backdrop-filter: blur(7px);
+  padding: 20px; background: rgba(2, 8, 16, .64); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
   color: var(--fairy-text); font-family: var(--fairy-sans);
 }
 html[data-fairy-skin="on"] .fairy-todo-dialog {
   box-sizing: border-box; display: flex; flex-direction: column; width: min(560px, 100%);
+  max-height: calc(100vh - 40px);
   max-height: calc(100dvh - 40px); overflow: hidden; border: 1px solid var(--fairy-card-edge);
   border-radius: 18px; background: var(--todo-surface); box-shadow: 0 28px 90px rgba(0, 0, 0, .48);
   animation: fairy-dialog-in .18s cubic-bezier(.22, 1, .36, 1) both;
@@ -4391,7 +4394,7 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-overlay {
   --todo-submit: linear-gradient(135deg, #147fb8, #0a659b);
   --todo-submit-muted: #dbe8f0;
   --todo-submit-text: #ffffff;
-  background: rgba(28, 48, 66, .34); backdrop-filter: blur(5px);
+  background: rgba(28, 48, 66, .34); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
 }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-dialog { border-color: rgba(20, 80, 120, .18); box-shadow: 0 24px 80px rgba(25, 48, 68, .22); }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-submit { box-shadow: 0 5px 14px rgba(10, 101, 155, .18); }
@@ -4399,7 +4402,7 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-todo-submit { box-sh
 
 /* Todo composer: keep touch actions usable on phones. */
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-todo-overlay { padding: 0; align-items: end; }
-  html[data-fairy-compact][data-fairy-skin="on"] .fairy-todo-dialog { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; }
+  html[data-fairy-compact][data-fairy-skin="on"] .fairy-todo-dialog { width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: 18px 18px 0 0; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-todo-dialog-head { padding: 18px 18px 12px; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-todo-dialog-head h2 { font-size: 20px; }
   html[data-fairy-compact][data-fairy-skin="on"] .fairy-todo-close { width: 44px; height: 44px; flex-basis: 44px; }
@@ -4708,6 +4711,14 @@ html[data-fairy-skin="on"] .fairy-ag-owned {
 @media (pointer: coarse) {
   html[data-fairy-skin="on"] .fairy-ag-year-box > summary,
   html[data-fairy-skin="on"] .fairy-ag-history > summary { min-height: 44px; }
+  /* Touch has no persistent hover: keep the delete action visible and sized. */
+  html[data-fairy-skin="on"] .fairy-ag-row { min-height: 44px; }
+  html[data-fairy-skin="on"] .fairy-ag-del { opacity: 1; width: 44px; height: 44px; padding: 0; font-size: 20px; }
+  html[data-fairy-skin="on"] .fairy-ag-new,
+  html[data-fairy-skin="on"] .fairy-ag-addstream,
+  html[data-fairy-skin="on"] .fairy-ag-addtodo,
+  html[data-fairy-skin="on"] .fairy-ag-newstream button { min-height: 44px; }
+  html[data-fairy-skin="on"] .fairy-ag-newstream input { min-height: 44px; font-size: 16px; }
 }
 @media (max-width: 760px) {
   html[data-fairy-skin="on"] .fairy-ag-year-box > summary,
@@ -4770,7 +4781,7 @@ html[data-fairy-skin="on"][data-fairy-compact] .fairy-home {
   width: calc(100% - 20px) !important; margin: 2px auto 0 !important; transform: none !important;
   /* fit() writes the measured cap inline; the dvh value is only a fallback and
      must not use !important or it wins over the measurement. */
-  max-height: calc(100dvh - 300px); overflow-y: auto;
+  max-height: calc(100vh - 300px); max-height: calc(100dvh - 300px); overflow-y: auto;
 }
 html[data-fairy-skin="on"][data-fairy-compact] .fairy-home-grid,
 html[data-fairy-skin="on"][data-fairy-compact] .fairy-home-grid.single { grid-template-columns: 1fr !important; }
@@ -4948,4 +4959,58 @@ html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-due { height: 20px; fon
 html[data-fairy-skin="on"] .fairy-ag-at {
   flex: 0 0 auto; font: 400 10.5px var(--fairy-mono); color: var(--fairy-text-3);
   padding: 0 4px; border-radius: 4px; background: var(--fairy-bar-well);
+}
+/* ── compact twins for window-only narrow rules ─────────────────────────
+   A narrow chat column inside a wide window has data-fairy-compact but does
+   not match window width media queries; mirror the phone rules here. */
+html[data-fairy-compact][data-fairy-skin="on"] .AnXs9G_nav {
+  overflow-x: auto !important; overflow-y: hidden !important; -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-x !important; scrollbar-width: none !important;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .AnXs9G_nav::-webkit-scrollbar { width: 0 !important; height: 0 !important; }
+html[data-fairy-compact][data-fairy-skin="on"] .AnXs9G_navList {
+  display: flex !important; flex-wrap: nowrap !important; width: max-content !important;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .AnXs9G_navCell { flex: 0 0 auto !important; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-settings-back {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  width: 28px !important; height: 28px !important; margin-right: 6px !important; padding: 0 !important;
+  border: 0 !important; border-radius: 50% !important; background: transparent !important;
+  color: var(--fairy-text-2) !important; cursor: pointer !important;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowMain { flex-basis: 100%; }
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowSecondary { align-items: flex-start; gap: 2px 8px; }
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowMeta { flex: 1 1 100%; }
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowActions {
+  width: 100%; flex: 1 1 100%; margin-left: 0; justify-content: flex-start;
+  flex-wrap: wrap; gap: 6px;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowActions .sm-rowBtn { min-height: 44px; padding: 0 10px; }
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowActions .sm-rowBtn.sm-rowBtnIcon,
+html[data-fairy-compact][data-fairy-skin="on"] .sm-page .sm-rowActions .sm-rowMarkIcon {
+  width: 44px; min-width: 44px;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-row { min-height: 44px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-del {
+  opacity: 1; width: 44px; height: 44px; padding: 0; font-size: 20px;
+}
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-new,
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-addstream,
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-addtodo,
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-newstream button { min-height: 44px; }
+html[data-fairy-compact][data-fairy-skin="on"] .fairy-ag-newstream input { min-height: 44px; font-size: 16px; }
+
+/* iOS Safari zooms the page on focus for inputs below 16px. Keep coarse
+   pointer controls at 16px without touching fine-pointer desktop sizing. */
+@media (pointer: coarse) {
+  html[data-fairy-skin="on"] .fairy-set-input,
+  html[data-fairy-skin="on"] .fairy-send-time,
+  html[data-fairy-skin="on"] input.fairy-timer-edit-time,
+  html[data-fairy-skin="on"] .fairy-map-leg select,
+  html[data-fairy-skin="on"] .fairy-map-leg input,
+  html[data-fairy-skin="on"] .fairy-ag-newstream input,
+  html[data-fairy-skin="on"] .fairy-todo-field > input,
+  html[data-fairy-skin="on"] .fairy-todo-field > select,
+  html[data-fairy-skin="on"] .fairy-todo-field > textarea,
+  html[data-fairy-skin="on"] .fairy-todo-date-row input { font-size: 16px; }
 }

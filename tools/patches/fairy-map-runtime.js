@@ -12,6 +12,8 @@ let fairyScale = document.createElement(`div`);
 fairyScale.className = `fairy-map-scale`;
 fairyScale.setAttribute(`aria-hidden`, `true`);
 e.appendChild(fairyScale);
+let fairyScaleWidth = ``;
+let fairyScaleText = ``;
 let fairyScaleTick = () => {
   let center = f.getCenter();
   let zoom = f.getZoom();
@@ -23,11 +25,18 @@ let fairyScaleTick = () => {
   let pow = 10 ** Math.floor(Math.log10(raw));
   let nice = [1, 2, 5, 10].find((n) => n * pow >= raw) ?? 10;
   let meters = nice * pow * unit;
-  fairyScale.style.width = Math.round(Math.min(140, meters / metersPerPx)) + `px`;
-  fairyScale.textContent = meters >= 1000
+  let width = Math.round(Math.min(140, meters / metersPerPx)) + `px`;
+  if (width !== fairyScaleWidth) {
+    fairyScale.style.width = width;
+    fairyScaleWidth = width;
+  }
+  let text = meters >= 1000
     ? `${+(meters / 1000).toFixed(meters >= 10000 ? 0 : 1)} km`
     : `${Math.round(meters)} m`;
+  if (text !== fairyScaleText) {
+    fairyScale.textContent = text;
+    fairyScaleText = text;
+  }
 };
 f.on(`move`, fairyScaleTick);
-f.on(`zoom`, fairyScaleTick);
 fairyScaleTick();

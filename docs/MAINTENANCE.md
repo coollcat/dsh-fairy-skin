@@ -129,6 +129,8 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 24. **GenUI 客户端是包内懒加载 chunk**：`tools/build.mjs` 产出 `lib/client.genui.js`（注册为 `dsh-fairy-skin` 的 `client.genui.js` chunk），皮肤在首次出现会话（`[data-chat-flow]` / `[data-conversation-session]` / `[data-genui-tool]`）时用 `require.async('./client.genui.js')` 加载并调用 `apply`；不要在 `lib/client.js` 里重新内联 GenUI。宿主已内置 GenUI 时优先用宿主模块；chunk 内重复注册只吞 `duplicate factory registration`。首个围栏不再预取 mermaid/three；会话投影更新不再触发全量围栏重扫，周期兜底保持低频（1s 根 / 15s 文本 / 45s 全量）。
 25. **常驻提示只写触发与硬约束**：GenUI 的常驻段只保留「何时用 + 先加载 `genui` + 语言/合法 JSON/校验/规模/秘密/围栏位置」，组件词汇、字段、范例和问卷配方都在 `genui` / `genui-full` skill 里，不在系统提示重复。基础版 skill 的组件词汇必须与宿主 `RAW_COMPONENT_SCHEMAS` 对齐（测试用 `genui-full` 的词汇表校验，当前 60 种），不要漏 `card` / `callout` / `text` 这类核心类型。Fairy 桥（`lib/genui-bridge.js`）只留宿主没有的扩展（image 的 svg/html 内联）。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存。改提示词时同步 `tools/test-genui.mjs` / `tools/test-map-skill.mjs` 的断言，不要恢复与 skill 重复的长段。
 26. **values/heartbeat 不读几何**：composer 的 rAF 值同步和 2s 心跳只在结构/会话/尺寸变化（`surfaceDirty` / `composerLookupDirty` / 卡片失效）时调用 `getBoundingClientRect` / `getClientRects`；`composerInputText` 不得回退到 `innerText`；`findVisibleConversationId` 复用已解析卡片，结构变化用 `invalidateComposerCard()` 失效。结构观察器已覆盖列替换，不要恢复第二个列子树观察者；`30-map.js` 只在 `genui:fence-mounted` 后装饰，点击先用廉价条件过滤再查地图。
+27. **触屏 / compact 适配底线**：悬停才出现的操作（议程删除等）必须在 `(pointer: coarse)` 与 `[data-fairy-compact]` 下有可见入口，触控行高/命中盒 ≥44px；coarse 输入控件字号 ≥16px（避免 iOS 聚焦缩放）。窗口宽度断点写出的窄布局（设置导航/返回键、`.sm-page` 行）必须有 `html[data-fairy-compact]` 孪生，不能只靠 `@media (max-width:720px)`。关键 `max-height` 先写 `vh` 回退再写 `dvh`；fixed 顶栏/Toast 用 `env(safe-area-inset-*, 0px)` 兜底。
+28. **跨请求复用与单次序列化**：`/fairy-skin/map-search`、`/fairy-skin/map-route` 复用同一 `mapLookupClients`（配置/凭据变更时 `closeMapLookupClients()` 重建），不要每请求新建再 `dispose` 清空 TTL 缓存与限速器；`/fairy-skin/home` 快照只序列化一次（`rev` 仍按无请求字段的基础体计算）；`list-accel` 头部缓存每个条目只序列化一次；GenUI `system-prompt/assemble` 的工具清单只扫描一次。
 
 ## 5. 回归清单
 
@@ -154,6 +156,7 @@ node tools/test-genui.mjs              # 内置 GenUI
 node tools/test-map-engine.mjs         # 地图工具/降级/reload
 node tools/test-map-skill.mjs          # 地图 skill 与卡牌
 node tools/test-map-page.mjs           # 地图资产路由 + 搜索/路线查询 + Key 不下发
+node tools/test-audit-fixes.mjs        # 审计修复：地图客户端复用 / 首页快照单次序列化 / 触屏与 compact 适配
 node tools/test-image-svg-html.mjs     # GenUI 内联图
 node tools/test-list-accel.mjs         # 列表加速
 node tools/test-menu-position.mjs      # 原生菜单定位
@@ -211,7 +214,7 @@ node tools/bench-list.mjs              # 列表耗时（可选）
 
 ## 7. 文档规则
 
-- `docs/` 只保留本文件与 `REQUIREMENTS.md`（另有 `screenshots/` 视觉基线）。
+- `docs/` 只保留本文件、`REQUIREMENTS.md`、`audits/` 专项审计报告（另有 `screenshots/` 视觉基线）。
 - 需求变更改 REQUIREMENTS 的对应 R 段与验收；实现/路由/排障改本文件。
 - 不写轮次流水账（git 历史里已有）；只写**现在成立**的约定与判据。
 - 数字（67 项、29 项等）与代码同步：改测试后同时更新 §5 与 REQUIREMENTS §3。

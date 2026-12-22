@@ -101,6 +101,15 @@
         genuiObserver.observe(document.body, { childList: true, subtree: true });
       };
       armGenui();
+      // Conversation map cards keep their tile switch, sidebar hand-off and
+      // focus mirror regardless of which chunk owns the GenUI renderer.
+      try {
+        const stopMapNav = installMapNavLinks();
+        if (ctx && typeof ctx.effect === 'function') ctx.effect(() => stopMapNav, 'fairy-skin: map nav links');
+        else window.addEventListener('pagehide', stopMapNav, { once: true });
+      } catch (error) {
+        console.warn('[fairy-skin] map nav links failed', error);
+      }
       // GenUI is independent of the visual skin switch, but its DOM renderer,
       // prefetch listener and slot registrations still belong to this apply.
       // Upstream returns an explicit disposer; never drop it on HMR/unload.
@@ -2278,10 +2287,11 @@
         menu.style.top = Math.max(8, Math.min(window.innerHeight - rect.height - 8, y)) + 'px';
       };
       const closeFairyPopovers = () => {
-        document.querySelectorAll('.fairy-model-pop[data-open], .fairy-ctx-pop[data-open], .fairy-mthink-pop[data-open]')
-          .forEach((node) => node.removeAttribute('data-open'));
-        document.querySelectorAll('.fairy-send-menu').forEach((node) => node.remove());
-        document.querySelectorAll('.fairy-timer-pop').forEach((node) => node.remove());
+        const nodes = document.querySelectorAll('.fairy-model-pop[data-open], .fairy-ctx-pop[data-open], .fairy-mthink-pop[data-open], .fairy-send-menu, .fairy-timer-pop');
+        for (const node of nodes) {
+          if (node.classList.contains('fairy-send-menu') || node.classList.contains('fairy-timer-pop')) node.remove();
+          else node.removeAttribute('data-open');
+        }
         timerPop = null;
       };
       let inputs = {};
@@ -3376,8 +3386,11 @@
             const long = (rawText || '').length >= 96;
             const overflow = card.getAttribute('data-fairy-overflow');
             const show = long || overflow;
-            if (show) heightChip.setAttribute('data-show', '1'); else heightChip.removeAttribute('data-show');
-            if (expanded) heightChip.setAttribute('data-expanded', '1');
+            if (show !== (heightChip.getAttribute('data-show') === '1')) {
+              if (show) heightChip.setAttribute('data-show', '1');
+              else heightChip.removeAttribute('data-show');
+            }
+            if (expanded && heightChip.getAttribute('data-expanded') !== '1') heightChip.setAttribute('data-expanded', '1');
             return heightChanged;
           };
           placeInputGrip = () => {
@@ -3984,9 +3997,10 @@
       // Plugin rows only exist while a sidebar panel is open; scanning the
       // whole document for them on every settle was pure waste.
       const syncPluginChrome = () => {
-        if (!q(`${hostSelector('wtg9ga_panelTitle')}, ${hostSelector('wtg9ga_panelRow')}`)) return;
-        rememberPluginRows();
-        applyPluginVisibility();
+        const rows = panelRows();
+        if (!rows.length) return;
+        rememberPluginRows([...new Set(rows.map(panelLabel).filter(Boolean))]);
+        applyPluginVisibilityRows(rows);
       };
 
       const syncSurfaceFlags = (force = false) => {

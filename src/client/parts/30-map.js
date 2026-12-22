@@ -219,10 +219,17 @@
       satellite: { label: '高德卫星', attribution: '高德卫星影像', tiles: amapTiles('webst', 6), maxzoom: 18 },
     };
     const FAIRY_TILE_STORAGE = 'fairy.tileSet';
+    let tileQuerySearch = null;
+    let tileQueryPick = null;
     function fairyTileKey() {
       const pick = (value) => (typeof value === 'string' && Object.hasOwn(FAIRY_TILE_SETS, value) ? value : null);
       try {
-        const fromQuery = pick(new URLSearchParams(window.location.search).get('fairy-tile'));
+        const search = window.location.search;
+        if (search !== tileQuerySearch) {
+          tileQuerySearch = search;
+          try { tileQueryPick = pick(new URLSearchParams(search).get('fairy-tile')); } catch (error) { tileQueryPick = null; }
+        }
+        const fromQuery = tileQueryPick;
         if (fromQuery !== null) {
           try { window.localStorage.setItem(FAIRY_TILE_STORAGE, fromQuery); } catch (error) { /* private mode */ }
           return fromQuery;

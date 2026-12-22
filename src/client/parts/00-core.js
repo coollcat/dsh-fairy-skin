@@ -18,13 +18,21 @@
     // query `(pointer: coarse)` themselves with three different fallbacks, so a
     // rule fixed in one place kept its old answer in another.
     const coarsePointer = () => {
-      try { return window.matchMedia('(pointer: coarse)').matches; } catch (error) { return false; }
+      try {
+        if (!coarseMq) coarseMq = window.matchMedia('(pointer: coarse)');
+        return coarseMq.matches;
+      } catch (error) { return false; }
     };
     // Hybrid laptops report a fine pointer while still sending touch events;
     // only the decisions that must treat them as tablets use this wider test.
+    let coarseMq = null;
+    let noHoverMq = null;
     const touchPointer = () => coarsePointer() || (navigator.maxTouchPoints || 0) > 0;
     const noHoverPointer = () => {
-      try { return window.matchMedia('(hover: none)').matches; } catch (error) { return false; }
+      try {
+        if (!noHoverMq) noHoverMq = window.matchMedia('(hover: none)');
+        return noHoverMq.matches;
+      } catch (error) { return false; }
     };
     // `apply` receives the plugin context, but the Settings components are
     // defined above it and therefore cannot close over it. Service lookups

@@ -334,6 +334,12 @@ const hostRenderDescriptionOld = 'Use it for a standalone UI in the tool result;
 const hostRenderDescriptionNew = 'Use it for a standalone UI in a tool result; use a dsh-ui fence for inline reply content. Fairy supports only these two channels: do not set panel or append. Components carrying an';
 const hostValidateDescriptionOld = 'A warning=unknown_field requires fixing the indicated path and another validation call. A warning=block_markdown requires the indicated replacement node and another validation call. When native_fence_json is returned, emit that exact JSON: it keeps the web items and adds the existing dsh-go native projection. Native [dsh-ui reply] messages carry visible choices, not hidden action payloads.';
 const hostValidateDescriptionNew = 'Fix unknown_field and block_markdown warnings, then validate again. When native_fence_json is returned, emit that exact JSON: it keeps the web items and adds the existing dsh-go native projection. Native [dsh-ui reply] messages carry visible choices, not hidden action payloads.';
+// system-prompt/assemble already scans the tool schemas for the skill loader;
+// reuse that array for the render_ui visibility branch instead of scanning twice.
+const hostRenderVisibleOld = 'const skillSchemaVisible = schemas.some((tool) => tool.name === "skill");';
+const hostRenderVisibleNew = hostRenderVisibleOld + '\n\t\tconst renderUiSchemaVisible = schemas.some((tool) => tool.name === "render_ui");';
+const hostRenderRefOld = 'const referenceText = !(config?.fenceSection !== false || renderUiToolEnabled && schemas.some((tool) => tool.name === "render_ui")) ? "" : skillAvailable ? referenceUpdate : GENUI_QUICK_REFERENCE;';
+const hostRenderRefNew = 'const referenceText = !(config?.fenceSection !== false || renderUiToolEnabled && renderUiSchemaVisible) ? "" : skillAvailable ? referenceUpdate : GENUI_QUICK_REFERENCE;';
 let genuiHost = genuiHostSource;
 for (const [oldText, newText, label] of [
   [hostImageSchemaOld, hostImageSchemaNew, 'schema'],
@@ -348,6 +354,8 @@ for (const [oldText, newText, label] of [
   [hostRefComputeOld, hostRefComputeNew, 'reference cache compute'],
   [hostRenderDescriptionOld, hostRenderDescriptionNew, 'render_ui description trim'],
   [hostValidateDescriptionOld, hostValidateDescriptionNew, 'validate_dsh_ui description trim'],
+  [hostRenderVisibleOld, hostRenderVisibleNew, 'assemble tool scan reuse'],
+  [hostRenderRefOld, hostRenderRefNew, 'assemble render_ui visibility'],
 ]) {
   if (genuiHost.split(oldText).length - 1 !== 1) {
     failBuild([`[build] GenUI host image patch target changed (${label}); update the asserted patch before shipping.`]);

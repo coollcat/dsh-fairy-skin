@@ -126,6 +126,7 @@
 - 子代理页（右侧边栏对话）不参与宽度体系：嵌入会话的列不得被标成宽度列、不长把手、不写 `--fairy-chat-width`，也不进 `compact` 判据；主对话切到首页或页面后，侧栏对话不会被当成主列接管宽度状态。
 - 中列宽度是唯一判据：`compact` 取中列可视宽（`.pI_x6G_centerCol` / 主输入卡），减掉覆盖式右栏占宽；不按窗口宽度判断。首页看板宽度用所在列的 `100%`，不得用 `100vw`；窄列（含覆盖式右栏）自动单列。
 - 看板高度按每个宽度的真实间距计算，不设会压回输入框的最小高度；布局在首帧前完成，不闪一下。
+- 触屏/窄列：悬停才出现的操作（议程删除等）在 `(pointer: coarse)` 与 `[data-fairy-compact]` 下必须可见可点，行高与命中盒 ≥44px；coarse 输入控件字号 ≥16px，避免 iOS 聚焦缩放；窗口断点的窄布局（设置导航/返回键、`.sm-page` 行）提供 compact 孪生。关键 `max-height` 先写 `vh` 再写 `dvh`；fixed 顶栏/Toast/底部弹层为 `env(safe-area-inset-*)` 留出兜底，当前宿主未启用 `viewport-fit=cover` 时为零。
 
 ### R11 侧栏滚动与首帧
 
@@ -143,8 +144,9 @@
 - **常驻提示不重复**：Fairy 只向 system prompt 注入精简后的 GenUI/地图提醒；GenUI 常驻段只保留触发、先加载 `genui` 的指令与硬约束（语言、合法 JSON、校验、规模、秘密、围栏位置），组件词汇、字段、范例与问卷配方只在 skill 中说一次；Fairy 桥只留宿主没有的扩展（image 的 svg/html 内联）。基础版 skill 词汇与宿主 schema 对齐。宿主 `system-prompt/assemble` 对 `componentReference` 按 skill 内容缓存，不再每轮解析 skill 文档。
 - **问卷一卡多题**：交互问卷用 `card` 包多组 `choices(group)`（每组 4 项）+ 每组第 5 行 `input` + 一个带 `action` 的 `submit`（`groups` 只列问题组）；卡片为描边圆角、圆形单选、全宽实心「确定」，提交后的回复气泡显示「问题：答案」摘要而不是原始 JSON。
 - **显示热路径无强制布局**：composer 的 values/heartbeat 轮询只在结构或尺寸变化时读几何；模式 chip、hero 表面、可见 composer 都复用结构期结果；contenteditable 文本读取不调用 `innerText`；每个会话的 `findVisibleConversationId` 复用已解析的 composer 卡片，结构变动才失效。
+- **跨请求复用与单次序列化**：侧栏地图 `map-search` / `map-route` 路由复用同一批地图客户端（TTL 缓存与限速器跨请求生效，配置或凭据变化时重建，卸载时释放）；`/home` 快照每个请求只序列化一次；列表头磁盘缓存每条只序列化一次；GenUI `system-prompt/assemble` 每次只扫描一次工具清单；`hostSelector` / `hostClassNames` 按 token 记忆化。
 - **首页空轮询不重渲染**：`/home` 快照带内容指纹 `rev`（不含 `updatedAt`）；同一 `rev` 且无本地已读过滤时，客户端保留旧对象，不重渲染看板、不重跑 `useLayoutEffect` 的 `fit()`。
-- 验收：`node tools/verify.mjs` 68 项全过；`test-shell-performance`、`test-home-performance`、`test-genui`、`test-genui-live`、`test-client-data` 全过；真机刷新后首页与历史会话不再因 GenUI 1MB 脚本阻塞输入框显示。
+- 验收：`node tools/verify.mjs` 68 项全过；`test-shell-performance`、`test-home-performance`、`test-genui`、`test-genui-live`、`test-client-data`、`test-audit-fixes` 全过；真机刷新后首页与历史会话不再因 GenUI 1MB 脚本阻塞输入框显示。
 
 ## 2. 数据契约
 

@@ -249,9 +249,9 @@
     const panelRows = () => [...document.querySelectorAll(PANEL_ROWS)];
     const panelLabels = () => [...new Set(panelRows().map(panelLabel).filter(Boolean))];
     const isFixedLabel = (label) => fixedLabelSet.has(label);
-    const applyPluginVisibility = () => {
+    const applyPluginVisibilityRows = (rows) => {
       const hidden = readHidden();
-      panelRows().forEach((row) => {
+      rows.forEach((row) => {
         const label = panelLabel(row);
         const value = hidden.has(pluginKey(label)) ? '1' : '0';
         setAttrIf(row, 'data-fairy-plugin-hidden', value);
@@ -271,6 +271,7 @@
         }
       });
     };
+    const applyPluginVisibility = () => applyPluginVisibilityRows(panelRows());
     const applyFairySettings = (settings) => {
       setAttrIf(ROOT, 'data-fairy-eye', settings.eye ? 'on' : 'off');
       setAttrIf(ROOT, 'data-fairy-wave', settings.wave ? 'on' : 'off');
@@ -532,11 +533,20 @@
         };
         const root = document.querySelector(hostSelector('wtg9ga_root')) || document.body;
         const observer = new MutationObserver((records) => {
-          // Before the sidebar mounts, ignore unrelated body churn (chat
-          // streaming, portals, toasts) instead of rescanning the document.
-          if (root === document.body && !records.some((record) =>
-            record.target.closest?.(hostSelector('wtg9ga_root')) || [...record.addedNodes, ...record.removedNodes].some((node) =>
-              node.nodeType === 1 && (node.matches?.(PANEL_ROWS) || node.querySelector?.(PANEL_ROWS))))) return;
+          // Only records touching the plugin rows can change their labels;
+          // skip body/sidebar churn (streaming, toasts, rows, scroll) instead
+          // of rescanning every panel row in the document.
+          const touchesRows = (node) => {
+            if (!node || node.nodeType !== 1) return false;
+            return Boolean(node.matches?.(PANEL_ROWS) || node.closest?.(PANEL_ROWS) || node.querySelector?.(PANEL_ROWS));
+          };
+          const relevant = records.some((record) => {
+            if (touchesRows(record.target)) return true;
+            for (const node of record.addedNodes) if (touchesRows(node)) return true;
+            for (const node of record.removedNodes) if (touchesRows(node)) return true;
+            return false;
+          });
+          if (!relevant) return;
           refresh();
         });
         observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });

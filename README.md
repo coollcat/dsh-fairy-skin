@@ -15,6 +15,7 @@ node tools/test-genui.mjs        # 内置 GenUI Host 工具 / skills / 提示 / 
 node tools/test-map-skill.mjs     # fairy-map 原生工具 / 自由地图卡牌 / 常驻提醒（无需重启）
 node tools/test-map-engine.mjs    # 4 个原生工具 / POI 归一 / 坐标转换 / 降级与 reload（无需重启）
 node tools/test-map-page.mjs      # 侧栏地图页：补丁资产路由 + Key 不下发的搜索/路线查询（无需重启）
+node tools/test-audit-fixes.mjs   # 审计修复：地图客户端复用 / 首页快照单次序列化 / 触屏与 compact 适配
 node tools/test-list-accel.mjs    # host 会话列表加速（冷行缓存 / 头部 memo，纯单测）
 node tools/test-menu-position.mjs # 菜单首次定位 / 异步长高 / 无关 portal / 发送键节点替换
 node tools/test-home-workspaces.mjs # 真实工作区快照 / 空工作区写入 / 中文与旧数据兼容
@@ -117,6 +118,7 @@ Key 不下发浏览器；对话地图卡上的「侧栏」按钮会把该卡的�
 
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 现行需求、验收口径与数据契约
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md) — 架构、路由、硬约定、排障与回归清单
+- [docs/audits/](docs/audits/) — 性能冗余计算 / 多端适配 / 代码精简专项审计报告与落地状态
 
 维护手册的「从 UI 交互倒查数据」逐项说明可见内容的权威来源、刷新触发和写入路径；性能回归按请求、快照、文件 I/O、结构同步与观察器次数计量，不将无浏览器的工作量测试表述为实页帧率提升。
 
