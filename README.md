@@ -16,6 +16,7 @@ node tools/test-map-skill.mjs     # fairy-map 原生工具 / 自由地图卡牌 
 node tools/test-map-engine.mjs    # 4 个原生工具 / POI 归一 / 坐标转换 / 降级与 reload（无需重启）
 node tools/test-map-page.mjs      # 侧栏地图页：补丁资产路由 + Key 不下发的搜索/路线查询（无需重启）
 node tools/test-audit-fixes.mjs   # 审计修复：地图客户端复用 / 首页快照单次序列化 / 触屏与 compact 适配
+node tools/test-eye-load.mjs     # 首页眼睛定位/零常驻重绘 + 首屏链路（设置种子/特效延迟/看板预取/工作区去重）
 node tools/test-list-accel.mjs    # host 会话列表加速（冷行缓存 / 头部 memo，纯单测）
 node tools/test-menu-position.mjs # 菜单首次定位 / 异步长高 / 无关 portal / 发送键节点替换
 node tools/test-home-workspaces.mjs # 真实工作区快照 / 空工作区写入 / 中文与旧数据兼容
@@ -92,6 +93,12 @@ Mermaid 图在会话里按容器自适应（`mermaid` 组件与 mermaid 代码�
 Fairy 不恢复输入框上方的胶囊面板；遗留 `panel:true` 会降级为正文内联渲染，避免模型输出后界面消失。
 
 `image` 除 `src` 外还接受 `svg` / `html` 内联源码（各 ≤12000 字符，至少填一项）：`svg` 经原有 DOMParser 净化后转成 data URL 图片，`html` 在禁用脚本的 sandbox iframe 中渲染。转换全在浏览器完成，服务端不做渲染。验收：`node tools/test-image-svg-html.mjs`。
+
+## 首页加载与眼睛动效
+
+- **首屏链路**：宿主把设置快照随 `<head>` 脚本注入，客户端首帧直接采用并跳过设置 hydration GET；工作区视图种子随 head 下发，回显与相同值不再 POST/写盘；客户端 apply 即预取 `/fairy-skin/home` 并把结果交给首个看板挂载；会话管理器 417KB 块只在打开「会话与工作区」页时加载，不再空闲预取或触发更新检查。
+- **装饰样式延迟**：`early-fx.css` 仅在启动完成（`data-fairy-perf="ready"`）后由客户端加载，低功耗/系统减弱动效不请求；旧宿主已在 head 注入的表单继续复用。
+- **眼睛定位与重绘**：浮动动画只在内部 `.fairy-eye-motion` 层，定位测量外框且先读完再写；浮动不再进入 rect。常驻 SVG 缩放/旋转与光晕呼吸改为静态，只保留事件驱动的眨眼/瞥视；全效档 hero lift 使用受补偿的过渡，低功耗完全静止。验收：`node tools/test-eye-load.mjs`。
 
 GenUI 客户端是独立的包内 chunk，只在首次出现会话时加载；首页首屏不再下载或解析 GenUI，宿主自带的 GenUI 会被优先使用。
 首个 `dsh-ui` 围栏不会再预取 mermaid/three；会话更新不再全量重扫已挂载围栏。常驻系统提示与工具描述去掉了

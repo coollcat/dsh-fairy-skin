@@ -203,11 +203,18 @@
       try { window.__fairyBoot = bootMarks; } catch (error) { /* ignore */ }
       ROOT.setAttribute('data-fairy-perf', 'boot');
       applyFairySettings(fairySettings);
-      // First paint already used the localStorage mirror, so this fetch only
-      // corrects it when another device or browser changed something. It runs
-      // off the critical path and never blocks the shell.
-      hydrateSettingsFromHost();
+      // The head script seeds the host's settings when available, so the
+      // startup chain skips the hydration GET. Older hosts still reconcile the
+      // localStorage mirror in the background.
+      if (hostSettingsSeed) hostSyncState = 'synced';
+      else hydrateSettingsFromHost();
       installWorkspaceViewSync(track);
+      // The host prewarms its shared session scan; fetch the home snapshot as
+      // soon as the client applies so the board never waits for slot mount.
+      const homeWarmTimer = window.setTimeout(() => {
+        if (!timersDisposed && !document.hidden && typeof prefetchFairyHome === 'function') prefetchFairyHome();
+      }, 0);
+      track(() => window.clearTimeout(homeWarmTimer));
 
       // Every write in this plugin is change-guarded: a setAttribute with the
       // same value still produces a mutation record, and repeating those on a
@@ -593,6 +600,11 @@
           fxSheetRev = '';
           return;
         }
+        // The decorative sheet is not needed for the first paint: wait until
+        // the boot mark is released so its ~15KB of rules do not take part in
+        // early style recalculation. A head-injected sheet from an older host
+        // is simply reused once ready.
+        if (ROOT.getAttribute('data-fairy-perf') !== 'ready') return;
         if (!sheet) {
           sheet = document.createElement('link');
           sheet.id = 'fairy-early-fx';
@@ -625,6 +637,7 @@
         if (ROOT.getAttribute('data-fairy-perf') === 'ready') return;
         ROOT.setAttribute('data-fairy-perf', 'ready');
         bootMarks.ready = Math.round(performance.now());
+        syncFxSheet(ROOT.getAttribute('data-fairy-fx') === 'full' ? 'full' : 'low');
         if (typeof restartBlink === 'function') restartBlink();
         if (onBootReady) onBootReady();
       };
@@ -849,30 +862,9 @@
           delete window.__fairySessionManagerLoaded;
         }
       });
-      // Round 3 (#5): the 430KB manager prefetch used to fire 1.8s after boot
-      // even while the shell was still painting. It is a *warm* cache for a
-      // panel most loads never open, so it must never compete with the first
-      // conversation replay: full effects warm it only after the page has
-      // loaded, then 3s later from an idle callback. Low effects never prefetch.
-      if (fairySettings.motion === 'full') {
-        const warm = () => { if (!document.hidden) ensureSessionManager(); };
-        const idleWarm = () => {
-          if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(warm, { timeout: 9000 });
-          else fallback = window.setTimeout(warm, 6000);
-        };
-        let idle = 0;
-        let fallback = 0;
-        let delay = 0;
-        const schedule = () => { delay = window.setTimeout(idleWarm, 3000); };
-        if (document.readyState === 'complete') schedule();
-        else window.addEventListener('load', schedule, { once: true });
-        track(() => {
-          window.removeEventListener('load', schedule);
-          window.clearTimeout(delay);
-          if (idle) { try { window.cancelIdleCallback(idle); } catch (error) { /* ignore */ } }
-          window.clearTimeout(fallback);
-        });
-      }
+      // No idle prefetch of the 417KB manager chunk: it loads only when the
+      // manager page opens, so a homepage visit pays neither the download and
+      // parse nor its background update-check requests.
 
       // theme + motion state ──────────────────────────────────────────────
       const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -2295,11 +2287,12 @@
         timerPop = null;
       };
       let inputs = {};
-      // Eye alignment reads up to five rects per pass and only changes when the
-      // viewport, the board column or the composer seat changes size. Observers
-      // mark it dirty; the values pass measures at most once per change.
+      // Eye alignment measures the outer box only. All float motion lives on
+      // the inner `.fairy-eye-motion` layer, so the rect never includes an
+      // animation phase; every read happens before the first write. Observers
+      // and home mutations only mark it dirty, so a frame measures once.
       let heroEyeDirty = true;
-      const markHeroEyeDirty = () => { heroEyeDirty = true; };
+      let heroEyeFrame = 0;
       const centerHeroEye = () => {
         const hero = q('.fairy-hero');
         // Both variables are only consumed inside the hero subtree, so write
@@ -2308,58 +2301,79 @@
         // while a hero-scoped one only touches the hero.
         const fxHost = hero || ROOT;
         if (ROOT.getAttribute('data-fairy-surface') !== 'hero') {
-          fxHost.style.removeProperty('--fairy-hero-lift');
-          fxHost.style.removeProperty('--fairy-eye-shift-x');
+          if (fxHost.style.getPropertyValue('--fairy-hero-lift')) fxHost.style.removeProperty('--fairy-hero-lift');
+          if (fxHost.style.getPropertyValue('--fairy-eye-shift-x')) fxHost.style.removeProperty('--fairy-eye-shift-x');
           if (fxHost !== ROOT) {
-            ROOT.style.removeProperty('--fairy-hero-lift');
-            ROOT.style.removeProperty('--fairy-eye-shift-x');
+            if (ROOT.style.getPropertyValue('--fairy-hero-lift')) ROOT.style.removeProperty('--fairy-hero-lift');
+            if (ROOT.style.getPropertyValue('--fairy-eye-shift-x')) ROOT.style.removeProperty('--fairy-eye-shift-x');
           }
           return;
         }
         const eye = q('.fairy-hero-eye');
         const composer = q('[data-fairy-composer]');
         if (!hero || !eye || !composer) return;
-        // One measurement for both the horizontal alignment and the vertical
-        // lift: the shift below only moves `left`, never the top or height the
-        // lift reads, so a second rect read would only force another layout.
-        const eyeRect = eye.getBoundingClientRect();
+        const home = ROOT.getAttribute('data-fairy-home') === 'on';
         const heroRect = hero.getBoundingClientRect();
-        // Align the eye horizontally to the gap between the two home cards.
-        // The eye follows the hero centre (viewport), while the board is a
-        // narrower centred column — so without this it sits right of the gap.
-        if (ROOT.getAttribute('data-fairy-home') === 'on') {
+        const eyeRect = eye.getBoundingClientRect();
+        const previousLift = parseFloat(fxHost.style.getPropertyValue('--fairy-hero-lift')) || 0;
+        // The hero eases between lifts in the full-effects sheet. Measure
+        // from its actual computed translation, not the target custom
+        // property, or a mid-transition read would feed the interpolation back
+        // into the next lift calculation.
+        let currentLift = previousLift;
+        try {
+          const rawTransform = typeof getComputedStyle === 'function' ? getComputedStyle(hero).transform : 'none';
+          if (!rawTransform || rawTransform === 'none') currentLift = 0;
+          else if (typeof window.DOMMatrixReadOnly === 'function') currentLift = new window.DOMMatrixReadOnly(rawTransform).m42 || 0;
+          else {
+            const parts = rawTransform.slice(rawTransform.indexOf('(') + 1, -1).split(',');
+            currentLift = parseFloat(parts[rawTransform.startsWith('matrix3d') ? 13 : 5]) || 0;
+          }
+        } catch (error) { currentLift = previousLift; }
+        const appliedShift = parseFloat(fxHost.style.getPropertyValue('--fairy-eye-shift-x')) || 0;
+        let shiftX = 0;
+        // Align the eye to the gap between two side-by-side home cards. The
+        // target is relative to the hero's own centre, never the eye's already
+        // shifted rect (that made a fresh pass read its own residual shift).
+        if (home) {
           const leftCard = q('.fairy-home-col-left .fairy-home-panel');
           const rightCard = q('.fairy-home-col-right .fairy-home-panel');
           if (leftCard && rightCard) {
-            // The eye carries the previous shift in its `left`, so subtract it
-            // before deriving the target: reading the shifted rect made every
-            // pass compute the residual (s' = d - s) and flip the sign, which
-            // jittered the hero 9px left and right on each refresh.
-            const applied = parseFloat(fxHost.style.getPropertyValue('--fairy-eye-shift-x')) || 0;
-            const baseCenter = eyeRect.left + eyeRect.width / 2 - applied;
-            const target = (leftCard.getBoundingClientRect().right + rightCard.getBoundingClientRect().left) / 2;
-            const shiftX = Math.round(target - baseCenter);
-            if (shiftX !== Math.round(applied)) fxHost.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
-          } else fxHost.style.removeProperty('--fairy-eye-shift-x');
-        } else fxHost.style.removeProperty('--fairy-eye-shift-x');
+            const leftRect = leftCard.getBoundingClientRect();
+            const rightRect = rightCard.getBoundingClientRect();
+            // Stacked / single-column cards have no centre gap; the eye keeps
+            // the hero's own centre instead of being pushed sideways.
+            const sideBySide = rightRect.left >= leftRect.right - 1
+              && Math.min(leftRect.bottom, rightRect.bottom) > Math.max(leftRect.top, rightRect.top);
+            if (sideBySide) {
+              const gapCenter = (leftRect.right + rightRect.left) / 2;
+              shiftX = Math.round(gapCenter - (heroRect.left + heroRect.width / 2));
+            }
+          }
+        }
         const body = q(hostSelector('an3WzG_scrollBody')) || q(hostSelector('WOwLGG_root'));
         const top = Math.max(0, body ? body.getBoundingClientRect().top : 0);
         const composerTop = composer.getBoundingClientRect().top;
+        // All measurements are done; write the horizontal lock first.
+        if (shiftX === 0) {
+          if (fxHost.style.getPropertyValue('--fairy-eye-shift-x')) fxHost.style.removeProperty('--fairy-eye-shift-x');
+        } else if (Math.round(appliedShift) !== shiftX) {
+          fxHost.style.setProperty('--fairy-eye-shift-x', shiftX + 'px');
+        }
         if (composerTop <= top + 80) return;
         // With the home board under the eye the pair owns most of the column,
         // so anchor it near the top instead of centring the eye alone.
-        const ratio = ROOT.getAttribute('data-fairy-home') === 'on' ? 0.18 : 0.42;
+        const ratio = home ? 0.18 : 0.42;
         const target = top + (composerTop - top) * ratio;
         // The hero itself carries the translate, so remove the previous lift
         // arithmetically instead of writing 0 and forcing a layout readback.
-        const previousLift = parseFloat(fxHost.style.getPropertyValue('--fairy-hero-lift')) || 0;
-        const baseCenter = eyeRect.top + eyeRect.height / 2 - previousLift;
+        const baseCenter = eyeRect.top + eyeRect.height / 2 - currentLift;
         let lift = Math.round(Math.max(-520, Math.min(260, target - baseCenter)));
         // The whole hero (eye + board on home) carries this translate. A
         // negative lift that pulls its base top above the content viewport
         // slips the eye under the header; clamp the lift at the header's
         // lower edge instead of letting the centering target win.
-        const baseTop = heroRect.top - previousLift;
+        const baseTop = heroRect.top - currentLift;
         const minTop = top + 8;
         const floorLift = Math.ceil(minTop - baseTop);
         if (lift < floorLift) lift = floorLift;
@@ -2368,6 +2382,17 @@
         if (Math.abs(lift - previousLift) < 2) return;
         const liftText = lift + 'px';
         if (fxHost.style.getPropertyValue('--fairy-hero-lift') !== liftText) fxHost.style.setProperty('--fairy-hero-lift', liftText);
+      };
+      const flushHeroEye = () => {
+        heroEyeFrame = 0;
+        if (timersDisposed || !heroEyeDirty) return;
+        heroEyeDirty = false;
+        if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
+      };
+      const markHeroEyeDirty = () => {
+        heroEyeDirty = true;
+        if (timersDisposed || heroEyeFrame) return;
+        heroEyeFrame = window.requestAnimationFrame(flushHeroEye);
       };
       let chatWidthObserver = null;
       let chatWidthObservedBody = null;
@@ -4014,6 +4039,7 @@
           return rect.width > 0 && rect.height > 0;
         });
         setAttrIf(ROOT, 'data-fairy-surface', hero ? 'hero' : 'active');
+        if (hero && typeof markHeroEyeDirty === 'function') markHeroEyeDirty();
         setAttrIf(q('[data-conversation-scroll]'), 'data-fairy-scroll', '');
         setAttrIf(q('[data-slot="conversation.header"]'), 'data-fairy-header', '');
         setAttrIf(q(hostSelector('an3WzG_heroWorkspaceRow')), 'data-fairy-hero-ws', '');
@@ -4088,7 +4114,10 @@
         window.clearTimeout(halfClearTimer);
         window.clearTimeout(glanceTimer); window.clearTimeout(glanceClearTimer);
         const eye = eyeNode();
-        if (eye && ['blink', 'half'].includes(eye.getAttribute('data-lid') || '')) eye.removeAttribute('data-lid');
+        if (eye) {
+          if (['blink', 'half'].includes(eye.getAttribute('data-lid') || '')) eye.removeAttribute('data-lid');
+          eye.removeAttribute('data-glance');
+        }
       };
       const restartBlink = () => {
         if (typeof stopBlink === 'function') stopBlink();
@@ -4158,6 +4187,8 @@
       // under html[data-fairy-compact]).
       let centerObserver = null;
       let observedCenter = null;
+      let heroObserver = null;
+      let observedHero = null;
       let compactDecided = false;
       const syncCompact = (force) => {
         // While the shell is still mounting the composer card can briefly
@@ -4219,6 +4250,16 @@
             if (placeInputGrip) placeInputGrip();
           });
           composerObserver.observe(seat);
+        }
+        // The home board changes height/columns as data arrives; observe the
+        // hero itself (its translate/left writes never resize it) so the eye
+        // re-locks to the settled layout without waiting for another event.
+        const hero = q('.fairy-hero');
+        if (hero && hero !== observedHero && window.ResizeObserver) {
+          if (heroObserver) heroObserver.disconnect();
+          observedHero = hero;
+          heroObserver = new ResizeObserver(() => markHeroEyeDirty());
+          heroObserver.observe(hero);
         }
       };
 
@@ -4298,9 +4339,10 @@
           updateRunningFlag(composerCard);
           syncPluginChrome();
           syncEye();
-          if (heroEyeDirty && ROOT.getAttribute('data-fairy-surface') === 'hero') {
+          if (heroEyeDirty) {
             heroEyeDirty = false;
-            centerHeroEye();
+            if (heroEyeFrame) { window.cancelAnimationFrame(heroEyeFrame); heroEyeFrame = 0; }
+            if (ROOT.getAttribute('data-fairy-surface') === 'hero') centerHeroEye();
           }
           ensureSettingsBack();
           if (!composerKicked && composerCard && coarsePointer()) {
@@ -4354,6 +4396,9 @@
         if (sidebarObserver) sidebarObserver.disconnect();
         if (composerObserver) composerObserver.disconnect();
         if (centerObserver) centerObserver.disconnect();
+        if (heroObserver) heroObserver.disconnect();
+        if (heroEyeFrame) window.cancelAnimationFrame(heroEyeFrame);
+        heroEyeFrame = 0;
         if (chatWidthObserver) chatWidthObserver.disconnect();
         clearWidthOverride(chatWidthBody, chatWidthColumn);
         dropChatGrips();
@@ -4383,6 +4428,7 @@
         let structural = false;
         let relevant = false;
         let inputChanged = false;
+        let heroLayout = false;
         if (timersDisposed) return;
         for (const record of records) {
           const target = elementOf(record.target);
@@ -4391,6 +4437,7 @@
           // shell sync observer; skip them before the Fairy-decoration walk.
           if (target.closest('[data-chat-flow]')) continue;
           if (fairyOwns(target)) continue;
+          if (target.closest('.fairy-home, .fairy-hero')) heroLayout = true;
           if (record.type === 'attributes') {
             if (record.attributeName === 'data-conversation-session') { structural = true; relevant = true; }
             // The right panel can open as an overlay without resizing the
@@ -4421,6 +4468,7 @@
         if (structural) queueStructure();
         else if (relevant) queueValues();
         else if (inputChanged) queueComposerInput();
+        if (heroLayout) markHeroEyeDirty();
       });
       observer.observe(document.body, {
         childList: true,

@@ -145,8 +145,10 @@
 - **问卷一卡多题**：交互问卷用 `card` 包多组 `choices(group)`（每组 4 项）+ 每组第 5 行 `input` + 一个带 `action` 的 `submit`（`groups` 只列问题组）；卡片为描边圆角、圆形单选、全宽实心「确定」，提交后的回复气泡显示「问题：答案」摘要而不是原始 JSON。
 - **显示热路径无强制布局**：composer 的 values/heartbeat 轮询只在结构或尺寸变化时读几何；模式 chip、hero 表面、可见 composer 都复用结构期结果；contenteditable 文本读取不调用 `innerText`；每个会话的 `findVisibleConversationId` 复用已解析的 composer 卡片，结构变动才失效。
 - **跨请求复用与单次序列化**：侧栏地图 `map-search` / `map-route` 路由复用同一批地图客户端（TTL 缓存与限速器跨请求生效，配置或凭据变化时重建，卸载时释放）；`/home` 快照每个请求只序列化一次；列表头磁盘缓存每条只序列化一次；GenUI `system-prompt/assemble` 每次只扫描一次工具清单；`hostSelector` / `hostClassNames` 按 token 记忆化。
+- **首屏链路**：宿主 `<head>` 注入当前设置快照（`__fairySettingsSeed`），客户端首帧直接采用并跳过 hydration GET；工作区视图带 `__fairyWorkspaceViewSeed`，规范化后相同/回显值不 POST，宿主相同视图不写盘；客户端 apply 即预取 `/fairy-skin/home`，首个看板挂载直接消费；会话管理器客户端只在打开「会话与工作区」页时加载，空闲不预取、不触发更新检查；装饰样式 `early-fx.css` 在 boot ready 后按档加载（低功耗不请求）。兼容旧宿主/旧客户端的回退路径保留。
+- **眼睛定位与重绘**：浮动只在内层 `.fairy-eye-motion`，外框定位测量不受动画相位影响；先读完再写，水平中心相对 hero 计算；常驻 SVG 缩放/旋转与光晕呼吸取消，只留事件驱动眨眼/瞥视；低功耗/减弱动效完全静止；hero lift 过渡期间按计算后的实际 transform 补偿。验收：`node tools/test-eye-load.mjs`、headless 全效档闲置主线程任务下降且眼睛外框位置在采样期不变。
 - **首页空轮询不重渲染**：`/home` 快照带内容指纹 `rev`（不含 `updatedAt`）；同一 `rev` 且无本地已读过滤时，客户端保留旧对象，不重渲染看板、不重跑 `useLayoutEffect` 的 `fit()`。
-- 验收：`node tools/verify.mjs` 68 项全过；`test-shell-performance`、`test-home-performance`、`test-genui`、`test-genui-live`、`test-client-data`、`test-audit-fixes` 全过；真机刷新后首页与历史会话不再因 GenUI 1MB 脚本阻塞输入框显示。
+- 验收：`node tools/verify.mjs` 68 项全过；`test-shell-performance`、`test-home-performance`、`test-genui`、`test-genui-live`、`test-client-data`、`test-audit-fixes`、`test-eye-load` 全过；真机刷新后首页与历史会话不再因 GenUI 1MB 脚本阻塞输入框显示。
 
 ## 2. 数据契约
 

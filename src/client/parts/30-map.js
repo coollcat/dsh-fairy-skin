@@ -12,26 +12,60 @@
     // static fallback). Stop hammering it and stop printing failed resources
     // in the console until the page is reloaded after the host reload.
     let workspaceViewBlocked = false;
-    const postWorkspaceView = (raw) => {
-      if (workspaceViewBlocked || typeof raw !== 'string' || !raw) return;
+    let workspaceViewSynced = '';
+    let workspaceViewKnown = '';
+    let workspaceViewPending = '';
+    // Canonical form (sorted keys) so hydration echo and key reordering never
+    // count as a user change.
+    const canonicalWorkspaceView = (raw) => {
+      try {
+        const view = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!view || typeof view !== 'object' || Array.isArray(view)) return '';
+        const sort = (value) => {
+          if (Array.isArray(value)) return value.map(sort);
+          if (value && typeof value === 'object') {
+            const out = {};
+            for (const key of Object.keys(value).sort()) out[key] = sort(value[key]);
+            return out;
+          }
+          return value;
+        };
+        return JSON.stringify(sort(view));
+      } catch (error) { return ''; }
+    };
+    const flushWorkspaceView = () => {
+      workspaceViewTimer = 0;
+      if (workspaceViewBlocked) return;
+      const raw = workspaceViewPending;
+      workspaceViewPending = '';
+      if (!raw) return;
+      const canon = canonicalWorkspaceView(raw);
+      if (!canon || canon === workspaceViewSynced) return;
       let view;
       try { view = JSON.parse(raw); } catch (error) { return; }
       if (!view || typeof view !== 'object' || Array.isArray(view)) return;
+      try {
+        window.fetch(WORKSPACE_VIEW_ENDPOINT, {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ view }),
+        }).then((response) => {
+          if (response && (response.status === 404 || response.status === 405)) { workspaceViewBlocked = true; return; }
+          if (response && response.ok === false) { workspaceViewKnown = workspaceViewSynced; return; }
+          workspaceViewSynced = canon;
+        }).catch(() => { workspaceViewKnown = workspaceViewSynced; /* next write retries; host stays authoritative */ });
+      } catch (error) { /* fetch unavailable */ }
+    };
+    const postWorkspaceView = (raw) => {
+      if (workspaceViewBlocked || typeof raw !== 'string' || !raw) return;
+      const canon = canonicalWorkspaceView(raw);
+      if (!canon || canon === workspaceViewKnown) return;
+      workspaceViewKnown = canon;
+      workspaceViewPending = raw;
       window.clearTimeout(workspaceViewTimer);
-      workspaceViewTimer = window.setTimeout(() => {
-        if (workspaceViewBlocked) return;
-        try {
-          window.fetch(WORKSPACE_VIEW_ENDPOINT, {
-            method: 'POST',
-            credentials: 'same-origin',
-            cache: 'no-store',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ view }),
-          }).then((response) => {
-            if (response && (response.status === 404 || response.status === 405)) workspaceViewBlocked = true;
-          }).catch(() => { /* next write retries; host stays authoritative */ });
-        } catch (error) { /* fetch unavailable */ }
-      }, 500);
+      workspaceViewTimer = window.setTimeout(flushWorkspaceView, 500);
     };
     const installWorkspaceViewSync = (track) => {
       let storage = null;
@@ -40,8 +74,24 @@
         storage = window.localStorage;
         value = storage.getItem(WORKSPACE_VIEW_KEY);
       } catch (error) { storage = null; }
-      // Seed the host on first run (or after a failed earlier POST).
-      if (value) postWorkspaceView(value);
+      // The head script marks the view it already seeded from the host. Only a
+      // real difference or a host without a stored view needs an initial POST;
+      // hydration echoing the seeded value must not write the file again.
+      let seedRaw = '';
+      try {
+        seedRaw = typeof window.__fairyWorkspaceViewSeed === 'string' ? window.__fairyWorkspaceViewSeed : '';
+        if (seedRaw) delete window.__fairyWorkspaceViewSeed;
+      } catch (error) { seedRaw = ''; }
+      const seedCanon = canonicalWorkspaceView(seedRaw);
+      if (seedCanon) {
+        workspaceViewSynced = seedCanon;
+        workspaceViewKnown = seedCanon;
+        const initialCanon = canonicalWorkspaceView(value);
+        if (initialCanon && initialCanon !== seedCanon) postWorkspaceView(value);
+      } else if (value) {
+        workspaceViewKnown = '';
+        postWorkspaceView(value);
+      }
       try {
         const proto = window.Storage && window.Storage.prototype;
         const original = proto && proto.setItem;

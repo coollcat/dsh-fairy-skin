@@ -113,6 +113,16 @@ await withTempHome('fairy-audit-fixes-', async (home) => {
     assert.equal(wvRes.status, 200);
     const wvBody = JSON.parse(wvRes.payload);
     assert.ok(wvBody.view && wvBody.view.groupBy === 'workspace');
+    const wvFile = join(home, 'storages/fairy-skin/workspace-view.json');
+    const wvBefore = JSON.parse(readFileSync(wvFile, 'utf8')).updatedAt;
+    await new Promise((resolve) => setTimeout(resolve, 12));
+    const wvAgain = await callRoute(route('/fairy-skin/workspace-view'), {
+      method: 'POST',
+      body: JSON.stringify({ view: wvBody.view }),
+      headers: { 'content-type': 'application/json' },
+    });
+    assert.equal(wvAgain.status, 200);
+    assert.equal(JSON.parse(readFileSync(wvFile, 'utf8')).updatedAt, wvBefore, 'identical workspace view skips disk rewrite');
   } finally {
     globalThis.fetch = originalFetch;
   }

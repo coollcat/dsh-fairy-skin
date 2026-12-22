@@ -55,6 +55,24 @@
       return fairyHomeFetch(body).then((next) => (next && next.ok ? next : null));
     }
 
+    // The host prewarms its shared scan while the shell mounts; request the
+    // snapshot when apply starts and hand the finished task to the first
+    // board mount, so the hero paints with data instead of waiting for its
+    // own effect to run after the initial shell commit.
+    let homePrefetch = null;
+    let homePrefetchUsed = false;
+    function prefetchFairyHome() {
+      if (homePrefetchUsed || homePrefetch || homeWriteVersion > 0) return;
+      try { homePrefetch = fairyHomeFetch(); } catch (error) { homePrefetch = null; }
+    }
+    function takeFairyHomePrefetch() {
+      if (!homePrefetch) return null;
+      const task = homePrefetch;
+      homePrefetch = null;
+      homePrefetchUsed = true;
+      return task;
+    }
+
     // A Session opened from the Workspace/sidebar never passes through the
     // home row click handler. The board is the only place that knows which log
     // version a Conversation had when it was rendered, so read acknowledgement
@@ -553,7 +571,20 @@
         refreshRef.current = refresh;
         // Read acknowledgement compares against the moment this page opened.
         homeOpenedAt = Date.now();
-        refresh();
+        const boot = typeof takeFairyHomePrefetch === 'function' ? takeFairyHomePrefetch() : null;
+        if (boot) {
+          const request = ++generation.current;
+          boot.then((next) => {
+            if (!alive.current || request !== generation.current) return;
+            window.clearTimeout(retryTimer.current);
+            if (next?.ok === true) {
+              if (next.pending === true) retryTimer.current = window.setTimeout(refresh, 3000);
+              accept(next);
+            } else setFailed(true);
+          }).catch(() => { if (alive.current) setFailed(true); });
+        } else {
+          refresh();
+        }
         const onVisible = () => { if (!document.hidden) refresh(); };
         const onLocalWrite = (event) => { if (event.detail?.ok) accept(event.detail); else onVisible(); };
         window.addEventListener('focus', onVisible);

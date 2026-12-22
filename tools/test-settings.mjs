@@ -256,7 +256,11 @@ function injectTable() {
 let table2 = injectTable();
 assert.ok(table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-css')), 'stylesheet present when enabled');
 assert.ok(table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'view seed present when enabled');
+assert.ok(table2.filter((i) => i.kind === 'script').some((i) => i.text.includes('__fairyWorkspaceViewSeed')), 'view seed marks its head copy');
 const earlyOn = table2.filter((i) => i.kind === 'script').map((i) => i.text).find((t) => t.includes('data-fairy-enabled'));
+assert.match(earlyOn, /window\.__fairySettingsSeed=seed/, 'host settings are seeded into the head');
+assert.match(earlyOn, /var seed=\{/, 'seed is an object even when the reset store is empty');
+assert.ok(!earlyOn.includes('fairy-early-fx'), 'effect sheet is not injected before first paint');
 assert.equal(runEarly(earlyOn)['data-fairy-skin'], 'on', 'marker paints skinned when enabled');
 
 // Flip the master switch off through the same settings route the client uses.
@@ -269,6 +273,7 @@ assert.ok(!table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-
 assert.ok(!table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'NO view seed when disabled');
 const earlyOff = table2.filter((i) => i.kind === 'script').map((i) => i.text).find((t) => t.includes('data-fairy-enabled'));
 assert.ok(earlyOff, 'marker script still present so the client sees the switch');
+assert.ok(earlyOff.includes('var seed=null;'), 'disabled host seeds no settings');
 const offAttrs = runEarly(earlyOff);
 assert.equal(offAttrs['data-fairy-enabled'], '0');
 assert.equal(offAttrs['data-fairy-skin'], 'off');
@@ -284,6 +289,8 @@ assert.equal(res.status, 200);
 table2 = injectTable();
 assert.ok(table2.some((i) => i.kind === 'html' && i.html.includes('fairy-early-css')), 'stylesheet restored when re-enabled');
 assert.ok(table2.some((i) => i.kind === 'script' && i.text.includes('dsh.workspace.view.v5')), 'view seed restored when re-enabled');
+const earlyAgain = table2.filter((i) => i.kind === 'script').map((i) => i.text).find((t) => t.includes('data-fairy-enabled'));
+assert.match(earlyAgain, /var seed=\{[^}]*"enabled":true/, 'seed carries the latest persisted setting');
 
 // A disabled boot must not patch host services or schedule list prewarming.
 res = await call('POST', JSON.stringify({ enabled: false }));

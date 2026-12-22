@@ -516,7 +516,7 @@ await test('Session-manager HMR remounts its child fiber and ignores late script
       document: { createElement: () => ({ remove() { this.removed = true; } }), head: { appendChild: (node) => scripts.push(node) } },
       ctx: { plugin: () => { mounts++; return { dispose: () => releases++ }; } }, track: (fn) => cleanups.push(fn),
     });
-    vm.runInContext(slice('      let smLoading = null;', '      // Round 3 (#5):') + '\nglobalThis.ensure = ensureSessionManager;', c);
+    vm.runInContext(slice('      let smLoading = null;', '      // No idle prefetch of the 417KB manager chunk') + '\nglobalThis.ensure = ensureSessionManager;', c);
     return { c, dispose: () => cleanups.splice(0).forEach((fn) => fn()) };
   };
   const old = makeLoader(), pending = old.c.ensure(), late = scripts[0].onload;

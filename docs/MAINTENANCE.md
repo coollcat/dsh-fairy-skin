@@ -109,7 +109,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 7. **首页写 store**：任何宿主写路径都用 `updateHomeStore(mutator)`（读-改-写加锁），禁止整份旧 store 覆盖；飞书同步与待办操作并发时尤其如此。
 8. **去重**：`composeSnapshot` 按会话 id 去重，保留最新 log；overlay 只追加缺失行，不覆盖已有行。
 9. **定时器有主**：客户端所有 `setInterval` / `setTimeout` / observer 都要进 `track()` 清理；飞书模块不许有定时器（只显式同步）。
-10. **窄列 = 手机构图**：`data-fairy-compact` 由**可视中列宽**决定（<708 进入，>732 退出，滞回防抖）：取 `.pI_x6G_centerCol` / 主输入卡的最小正值，再减掉覆盖式右栏 `[data-sidebar-right-panel="push"][data-sidebar-right-open]` 占宽（track=false 时主列与 composer 都不缩）。含义是切到手机两排布局，不是性能档。真手机由宿主 head 里的引导脚本先按 `(max-width:600px)` 置位，客户端随后按列宽接管。性能档是 `data-fairy-fx` / `motion=low`，它关大动画、缩间距并停掉无限动效（眼睛只留透明度，骨架屏不闪），不关功能。
+10. **窄列 = 手机构图**：`data-fairy-compact` 由**可视中列宽**决定（<708 进入，>732 退出，滞回防抖）：取 `.pI_x6G_centerCol` / 主输入卡的最小正值，再减掉覆盖式右栏 `[data-sidebar-right-panel="push"][data-sidebar-right-open]` 占宽（track=false 时主列与 composer 都不缩）。含义是切到手机两排布局，不是性能档。真手机由宿主 head 里的引导脚本先按 `(max-width:600px)` 置位，客户端随后按列宽接管。性能档是 `data-fairy-fx` / `motion=low`，它关大动画、缩间距并停掉所有无限动效（眼睛完全静止，骨架屏不闪），不关功能。
 11. **写回草稿**：走宿主 `inputActions.setDraft`（不 focus、不弹 IME）；DOM 路径只在旧宿主回退。写后轮询校验真的落进编辑器。
 12. **没有一次性探针**：不给某个 bug 留常驻 `MutationObserver`/定时轮询，除非它是该功能的真实前提（如首页的低频轮询）。
 13. **动作行是一条右端铁轨，锚点不依赖插件宽度**：composer 右端顺序固定为 `[conversation.input.right 簇][语音座 .uV2eYG_activity][发送]`，三者都钉在卡片右缘（右簇 `+86px` 向左生长、语音座 `+50px`、发送 `+12px`，间距 8px）。不要用「实测右簇宽度再反推语音座位置」（晚几帧、resize 时追赶），也不要假设右簇只有 28px：dsh-armory 的快捷调用会把它撑到 62px 以上，armory 与语音按钮就是这么重合的。紧凑语音座只允许过渡 `opacity`，`right/bottom/height` 一旦加 transition，窗口缩放时它会一路追着别人跑。
@@ -131,6 +131,8 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 26. **values/heartbeat 不读几何**：composer 的 rAF 值同步和 2s 心跳只在结构/会话/尺寸变化（`surfaceDirty` / `composerLookupDirty` / 卡片失效）时调用 `getBoundingClientRect` / `getClientRects`；`composerInputText` 不得回退到 `innerText`；`findVisibleConversationId` 复用已解析卡片，结构变化用 `invalidateComposerCard()` 失效。结构观察器已覆盖列替换，不要恢复第二个列子树观察者；`30-map.js` 只在 `genui:fence-mounted` 后装饰，点击先用廉价条件过滤再查地图。
 27. **触屏 / compact 适配底线**：悬停才出现的操作（议程删除等）必须在 `(pointer: coarse)` 与 `[data-fairy-compact]` 下有可见入口，触控行高/命中盒 ≥44px；coarse 输入控件字号 ≥16px（避免 iOS 聚焦缩放）。窗口宽度断点写出的窄布局（设置导航/返回键、`.sm-page` 行）必须有 `html[data-fairy-compact]` 孪生，不能只靠 `@media (max-width:720px)`。关键 `max-height` 先写 `vh` 回退再写 `dvh`；fixed 顶栏/Toast 用 `env(safe-area-inset-*, 0px)` 兜底。
 28. **跨请求复用与单次序列化**：`/fairy-skin/map-search`、`/fairy-skin/map-route` 复用同一 `mapLookupClients`（配置/凭据变更时 `closeMapLookupClients()` 重建），不要每请求新建再 `dispose` 清空 TTL 缓存与限速器；`/fairy-skin/home` 快照只序列化一次（`rev` 仍按无请求字段的基础体计算）；`list-accel` 头部缓存每个条目只序列化一次；GenUI `system-prompt/assemble` 的工具清单只扫描一次。
+29. **首屏链路**：设置以 head 内联种子（`window.__fairySettingsSeed`）为准，客户端采用后跳过设置 hydration GET；旧宿主无种子时仍走后台 GET。工作区视图种子同时带 `window.__fairyWorkspaceViewSeed`，客户端按规范化内容去重，回显/相同值不 POST，宿主路由对相同视图不重写文件；仅首次迁移或真实变化才写。`/fairy-skin/home` 在客户端 apply 时预取并仅交给首个看板挂载，失败保留正常重试；会话管理器块只在打开页面时加载。`early-fx.css` 在 `data-fairy-perf="ready"` 后由客户端按档加载，宿主 head 不再注入；低功耗不请求。这些路径都要保留「旧宿主/旧客户端」兼容分支。
+30. **眼睛动效层**：`.fairy-hero-eye` 外框只做定位（`left`/hero translate），浮动只放内层 `.fairy-eye-motion`；定位先读完所有 rect/transform 再写，水平目标相对 hero 中心而不是已偏移的眼睛 rect。常驻 SVG 子元素不得有无限动画，眨眼/瞥视/闭眼只在状态属性驱动时播放；无全效档或低功耗/减弱动效时眼睛静止。hero lift 过渡时必须按 `getComputedStyle(hero).transform` 的实际位移补偿测量。
 
 ## 5. 回归清单
 
@@ -157,6 +159,7 @@ node tools/test-map-engine.mjs         # 地图工具/降级/reload
 node tools/test-map-skill.mjs          # 地图 skill 与卡牌
 node tools/test-map-page.mjs           # 地图资产路由 + 搜索/路线查询 + Key 不下发
 node tools/test-audit-fixes.mjs        # 审计修复：地图客户端复用 / 首页快照单次序列化 / 触屏与 compact 适配
+node tools/test-eye-load.mjs           # 眼睛定位/无常驻重绘 + 首屏链路（设置种子/特效延迟/看板预取/工作区去重）
 node tools/test-image-svg-html.mjs     # GenUI 内联图
 node tools/test-list-accel.mjs         # 列表加速
 node tools/test-menu-position.mjs      # 原生菜单定位

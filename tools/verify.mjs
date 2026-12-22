@@ -407,15 +407,18 @@ await test('Master switch: one component, off renders the same switch inline', (
   assert.match(source, /id: 'fairy', order: 24, label: \(\) => 'Fairy' \},\s+FairyMasterSwitch\)\)\)/);
   const host = fs.readFileSync(path.join(root, 'lib/index.js'), 'utf8');
   assert.match(host, /enabled: \{ kind: 'bool' \}/);
-  assert.match(host, /const enabled = readSettings\(\)\.settings\.enabled !== false/);
+  assert.match(host, /const current = readSettings\(\)\.settings;/);
+  assert.match(host, /const enabled = current\.enabled !== false/);
   assert.match(host, /if \(enabled\) \{\s*const early = readEarly\(\);/);
   assert.match(host, /const workspaceView = enabled \? readWorkspaceView\(\)\.view : null/);
-  // High effects load a second sheet; low power never fetches or matches it.
+  // Settings are seeded in the head; the effect sheet waits for boot ready.
   assert.match(host, /const readEarlyFx = \(\) => readCssAsset\('early-fx\.css'\)/);
-  assert.match(host, /if\(!low\)\{var fs=document\.createElement\("link"\);fs\.id="fairy-early-fx"/);
+  assert.match(host, /window\.__fairySettingsSeed=seed/);
+  assert.doesNotMatch(host, /fs\.id="fairy-early-fx"/);
   assert.match(host, /path: '\/fairy-skin\/early-fx\.css'/);
   assert.match(source, /const fxRev = '__FAIRY_FX_CSS_REV__'/);
   assert.match(source, /syncFxSheet\(nextFx\)/);
+  assert.match(source, /if \(ROOT\.getAttribute\('data-fairy-perf'\) !== 'ready'\) return;/);
   const build = fs.readFileSync(path.join(root, 'tools/build.mjs'), 'utf8');
   assert.match(build, /fs\.writeFileSync\(path\.join\(root, 'lib\/early-fx\.css'\), fxCss\)/);
   assert.match(build, /body = body\.replace\(\/__FAIRY_FX_CSS_REV__\/g, fxCssRev\)/);

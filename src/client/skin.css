@@ -626,16 +626,16 @@ html[data-fairy-skin="on"] .WOwLGG_headline { display: flex !important; align-it
 html[data-fairy-skin="on"] .WOwLGG_fishHitbox { display: block !important; width: auto !important; height: auto !important; max-width: none !important; }
 html[data-fairy-skin="on"] .fairy-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 24px; max-width: 100%; box-sizing: border-box; }
 html[data-fairy-skin="on"] .fairy-eye { position: relative; }
+html[data-fairy-skin="on"] .fairy-eye-motion { position: relative; width: 100%; height: 100%; }
 html[data-fairy-skin="on"] .fairy-hero-eye {
   width: min(232px, 26vh); height: min(232px, 26vh); flex: 0 0 auto;
   position: relative; left: var(--fairy-eye-shift-x, 0px);
-  animation: fairy-float 7.5s ease-in-out infinite;
 }
-html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-hero-eye { will-change: transform; }
+html[data-fairy-skin="on"] .fairy-hero-eye .fairy-eye-motion { animation: fairy-float 7.5s ease-in-out infinite; }
+html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-hero-eye .fairy-eye-motion { will-change: transform; }
 html[data-fairy-skin="on"] .fairy-hero-eye::before {
   content: ""; position: absolute; inset: -16%; border-radius: 50%; z-index: -1;
   background: radial-gradient(circle, rgba(90, 160, 255, .20) 0%, rgba(90, 160, 255, .06) 46%, transparent 72%);
-  animation: fairy-breathe 5.5s ease-in-out infinite;
 }
 html[data-fairy-skin="on"] .fairy-hero-eye svg { width: 100%; height: 100%; overflow: visible; }
 html[data-fairy-skin="on"] .fairy-eye-svg { width: 100%; height: 100%; overflow: visible; }
@@ -665,24 +665,12 @@ html[data-fairy-skin="on"] .fairy-eye[data-glance="r"] .fairy-eye-svg #iris-oute
 html[data-fairy-skin="on"] .fairy-eye[data-glance="r"] .fairy-eye-svg #iris-blue,
 html[data-fairy-skin="on"] .fairy-eye[data-glance="r"] .fairy-eye-svg #pupil { animation: fairy-glance-r .72s cubic-bezier(.4, 0, .3, 1) both !important; }
 
-/* reference idle eye: slow lash rotation + layered iris breath */
-html[data-fairy-skin="on"] .fairy-eye-svg #corners,
-html[data-fairy-skin="on"] .fairy-eye-svg #sclera,
+/* The idle eye is static apart from its composited float layer: rotating and
+   scaling six SVG groups every frame repainted the whole 288px eye on the main
+   thread. Blink and glance stay event-driven keyframes on the same anchors. */
 html[data-fairy-skin="on"] .fairy-eye-svg #pupil,
 html[data-fairy-skin="on"] .fairy-eye-svg #iris-outer,
-html[data-fairy-skin="on"] .fairy-eye-svg #iris-blue,
-html[data-fairy-skin="on"] .fairy-eye-svg #highlight { transform-box: view-box; transform-origin: 80px 80px; }
-html[data-fairy-skin="on"] .fairy-eye-svg #corners { animation: fairy-corners 15s linear infinite; }
-html[data-fairy-skin="on"] .fairy-eye-svg #sclera { animation: fairy-sclera-breathe .72s cubic-bezier(.72, 0, .28, 1) infinite alternate; }
-html[data-fairy-skin="on"] .fairy-eye-svg #iris-outer { animation: fairy-iris-outer-breathe .72s cubic-bezier(.72, 0, .28, 1) -.045s infinite alternate; }
-html[data-fairy-skin="on"] .fairy-eye-svg #iris-blue,
-html[data-fairy-skin="on"] .fairy-eye-svg #highlight { animation: fairy-iris-blue-breathe .72s cubic-bezier(.72, 0, .28, 1) -.09s infinite alternate; }
-html[data-fairy-skin="on"] .fairy-eye-svg #pupil { animation: fairy-pupil-breathe .72s cubic-bezier(.72, 0, .28, 1) -.18s infinite alternate; }
-@keyframes fairy-corners { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes fairy-sclera-breathe { from { transform: scale(.985); } to { transform: scale(.91); } }
-@keyframes fairy-iris-outer-breathe { from { transform: scale(1); } to { transform: scale(.90); } }
-@keyframes fairy-iris-blue-breathe { from { transform: scale(1); } to { transform: scale(.87); } }
-@keyframes fairy-pupil-breathe { from { transform: scale(1); } to { transform: scale(.85); } }
+html[data-fairy-skin="on"] .fairy-eye-svg #iris-blue { transform-box: view-box; transform-origin: 80px 80px; }
 html[data-fairy-skin="on"] .fairy-eye[data-lid="blink"] .fairy-hero-eye::before { animation: fairy-eyelid-halo 300ms ease both; }
 @keyframes fairy-eyelid-halo { 0% { opacity: 1; transform: scale(1); } 42% { opacity: .45; transform: scale(1.12); } 100% { opacity: 1; transform: scale(1); } }
 html[data-fairy-skin="on"] .fairy-hero-title {
@@ -695,7 +683,6 @@ html[data-fairy-skin="on"] .fairy-hero-sub {
   letter-spacing: .11em; color: var(--fairy-text-3) !important;
 }
 @keyframes fairy-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-@keyframes fairy-breathe { 0%, 100% { opacity: .66; transform: scale(1); } 50% { opacity: 1; transform: scale(1.055); } }
 @keyframes fairy-blink { 0%, 92%, 100% { transform: scaleY(1); } 94% { transform: scaleY(.1); } 96% { transform: scaleY(1); } }
 @keyframes fairy-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 html[data-fairy-skin="on"] .fairy-hero { animation: fairy-in .6s cubic-bezier(.22, 1, .36, 1) both; }
@@ -1264,26 +1251,15 @@ html[data-fairy-fx="low"] .fairy-todo-overlay {
   backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }
 
-/* Performance mode is not a still image: keep one cheap, slow breath on the
-   eye and short paint-only transitions, while every large-area effect stops. */
-@keyframes fairy-low-breathe {
-  /* Low power means no motion: a 288px eye scaling by 1.2% moved ~3.5px and
-     read as a flicker. Keep the slow glow, drop the transform. */
-  0%, 100% { opacity: .9; }
-  50% { opacity: 1; }
-}
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #sclera,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #iris-outer,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #iris-blue,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #pupil,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #highlight,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-home-skel-row i { animation: none !important; }
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-home-skel-row i { opacity: .55; }
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero-eye { animation: fairy-low-breathe 7.5s ease-in-out infinite !important; }
+/* Performance mode is not a still image: drop every decorative eye animation
+   (no transform, opacity pulse or SVG repaint) and keep short paint-only
+   transitions, while every large-area effect stops. */
+html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-home-skel-row i { animation: none !important; opacity: .55; }
+html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero-eye .fairy-eye-motion,
 html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero-eye::before,
 html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-lid-shape,
 html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-hero { animation: none !important; }
-html[data-fairy-skin="on"][data-fairy-hidden] .fairy-hero-eye,
+html[data-fairy-skin="on"][data-fairy-hidden] .fairy-hero-eye .fairy-eye-motion,
 html[data-fairy-skin="on"][data-fairy-hidden] .fairy-hero-eye::before,
 html[data-fairy-skin="on"][data-fairy-hidden] .fairy-lid-shape,
 html[data-fairy-skin="on"][data-fairy-hidden] .fairy-eye-svg *,
@@ -1291,7 +1267,7 @@ html[data-fairy-skin="on"][data-fairy-hidden] .fairy-wave i,
 html[data-fairy-skin="on"][data-fairy-hidden] #fairy-bg .fairy-fx-aurora,
 html[data-fairy-skin="on"][data-fairy-hidden] .fairy-hero { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
-  html[data-fairy-skin="on"] .fairy-hero-eye,
+  html[data-fairy-skin="on"] .fairy-hero-eye .fairy-eye-motion,
   html[data-fairy-skin="on"] .fairy-hero-eye::before,
   html[data-fairy-skin="on"] .fairy-hero { animation: none !important; }
   html[data-fairy-skin="on"] #fairy-bg::after { display: none; }
@@ -1359,18 +1335,8 @@ html[data-fairy-skin="on"][data-fairy-collapsed] .fairy-footer-stack { width: 36
 /* the MCP board FAB shares the dock's bottom-right corner; lift it above the
    right wing so the full-width context/think controls stay clickable */
 
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #corners,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #sclera,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #pupil,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #iris-outer,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #iris-blue,
-html[data-fairy-skin="on"][data-fairy-fx="low"] .fairy-eye-svg #highlight,
-html[data-fairy-eye="off"] .fairy-eye-svg #corners,
-html[data-fairy-eye="off"] .fairy-eye-svg #sclera,
-html[data-fairy-eye="off"] .fairy-eye-svg #pupil,
-html[data-fairy-eye="off"] .fairy-eye-svg #iris-outer,
-html[data-fairy-eye="off"] .fairy-eye-svg #iris-blue,
-html[data-fairy-eye="off"] .fairy-eye-svg #highlight { animation: none !important; }
+html[data-fairy-skin="on"][data-fairy-eye="off"] .fairy-lid-shape,
+html[data-fairy-skin="on"][data-fairy-eye="off"] .fairy-eye-svg * { animation: none !important; }
 
 /* ── 2026-11-13 iteration: reference shapes, dark default, mobile/tablet ── */
 
@@ -2300,12 +2266,6 @@ html[data-fairy-skin="on"][data-fairy-fx="low"] #fairy-bg .fairy-fx-grid,
 html[data-fairy-skin="on"][data-fairy-fx="low"] #fairy-bg::after { display: none !important; }
 
 /* performance: only the live eye tier keeps animation layers */
-html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #corners,
-html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #sclera,
-html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #iris-outer,
-html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #iris-blue,
-html[data-fairy-skin="on"][data-fairy-fx="full"][data-fairy-eye="on"] .fairy-eye-svg #pupil { will-change: transform; }
-
 html[data-fairy-skin="on"] .fairy-input-grip::before { font-size: var(--fairy-fs-micro); padding: 3px 6px; bottom: 12px; }
 
 /* #47f allow the measured transform: the host entrance animation otherwise wins */
@@ -2542,6 +2502,7 @@ html[data-fairy-skin="on"] .wtg9ga_panelEntry[data-fairy-plugin-fixed="1"] svg {
    (and made the measurement drift, since it subtracts the previous lift). */
 html[data-fairy-skin="on"][data-fairy-surface="hero"] .fairy-hero {
   transform: translateY(var(--fairy-hero-lift, 0px)) !important;
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1);
 }
 
 /* #47 the lifted hero must be able to leave the bottom hero seat */
@@ -2879,14 +2840,8 @@ html[data-fairy-fx="full"] .fairy-set-details[open] .fairy-set-details-body { an
    full: aurora, tab glow, composer focus lift, send pulse, mood pulse.
    low:  no decorative animation, no aurora, no blur.
    ═══════════════════════════════════════════════════════════════════════ */
-html[data-fairy-perf="boot"] .fairy-hero-eye,
+html[data-fairy-perf="boot"] .fairy-hero-eye .fairy-eye-motion,
 html[data-fairy-perf="boot"] .fairy-hero-eye::before,
-html[data-fairy-perf="boot"] .fairy-eye-svg #corners,
-html[data-fairy-perf="boot"] .fairy-eye-svg #sclera,
-html[data-fairy-perf="boot"] .fairy-eye-svg #iris-outer,
-html[data-fairy-perf="boot"] .fairy-eye-svg #iris-blue,
-html[data-fairy-perf="boot"] .fairy-eye-svg #pupil,
-html[data-fairy-perf="boot"] .fairy-eye-svg #highlight,
 html[data-fairy-perf="boot"] .fairy-wave i,
 html[data-fairy-perf="boot"] #fairy-bg .fairy-fx-aurora { animation-play-state: paused !important; }
 
@@ -2916,10 +2871,11 @@ html[data-fairy-fx="full"] [data-fairy-composer]:focus-within {
 }
 html[data-fairy-fx="full"] .fairy-hero-eye[data-mood="working"]::before {
   animation: fairy-mood 1.7s ease-in-out infinite !important;
+  will-change: opacity;
 }
 @keyframes fairy-mood {
-  0%, 100% { opacity: .55; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.09); }
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
 }
 html[data-fairy-fx="full"] .fairy-send:hover,
 html[data-fairy-fx="full"] [data-fairy-composer] .GRgSLq_primary:hover { animation: fairy-send-pulse 1.9s ease-in-out infinite; }

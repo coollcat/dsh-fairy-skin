@@ -88,7 +88,32 @@
         return { ...DEFAULT_SETTINGS };
       }
     };
-    let fairySettings = readFairySettings();
+    // The head script carries the host's current settings snapshot, so the
+    // first frame already uses the cross-device values and no hydration fetch
+    // sits in the startup chain. Older hosts omit the seed: the background
+    // GET below still reconciles localStorage exactly as before.
+    const readHostSettingsSeed = () => {
+      try {
+        const seed = window.__fairySettingsSeed;
+        if (!seed || typeof seed !== 'object' || Array.isArray(seed)) return null;
+        return seed;
+      } catch (error) { return null; }
+    };
+    const hostSettingsSeed = readHostSettingsSeed();
+    const seedFairySettings = (base, seed) => {
+      if (!seed) return base;
+      const merged = { ...base };
+      for (const key of Object.keys(DEFAULT_SETTINGS)) {
+        if (!Object.hasOwn(seed, key)) continue;
+        merged[key] = key === 'hiddenPlugins' ? sanitizeHidden(seed[key]) : seed[key];
+      }
+      return merged;
+    };
+    let fairySettings = seedFairySettings(readFairySettings(), hostSettingsSeed);
+    if (hostSettingsSeed) {
+      try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(fairySettings)); } catch (error) { /* ignore */ }
+      try { delete window.__fairySettingsSeed; } catch (error) { /* ignore */ }
+    }
     // Host-side persistence ────────────────────────────────────────────────
     // localStorage alone meant every browser, every device and every cleared
     // site-data start over from the defaults. The host stores the same object
@@ -1123,8 +1148,10 @@
     function Eye(props) {
       return h('div', {
         className: 'fairy-eye ' + (props && props.className ? props.className : ''),
+      }, h('div', {
+        className: 'fairy-eye-motion',
         dangerouslySetInnerHTML: { __html: EYE_SVG },
-      });
+      }));
     }
     function FairyBrandEye() {
       return h('span', {

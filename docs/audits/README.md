@@ -31,6 +31,7 @@
 node tools/build.mjs
 node tools/verify.mjs
 node tools/test-audit-fixes.mjs
+node tools/test-eye-load.mjs   # 0.4.3：眼睛定位/无常驻重绘与首屏链路
 node tools/test-*.mjs   # 不依赖浏览器/真机凭据的既有回归
 ```
 
