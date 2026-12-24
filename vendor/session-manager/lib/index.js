@@ -57,6 +57,19 @@ function safeErrorMessage(error) {
   try { return JSON.stringify(error); } catch { return String(error); }
 }
 
+/** Workspace directory for both DSH shapes: <=0.3 exposed `path` on the
+ * entity, 0.4 removed it in favour of the workspace's default environment. */
+function workspaceDirectoryOf(registry, entity) {
+  if (entity && typeof entity.path === "string" && entity.path) return entity.path;
+  const envId = entity && entity.defaultEnvironmentId;
+  if (envId !== undefined && envId !== null && registry && typeof registry.environments?.mainDirectory === "function") {
+    try {
+      const dir = registry.environments.mainDirectory(envId);
+      if (typeof dir === "string" && dir) return dir;
+    } catch { /* environment removed or old runtime */ }
+  }
+  return undefined;
+}
 const API_PREFIX = "/session-manager/api";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function liveWriterOf(persistence, sessionId) {
@@ -612,14 +625,15 @@ export function apply(ctx) {
 
   /** Ordered workspace projection for the client. */
   const listWorkspaces = () => {
-    return ctx.workspaceRegistry.list().map((entity) => {
+    const registry = ctx.get("workspaceRegistry") ?? ctx.workspaceRegistry;
+    return registry.list().map((entity) => {
       const rawIds = [...workspaceMemberIds(entity)];
       const selfUpdatedAt = entity.updatedAt ?? entity.record?.updatedAt ?? null;
       return {
         id: entity.id,
         name: entity.title || entity.id,
         title: entity.title || entity.id,
-        path: entity.path,
+        path: workspaceDirectoryOf(registry, entity),
         sessionCount: rawIds.length,
         sessionIds: rawIds,
         updatedAt: selfUpdatedAt,
@@ -896,7 +910,8 @@ ${rest}`, "utf8");
         }
         const byPath = new Map();
         for (const entity of entities) {
-          if (typeof entity.path === "string" && !byPath.has(entity.path)) byPath.set(entity.path, entity);
+          const dir = workspaceDirectoryOf(registry, entity);
+          if (typeof dir === "string" && !byPath.has(dir)) byPath.set(dir, entity);
         }
         let target = byPath.get(header.cwd);
         if (target === void 0 && typeof registry.resolveByPath === "function") {
@@ -1020,9 +1035,10 @@ ${rest}`, "utf8");
           throw error;
         }
         const canonical = await canonicalizeDirectory(effective.cwd);
-        if (canonical === void 0 || canonical !== target.path) {
+        const targetDir = workspaceDirectoryOf(registry, target);
+        if (canonical === void 0 || targetDir === void 0 || canonical !== targetDir) {
           const error = new Error(
-            "拒绝补全归属：会话当前 cwd（" + effective.cwd + "）解析后与目标工作区（" + target.path
+            "拒绝补全归属：会话当前 cwd（" + effective.cwd + "）解析后与目标工作区（" + (targetDir ?? "<未知>")
             + "）不一致，官方接口会拒绝登记；未做任何修改"
           );
           error.code = "workspace-repair-unsafe";
@@ -1177,7 +1193,12 @@ ${rest}`, "utf8");
         error.code = "workspace-not-found";
         throw error;
       }
-      const targetPath = target.path;
+      const targetPath = workspaceDirectoryOf(registry, target);
+      if (targetPath === void 0) {
+        const error = new Error(`目标工作区缺少可用目录: ${targetWorkspaceId}`);
+        error.code = "workspace-path-unavailable";
+        throw error;
+      }
 
       // Fast path: the common case -- the session is already in the
       // persistence index -- costs one .list() + .find(). The previous
@@ -2221,7 +2242,8 @@ ${rest}`, "utf8");
         if (candidates.length > 0) {
           const byPath = new Map();
           for (const ws of entities) {
-            if (typeof ws.path === "string" && !byPath.has(ws.path)) byPath.set(ws.path, ws);
+            const dir = workspaceDirectoryOf(registry, ws);
+            if (typeof dir === "string" && !byPath.has(dir)) byPath.set(dir, ws);
           }
           const attach = async () => {
             // Re-read membership inside the registry write queue: a concurrent

@@ -1,6 +1,6 @@
 {
   "name": "dsh-fairy-skin",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "Fairy v3 skin for the DSH Web GUI with self-contained GenUI, native fairy_map_* route/geocode/POI tools, Amap/OSM fallback, free-form GenUI maps, a sidebar map page with multi-stop routing, session-list acceleration, composer dock, motion and low-power optimizations; settings and workspace view persist on the host across devices.",
   "type": "module",
@@ -22,6 +22,6 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.2 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.2 <0.4.0-0 || ^0.4.0-alpha.1"
   }
 }
