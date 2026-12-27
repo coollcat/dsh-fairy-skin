@@ -602,7 +602,7 @@ export function apply(ctx) {
           await registry.stopSessionActivity(sessionId);
         } else if (typeof ctx.parallel === "function") {
           try {
-            await ctx.parallel("workspace/session-stop", { sessionId });
+            await ctx.parallel("workspace/session-stop", { sessionIds: [sessionId] });
           } catch (err) {
             ctx.logger?.warn?.(`workspace: stopping session '${sessionId}' for archive failed: ${String(err)}`);
           }
@@ -1989,7 +1989,7 @@ ${rest}`, "utf8");
         throw new Error(`停止会话 '${sessionId}' 活动失败: ${safeErrorMessage(err)}`);
       }
     } else if (typeof ctx.parallel === "function") {
-      try { await ctx.parallel("workspace/session-stop", { sessionId }); }
+      try { await ctx.parallel("workspace/session-stop", { sessionIds: [sessionId] }); }
       catch (err) {
         throw new Error(`停止会话 '${sessionId}' 活动失败: ${safeErrorMessage(err)}`);
       }
