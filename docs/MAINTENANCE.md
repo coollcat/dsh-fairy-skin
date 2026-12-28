@@ -27,7 +27,7 @@ node tools/test-*.mjs               # 按改动面选跑，清单见 §5
 | `src/client/skin.css` | 全部皮肤样式，只作用于 `html[data-fairy-skin="on"]` |
 | `tools/parts.mjs` | 客户端拼接顺序（顺序即依赖，不可乱） |
 | `lib/index.js` | 宿主插件入口：设置、路由、余额、地图配置、GenUI 安装 |
-| `lib/genui-bridge.js` | 内置 GenUI Host 桥：精简后的常驻提醒、工具、skills（`genui-full` / `fairy-map` / `fairy-diagram`）；图分析 skill 正文在 `skills/fairy-diagram/SKILL.md` |
+| `lib/genui-bridge.js` | 内置 GenUI Host 桥：精简后的常驻提醒、工具、skills（`genui-full` 来自 `vendor/genui/SKILL.full.md`，`fairy-map` 来自 `lib/fairy-map-skill.md` + `lib/fairy-map/`，`fairy-diagram` 来自 `skills/fairy-diagram/SKILL.md`） |
 | `lib/genui-host.js` | 构建生成的 GenUI Host（含 Fairy 内联图补丁、精简后的提示/工具描述、assemble 缓存）；上游原件在 `vendor/genui/` |
 | `lib/client.genui.js` | 构建生成的 GenUI 懒加载 chunk（由皮肤首次出现会话时 `require.async('./client.genui.js')`）；首屏 `client.js` 不含 GenUI |
 | `lib/feishu.js` | 飞书多维表双向镜像、`todos.ics` 导出与 `/feishu-sync` 路由 |
@@ -155,6 +155,7 @@ node tools/test-settings.mjs           # 设置写路由
 node tools/test-balance.mjs            # 余额路由（mock 凭据）
 node tools/test-optimize.mjs           # 优化路由
 node tools/test-genui.mjs              # 内置 GenUI
+node tools/test-diagram-interactive.mjs # 流程图交互契约（Mermaid 平移/缩放/节点聚焦，纯单测）
 node tools/test-map-engine.mjs         # 地图工具/降级/reload
 node tools/test-map-skill.mjs          # 地图 skill 与卡牌
 node tools/test-map-page.mjs           # 地图资产路由 + 搜索/路线查询 + Key 不下发
@@ -217,7 +218,7 @@ node tools/bench-list.mjs              # 列表耗时（可选）
 
 ## 7. 文档规则
 
-- `docs/` 只保留本文件、`REQUIREMENTS.md`、`audits/` 专项审计报告（另有 `screenshots/` 视觉基线）。
+- `docs/` 只保留本文件、`REQUIREMENTS.md`、`audits/` 专项审计历史快照与 `demo-diagram-interactive.html`；不提交临时截图（视觉回归输出到已忽略的 `visual-baseline/` / `visual-after/` 或命令行指定目录）。
 - 需求变更改 REQUIREMENTS 的对应 R 段与验收；实现/路由/排障改本文件。
 - 不写轮次流水账（git 历史里已有）；只写**现在成立**的约定与判据。
-- 数字（67 项、29 项等）与代码同步：改测试后同时更新 §5 与 REQUIREMENTS §3。
+- 数字（68 项、29 项等）与代码同步：改测试后同时更新 §5 与 REQUIREMENTS §3。

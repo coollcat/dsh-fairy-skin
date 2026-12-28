@@ -302,6 +302,11 @@ test('imported rows are only minted by the pull paths, never by sync', () => {
   assert.match(source, /const imported = !previous \|\| Boolean\(previous\.imported\)/);
 });
 
+test('calendar token and API requests carry a 15s abort timeout', () => {
+  assert.match(source, /const REQUEST_TIMEOUT_MS = 15_000/);
+  assert.equal((source.match(/signal: AbortSignal\.timeout\(REQUEST_TIMEOUT_MS\)/g) || []).length, 2);
+});
+
 // --------------------------------------------------------------- route-level run
 function feishuMock(seed = [], instances = {}, tasks = []) {
   const state = new Map(seed.map((event) => [event.event_id, event]));
@@ -309,13 +314,18 @@ function feishuMock(seed = [], instances = {}, tasks = []) {
   const calls = [];
   let created = 0;
   let hook = null;
+  let responder = null;
   let truncated = false;
   globalThis.fetch = async (url, init = {}) => {
     const href = String(url);
     const method = String(init.method || 'GET').toUpperCase();
     if (hook) hook(method, href);
     const body = init.body ? JSON.parse(init.body) : null;
-    calls.push({ method, href, body });
+    calls.push({ method, href, body, signal: Boolean(init.signal), authorization: init.headers?.authorization || '' });
+    if (responder) {
+      const custom = await responder({ method, href, body, init });
+      if (custom) return { json: async () => custom };
+    }
     if (href.includes('/oauth/v3/token')) {
       return { json: async () => ({ code: 0, access_token: 'token', refresh_token: 'refresh', expires_in: 7200 }) };
     }
@@ -384,6 +394,7 @@ function feishuMock(seed = [], instances = {}, tasks = []) {
   return {
     state, calls, instances, taskState, created: () => created,
     setHook: (fn) => { hook = fn; },
+    setResponder: (fn) => { responder = typeof fn === 'function' ? fn : null; },
     setTruncated: (value) => { truncated = value === true; },
   };
 }
@@ -394,6 +405,7 @@ const credentials = (grant) => {
     readRecord: async (key) => (key === 'fairy-skin/feishu-calendar' ? record : null),
     modifyRecord: async (key, mutate) => { record = mutate(record); },
     resolve: async () => ({ value: 'app-secret' }),
+    current: () => record,
   };
 };
 
@@ -840,6 +852,144 @@ await runPullTest();
 passed += 1;
 console.log(`ok ${passed} - route: pull retires deleted events, expands series, keeps the clock, leaves imported rows alone`);
 
+async function runPullLocalEditTest() {
+  await withTempHome('fairy-calendar-edit-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    const homeFile = path.join(dir, 'home.json');
+    const configFile = path.join(dir, 'feishu.json');
+    const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+    const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const t0 = Date.now() - 120_000;
+    const tEdit = Date.now() - 30_000;
+    const due = beijingDate(5);
+    const base = calendarFingerprint({ id: 'todo-local', text: '旧标题', due }, '个人');
+    write(homeFile, {
+      personal: [{ id: 'todo-local', text: '本地新标题', done: false, due, createdAt: t0, updatedAt: tEdit }],
+    });
+    write(configFile, {
+      calendarId: 'cal-1',
+      calendarEvents: {
+        'todo-local': { eventId: 'evt-local', fingerprint: base, due, pushedAt: t0, generation: 0 },
+      },
+    });
+    const mock = feishuMock([allDayEvent('evt-local', due, '旧标题')], {}, []);
+    const routes = [];
+    const ctx = createHostCtx({
+      services: {
+        credentials: credentials({
+          appId: 'cli-test',
+          domain: 'feishu',
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          expiresAt: Date.now() + 3600_000,
+          refreshExpiresAt: Date.now() + 86400_000,
+          scope: 'calendar:calendar:read task:task:read',
+        }),
+      },
+    });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const pullRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar/pull');
+    const syncRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar');
+    const pull = async () => JSON.parse((await callRoute(pullRoute, { method: 'POST' })).payload);
+    const sync = async () => JSON.parse((await callRoute(syncRoute, { method: 'POST' })).payload);
+
+    let result = await pull();
+    assert.equal(result.ok, true);
+    assert.equal(result.updated, 0, 'pull must not overwrite an unpushed local edit');
+    let row = read(homeFile).personal.find((entry) => entry.id === 'todo-local');
+    assert.equal(row.text, '本地新标题');
+    assert.equal(row.updatedAt, tEdit);
+    let mapping = read(configFile).calendarEvents['todo-local'];
+    assert.equal(mapping.fingerprint, base, 'the unpushed edit keeps the old baseline');
+    assert.equal(mapping.pushedAt, t0, 'pull must not advance the baseline past the edit');
+
+    result = await sync();
+    assert.equal(result.ok, true);
+    assert.equal(result.updated, 1, 'the next sync pushes the preserved edit');
+    assert.equal(mock.state.get('evt-local').summary, '本地新标题');
+    row = read(homeFile).personal.find((entry) => entry.id === 'todo-local');
+    assert.equal(row.text, '本地新标题');
+    mapping = read(configFile).calendarEvents['todo-local'];
+    assert.equal(mapping.fingerprint, calendarFingerprint({ id: 'todo-local', text: '本地新标题', due }, '个人'));
+  });
+}
+await runPullLocalEditTest();
+passed += 1;
+console.log(`ok ${passed} - route: pull keeps an unpushed local edit and the next sync pushes it`);
+
+async function runSyncLocalEditRaceTest() {
+  await withTempHome('fairy-calendar-race-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    const homeFile = path.join(dir, 'home.json');
+    const configFile = path.join(dir, 'feishu.json');
+    const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+    const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const t0 = Date.now() - 120_000;
+    const t1 = t0 + 1000;
+    const due = beijingDate(2);
+    const base = calendarFingerprint({ id: 'todo-race', text: 'A', due }, '个人');
+    write(homeFile, {
+      personal: [{ id: 'todo-race', text: 'A', done: false, due, createdAt: t0, updatedAt: t1 }],
+    });
+    write(configFile, {
+      calendarId: 'cal-1',
+      calendarEvents: {
+        'todo-race': { eventId: 'evt-race', fingerprint: base, due, pushedAt: t1, generation: 0 },
+      },
+    });
+    const mock = feishuMock([allDayEvent('evt-race', due, 'A')], {}, []);
+    let edited = false;
+    mock.setHook((method, href) => {
+      if (edited || method !== 'GET' || !href.includes('/events/evt-race')) return;
+      edited = true;
+      updateHomeStore((current) => {
+        const row = (current.personal || []).find((entry) => entry.id === 'todo-race');
+        if (!row) return false;
+        row.text = 'B';
+        row.updatedAt = Date.now();
+        return true;
+      });
+    });
+    const routes = [];
+    const ctx = createHostCtx({
+      services: {
+        credentials: credentials({
+          appId: 'cli-test',
+          domain: 'feishu',
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          expiresAt: Date.now() + 3600_000,
+          refreshExpiresAt: Date.now() + 86400_000,
+          scope: 'calendar:calendar:read task:task:read',
+        }),
+      },
+    });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const syncRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar');
+    const sync = async () => JSON.parse((await callRoute(syncRoute, { method: 'POST' })).payload);
+
+    let result = await sync();
+    assert.equal(edited, true, 'the owner edit landed during the sync');
+    assert.equal(result.ok, true);
+    assert.equal(result.updated, 0, 'the old push snapshot did not overwrite the edit');
+    let row = read(homeFile).personal.find((entry) => entry.id === 'todo-race');
+    assert.equal(row.text, 'B', 'the concurrent owner edit survives the pull phase');
+    assert.equal(mock.state.get('evt-race').summary, 'A');
+
+    result = await sync();
+    assert.equal(result.ok, true);
+    assert.equal(result.updated, 1, 'the next sync pushes the edit');
+    assert.equal(mock.state.get('evt-race').summary, 'B');
+    row = read(homeFile).personal.find((entry) => entry.id === 'todo-race');
+    assert.equal(row.text, 'B');
+  });
+}
+await runSyncLocalEditRaceTest();
+passed += 1;
+console.log(`ok ${passed} - route: a local edit made during a sync survives and is pushed next`);
+
 async function runTaskTest() {
   await withTempHome('fairy-task-', async (tempHome) => {
     const dir = path.join(tempHome, 'storages', 'fairy-skin');
@@ -917,5 +1067,137 @@ async function runTaskTest() {
 await runTaskTest();
 passed += 1;
 console.log(`ok ${passed} - route: Feishu tasks import, retire and write back completion`);
+
+async function runTaskNoWriteScopeTest() {
+  await withTempHome('fairy-task-ro-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    const homeFile = path.join(dir, 'home.json');
+    const configFile = path.join(dir, 'feishu.json');
+    const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+    const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const t0 = Date.now() - 120_000;
+    const due = atSeconds(1, 9, 30);
+    write(homeFile, {
+      personal: [{
+        id: 'task:g-keep', text: '保持本地勾选', done: true, due: beijingDate(1), at: '09:30',
+        kind: 'task', imported: true, createdAt: t0, updatedAt: t0,
+      }],
+    });
+    write(configFile, { calendarId: 'cal-1' });
+    const mock = feishuMock([], {}, [{
+      guid: 'g-keep', summary: '保持本地勾选',
+      due: { timestamp: due + '000', is_all_day: false }, completed_at: '0', status: 'todo',
+    }]);
+    const routes = [];
+    const ctx = createHostCtx({
+      services: {
+        credentials: credentials({
+          appId: 'cli-test',
+          domain: 'feishu',
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          expiresAt: Date.now() + 3600_000,
+          refreshExpiresAt: Date.now() + 86400_000,
+          scope: 'calendar:calendar:read task:task:read',
+        }),
+      },
+    });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const pullRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar/pull');
+    const result = JSON.parse((await callRoute(pullRoute, { method: 'POST' })).payload);
+    assert.equal(result.ok, true);
+    assert.equal(result.tasks.ok !== false, true);
+    const row = read(homeFile).personal.find((entry) => entry.id === 'task:g-keep');
+    assert.equal(row.done, true, 'a local tick survives a pull when task:task:write is absent');
+    assert.equal(result.tasks.updated, 0, 'the unchanged task row is skipped');
+    assert.equal(mock.calls.filter((call) => call.method === 'PATCH').length, 0, 'no write is attempted without the scope');
+  });
+}
+await runTaskNoWriteScopeTest();
+passed += 1;
+console.log(`ok ${passed} - route: missing task write scope preserves a local tick`);
+
+async function runExpiredRefreshTest() {
+  await withTempHome('fairy-calendar-expired-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'feishu.json'), JSON.stringify({ calendarId: 'cal-1' }));
+    const mock = feishuMock([], {}, []);
+    const routes = [];
+    const ctx = createHostCtx({
+      services: {
+        credentials: credentials({
+          appId: 'cli-test',
+          domain: 'feishu',
+          accessToken: 'expired-access',
+          refreshToken: 'expired-refresh',
+          expiresAt: Date.now() - 60_000,
+          refreshExpiresAt: Date.now() - 60_000,
+          scope: 'calendar:calendar:read task:task:read',
+        }),
+      },
+    });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const syncRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar');
+    const result = JSON.parse((await callRoute(syncRoute, { method: 'POST' })).payload);
+    assert.equal(result.ok, false);
+    assert.equal(result.reauthRequired, true);
+    assert.match(result.error, /重新授权/);
+    assert.equal(mock.calls.filter((call) => call.href.includes('/oauth/v3/token')).length, 0, 'no doomed refresh request');
+  });
+}
+await runExpiredRefreshTest();
+passed += 1;
+console.log(`ok ${passed} - route: an expired refresh token asks for re-auth without a token call`);
+
+async function runForcedRefreshTest() {
+  await withTempHome('fairy-calendar-refresh-', async (tempHome) => {
+    const dir = path.join(tempHome, 'storages', 'fairy-skin');
+    mkdirSync(dir, { recursive: true });
+    const configFile = path.join(dir, 'feishu.json');
+    writeFileSync(configFile, JSON.stringify({ calendarId: 'cal-1' }));
+    mkdirSync(path.join(tempHome, 'integrations', 'dsh-feishu'), { recursive: true });
+    writeFileSync(path.join(tempHome, 'integrations', 'dsh-feishu', 'config.json'), JSON.stringify({
+      bots: [{ activated: true, appId: 'cli-test', secretRef: 'REF', domain: 'feishu' }],
+    }));
+    const mock = feishuMock([], {}, []);
+    let failed = false;
+    mock.setResponder(({ method, href }) => {
+      if (!failed && method === 'GET' && href.includes('/calendar/v4/calendars?') && !href.includes('/events')) {
+        failed = true;
+        return { code: 99991663, msg: 'Invalid access token for authorization.' };
+      }
+      return null;
+    });
+    const creds = credentials({
+      appId: 'cli-test',
+      domain: 'feishu',
+      accessToken: 'stale-access-token',
+      refreshToken: 'refresh-token',
+      expiresAt: Date.now() + 3600_000,
+      refreshExpiresAt: Date.now() + 86400_000,
+      scope: 'calendar:calendar:read task:task:read',
+    });
+    const routes = [];
+    const ctx = createHostCtx({ services: { credentials: creds } });
+    installFeishuCalendar(ctx, (current, route) => routes.push(route));
+    const pullRoute = routes.find((entry) => entry.path === '/fairy-skin/feishu-calendar/pull');
+    const result = JSON.parse((await callRoute(pullRoute, { method: 'POST' })).payload);
+    assert.equal(result.ok, true);
+    const tokenCalls = mock.calls.filter((call) => call.href.includes('/oauth/v3/token'));
+    assert.equal(tokenCalls.length, 1, 'one forced refresh after the auth error');
+    assert.equal(tokenCalls[0].body.grant_type, 'refresh_token');
+    const calendarCalls = mock.calls.filter((call) => call.href.includes('/calendar/v4/calendars?'));
+    assert.equal(calendarCalls.length, 2, 'the failed request is replayed once');
+    assert.equal(calendarCalls[1].authorization, 'Bearer token', 'the replay uses the refreshed token');
+    const grant = creds.current().payload;
+    assert.equal(grant.accessToken, 'token');
+    assert.equal(grant.refreshToken, 'refresh');
+  });
+}
+await runForcedRefreshTest();
+passed += 1;
+console.log(`ok ${passed} - route: an auth error forces one refresh and replays the request`);
 
 console.log(`\n${passed} checks passed`);

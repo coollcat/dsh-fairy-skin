@@ -22,6 +22,7 @@ function mirror(initial) {
   const remote = new Map();
   const calls = [];
   let hook = null;
+  let responder = null;
   let writes = 0;
   const context = vm.createContext({
     // POSIX path semantics keep the in-memory '/memory/...' files matching on
@@ -38,6 +39,10 @@ function mirror(initial) {
       calls.push({ method, url, body });
       if (url.includes('tenant_access_token')) return { json: async () => ({ code: 0, tenant_access_token: 'fake-token' }) };
       if (hook) await hook(method, url);
+      if (responder) {
+        const custom = await responder(method, url, body);
+        if (custom) return { json: async () => custom };
+      }
       if (method === 'GET') return { json: async () => ({ code: 0, data: { items: [...remote.values()] } }) };
       if (url.endsWith('batch_create')) for (const row of body.records) remote.set(row.fields['节点ID'], { record_id: row.fields['节点ID'], fields: row.fields, last_modified_time: Date.now() });
       if (url.endsWith('batch_update')) for (const row of body.records) remote.set(row.fields['节点ID'], {
@@ -54,6 +59,7 @@ function mirror(initial) {
     store: () => store, writes: () => writes,
     edit(fn) { fn(store); },
     hook(fn) { hook = fn; },
+    respond(fn) { responder = typeof fn === 'function' ? fn : null; },
   };
 }
 const todo = (id, extra = {}) => ({ id, text: id, done: false, due: '', stream: '', order: 1, origin: 'user', createdAt: 1, updatedAt: 1, ...extra });
@@ -180,4 +186,48 @@ test('a later failed batch retains edits made during an earlier committed batch'
   await m.sync();
   assert.equal(m.remote.get('created').fields['待办'], 'owner edit during partial success');
   assert.equal(m.store().projects.repo.find((item) => item.id === 'created').text, 'owner edit during partial success');
+});
+
+test('a truncated Bitable listing never deletes or duplicates known local rows', async () => {
+  const m = mirror({ personal: [], projects: { repo: [todo('one'), todo('two')] }, read: {}, deleted: {} });
+  await m.sync();
+  assert.equal(m.remote.size, 2);
+  m.respond((method, url) => {
+    if (method !== 'GET' || url.includes('tenant_access_token')) return null;
+    return {
+      code: 0,
+      data: {
+        items: [{ record_id: 'one', fields: fields(todo('one', { text: 'one' })), last_modified_time: 1 }],
+        has_more: true,
+        page_token: '',
+      },
+    };
+  });
+  const result = await m.sync();
+  assert.equal(result.incomplete, true, 'the cut-off listing is reported');
+  assert.equal(m.store().projects.repo.some((row) => row.id === 'two'), true, 'a known row missing from the cut-off listing survives');
+  assert.equal(m.store().projects.repo.length, 2);
+  assert.equal(m.calls.filter((call) => call.url.endsWith('batch_create')).length, 1, 'no duplicate create while the listing is incomplete');
+  m.respond(null);
+  const complete = await m.sync();
+  assert.equal(complete.incomplete, undefined);
+  assert.equal(m.store().projects.repo.length, 2);
+});
+
+test('an auth error invalidates the cached tenant token and retries the read once', async () => {
+  const m = mirror({ personal: [], projects: { repo: [todo('one')] }, read: {}, deleted: {} });
+  await m.sync();
+  assert.equal(m.calls.filter((call) => call.url.includes('tenant_access_token')).length, 1);
+  let failed = false;
+  m.respond((method, url) => {
+    if (method === 'GET' && !url.includes('tenant_access_token') && !failed) {
+      failed = true;
+      return { code: 99991663, msg: 'Invalid access token' };
+    }
+    return null;
+  });
+  const result = await m.sync();
+  assert.equal(result.ok, true);
+  assert.equal(m.calls.filter((call) => call.url.includes('tenant_access_token')).length, 2, 'a fresh token is minted after the auth error');
+  assert.equal(m.store().projects.repo[0].id, 'one');
 });

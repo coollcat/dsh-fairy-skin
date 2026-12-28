@@ -45,7 +45,10 @@ class FakeListState {
   }
 
   summaryFor(session) {
-    return { sessionId: session.id, updatedAt: session.updatedAt, running: true, cold: false };
+    return {
+      sessionId: session.id, updatedAt: session.updatedAt, running: true, cold: false,
+      ...(session.origin ? { origin: session.origin } : {}),
+    };
   }
 
   async list() {
@@ -132,6 +135,18 @@ const afterDispose = await listState.list();
 const restored = afterDispose.find(row => row.sessionId === 'cold-2');
 assert.ok(restored, 'disposed Session stays listed');
 assert.equal(restored.updatedAt, 500, 'disposed row carries its last summary');
+await new Promise((resolve) => setTimeout(resolve, 1500));
+const scansAfterNormalDispose = listState.scans;
+
+// A subagent teardown is also published, but it must not trigger a full
+// corpus rescan: dozens of children dispose during normal team work.
+for (const listener of listeners.get('session/disposed') ?? []) {
+  listener({ id: 'sub-1', updatedAt: 501, origin: 'subagent' });
+}
+const afterSubagent = await listState.list();
+assert.ok(afterSubagent.find(row => row.sessionId === 'sub-1'), 'subagent row stays listed');
+await new Promise((resolve) => setTimeout(resolve, 1400));
+assert.equal(listState.scans, scansAfterNormalDispose, 'subagent teardown does not force a cold scan');
 
 // ── shape guards: a missing controller leaves stock behavior alone ──
 const bare = {

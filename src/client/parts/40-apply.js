@@ -168,19 +168,19 @@
       const armRestorePolicy = () => {
         let installed = false;
         try { installed = installRestorePolicy(ctx); } catch (error) { installed = false; }
-        if (installed || restoreAttempts >= 80) {
-          if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; }
-          return true;
-        }
+        if (installed) return true;
         restoreAttempts += 1;
+        // Back off from 250 ms to 2 s instead of 80 fixed 250 ms wakeups: the
+        // service lands within the first second on a normal boot, and waiting
+        // longer later costs nothing (the policy applies when it arrives).
+        if (restoreAttempts >= 12) return true;
+        const delay = Math.min(250 * 2 ** (restoreAttempts - 1), 2000);
+        restoreTimer = window.setTimeout(() => { restoreTimer = 0; armRestorePolicy(); }, delay);
         return false;
       };
-      if (!armRestorePolicy()) {
-        restoreTimer = setInterval(armRestorePolicy, 250);
-        if (typeof restoreTimer === 'object' && restoreTimer && typeof restoreTimer.unref === 'function') restoreTimer.unref();
-      }
+      armRestorePolicy();
       if (typeof ctx.effect === 'function') {
-        ctx.effect(() => () => { if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = 0; } });
+        ctx.effect(() => () => { if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = 0; } });
       }
       const cleanups = [];
       const track = (fn) => { if (typeof fn === 'function') cleanups.push(fn); };

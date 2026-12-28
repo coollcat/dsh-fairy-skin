@@ -332,18 +332,32 @@ await test('100 equal mode paints update the chip once; a changed preset updates
   label.textContent = 'PTC mode'; vm.runInContext(`{ ${slice(modeSlice, '        const perm =')} }`, c);
   assert.equal(writes, 2);
 });
-await test('Restore hook installs once when ready and retries only while unavailable', () => {
-  const run = (wait) => {
-    const t = clock(); let calls = 0;
+await test('Restore hook installs once when ready and backs off while unavailable', () => {
+  const run = (installed) => {
+    const timers = new Map(); let id = 0; let calls = 0; const delays = [];
+    const window = {
+      setTimeout(fn, ms) { const n = ++id; timers.set(n, fn); delays.push(ms); return n; },
+      clearTimeout(n) { timers.delete(n); },
+    };
     vm.runInNewContext(slice('      let restoreTimer = 0;', '      const cleanups = [];'), {
-      installRestorePolicy: () => ++calls > wait, ctx: { effect() {} }, setInterval: t.setInterval,
-      clearInterval: t.clearInterval,
+      installRestorePolicy: () => installed(++calls), ctx: { effect() {} }, window,
+      setTimeout: window.setTimeout, clearTimeout: window.clearTimeout,
     });
-    for (let i = 0; i < wait + 1; i++) for (const fn of [...t.intervals.values()]) fn();
-    return { calls, timers: t.intervals.size };
+    while (timers.size) {
+      const [n, fn] = timers.entries().next().value;
+      timers.delete(n);
+      fn();
+    }
+    return { calls, timers: timers.size, delays };
   };
-  metrics.restoreImmediate = run(0); assert.deepEqual(metrics.restoreImmediate, { calls: 1, timers: 0 });
-  assert.deepEqual(run(2), { calls: 3, timers: 0 });
+  metrics.restoreImmediate = run(() => true);
+  assert.deepEqual(metrics.restoreImmediate, { calls: 1, timers: 0, delays: [] });
+  assert.deepEqual(run((n) => n > 2), { calls: 3, timers: 0, delays: [250, 500] });
+  const never = run(() => false);
+  assert.equal(never.calls, 12, 'bounded retry budget');
+  assert.equal(never.delays.length, 11);
+  assert.ok(never.delays.every((ms) => ms <= 2000), 'exponential backoff caps at 2 s');
+  metrics.restoreTimerWakeups = { fixed: 80, backoff: 12 };
 });
 await test('100 width reconciliation passes share one ResizeObserver', () => {
   const root = new Node(), body = new Node({ attrs: { 'data-conversation-content': '' }, parent: root });

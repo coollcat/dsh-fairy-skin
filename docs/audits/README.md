@@ -1,6 +1,6 @@
 # 专项审计落地状态
 
-三份审计报告（基线 main@600bbbd，2026-12-22）：
+三份审计报告（基线 main@600bbbd = 0.4.1，2026-12-22）。下表「已落地」是 0.4.2 的结果；0.4.3–0.4.6 只做 DSH 兼容、首页眼睛/首屏/扫描与同步安全修复，未逐项复核「待后续处理」——认领前按当前 HEAD 复核，报告中的行号不代表当前代码。
 
 - [performance-audit.md](performance-audit.md) — 性能冗余计算（26 项：P1×1、P2×13、P3×12）
 - [multi-platform-audit.md](multi-platform-audit.md) — 多端适配（14 项：P1×2、P2×6、P3×6）
@@ -19,7 +19,7 @@
 | 精简 | A1/A2/A3/A4/A5/A10/A11/A12/A13 | 恢复 `installMapNavLinks()` 接线；删除死常量与未用导入；合并 early CSS 路由、路线字段视图、skill 注册、项目数组创建；去重坐标校验与授权时效计算 |
 | 多端 | A-01/A-03/A-05/A-06/A-10/A-11 | 触屏/compact 删除按钮可见且 44px；设置导航/返回键与 `.sm-page` 增加 compact 孪生；coarse 输入控件 16px；dvh 前补 vh 回退；补 `-webkit-backdrop-filter`；安全区 `env()` 兜底：`src/client/skin.css` |
 
-## 待后续处理（未在本轮落地）
+## 待后续处理（0.4.2 时未落地，需按当前 HEAD 复核）
 
 - **多端**：A-02 的 Desktop 四族哈希前缀需从 Desktop 构建抓取；A-04 大面积 44px 触控目标需视觉基线复测；A-07 浮层与 Toast 的 `visualViewport` 夹取；A-08 横屏短高策略；A-09 回归矩阵扩充；A-10 `:has()`/`color-mix()` 旧内核回退；A-12 首页触屏删除入口；A-13 visualViewport 写入节流；A-14 CSS/JS 指针谓词统一。
 - **性能**：P-02/P-03 values pass 级节点/投影缓存与 reasoning key 记忆化；P-07 心跳撤回查询缓存；P-11 首页 `fit()` 观察器复用；P-13 工作区注册表单次读取；P-15–P-18 飞书批量写与缓存（数据一致性敏感）；P-20 图表事件按帧合并；P-24 GenUI 资产读盘缓存；P-25 vendored 会话管理器补丁。

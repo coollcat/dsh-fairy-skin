@@ -2,6 +2,7 @@
 
 DSH Web GUI 的 fairy 主题皮肤客户端插件。宿主保持原生交互树，插件只负责绘制与重新摆位；
 所有规则都收在 `html[data-fairy-skin="on"]` 下。
+当前版本以 `package.json` 为准（0.4.6）。
 
 ## 快速开始
 
@@ -86,6 +87,8 @@ Fairy 内置 GenUI 的 Host、Client、基础/完整 skill 与按需资产，不
 `diagram` / `mermaid` / `chart` / `timeline`，并强制先 `validate_dsh_ui` 再发围栏。它是
 model-invocable 的，不需要用户手动点名。
 
+流程图交互示范：[docs/demo-diagram-interactive.html](docs/demo-diagram-interactive.html)（由 `node tools/build-demo.mjs` 重新生成）。
+
 Mermaid 图在会话里按容器自适应（`mermaid` 组件与 mermaid 代码围栏同一套渲染）：永远不超过
 图的自然尺寸，放不下时等比缩小并居中，拖拽平移、滚轮/双指缩放，右下角百分比或 Esc 回到适配视图；
 点「放大」的预览弹层也按自然尺寸显示，不再按弹层高度把小图拉大。
@@ -125,7 +128,7 @@ Key 不下发浏览器；对话地图卡上的「侧栏」按钮会把该卡的�
 
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — 现行需求、验收口径与数据契约
 - [docs/MAINTENANCE.md](docs/MAINTENANCE.md) — 架构、路由、硬约定、排障与回归清单
-- [docs/audits/](docs/audits/) — 性能冗余计算 / 多端适配 / 代码精简专项审计报告与落地状态
+- [docs/audits/](docs/audits/) — 0.4.1 基线的性能 / 多端 / 精简专项审计历史快照与落地状态
 
 维护手册的「从 UI 交互倒查数据」逐项说明可见内容的权威来源、刷新触发和写入路径；性能回归按请求、快照、文件 I/O、结构同步与观察器次数计量，不将无浏览器的工作量测试表述为实页帧率提升。
 
@@ -141,13 +144,3 @@ Key 不下发浏览器；对话地图卡上的「侧栏」按钮会把该卡的�
 - 客户端 bundle：mtime/ctime/size → `rev`
 - `early.css`：内容哈希 → `?v=<sha12>`
 - `session-manager-client.js`：mtime + size → immutable
-
----
-
-## 工作区说明（workspace）
-
-- **工程名（目录）**：`dsh-fairy-skin`
-- **用途**：DSH Web GUI 的 fairy 主题皮肤客户端插件——fairy 配色、eye stage、三翼输入坞、动效与低功耗优化；宿主保持原生交互树，插件只负责绘制与重新摆位。
-- **引用关系（~/.dsh/profiles/desktop）**：**被引用**。`package.json` 依赖 `dsh-fairy-skin: link:C:/Users/xdem2/Desktop/dsh-fairy-skin`，且列在 `dsh.profile.bundles`；`node_modules/dsh-fairy-skin` 软链到本仓库。
-- **构建 / 验证命令**：无构建脚本（package.json 无 scripts）；仓库内命令见上文「快速开始」：`node tools/build.mjs`、`node tools/verify.mjs`、`node tools/test-*.mjs`、`node tools/visual-compare.mjs baseline after`。
-- **Git**：remote `origin` = https://github.com/coollcat/dsh-fairy-skin.git；当前分支 `main` 跟踪 `origin/main`。

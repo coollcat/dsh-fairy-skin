@@ -5,6 +5,7 @@
 > 审计角色：多端适配审计子代理（`adapt-auditor`）  
 > 写入范围声明：本报告仅写入 `docs/audits/multi-platform-audit.md`；未修改任何源码、构建产物、测试或 `vendor/`；辅助脚本均在 `/tmp`，未在仓库留下临时文件。  
 > 审计日期：2026-12-22（Asia/Shanghai）
+> 历史快照：基线 0.4.1（600bbbd）；落地状态见 [README.md](README.md)，行号与状态不代表当前 HEAD。
 
 ## 1. 摘要
 
@@ -331,7 +332,7 @@ const left = Math.max(minLeft, Math.min(visibleLeft + viewportWidth - width - ma
   - `tools/visual-baseline.mjs:28`（7 档宽度，高度固定 900）；`:88-93`（w≤600 才 mobile/touch）；`:135-140`（仅 1440 强制 compact，且 `read()` 只量 composer 节点 74-80）；`:121-131`（hostile CSS 只在 393）。
   - `tools/test-shell-performance.mjs:175`（`coarsePointer: () => false`），`:353,379,406-423`（宽度/compact 场景为 fine pointer 模拟）。
 - **问题描述**：现有回归非常好地覆盖了 360–1440 竖屏、桌面 1100/1440 的 composer/header/todo 路径，但无法捕获 A-01/A-03/A-05/A-08：没有 320px、768/820/1024 触屏、667×375/844×390 横屏、强制 compact 下的首页/待办/管理页/地图/设置、WebKit/Safari 或桌面 `viewport-fit=cover`；也没有第二套宿主前缀的 CSS 展开测试。
-- **证据**：上述脚本行号；`visual-baseline` 仓库内没有已提交的 baseline 目录（`docs/screenshots/` 只是历史截图，不是脚本输入）。
+- **证据**：上述脚本行号；`visual-baseline` 仓库内没有已提交的 baseline 目录（历史截图已清理，不是脚本输入）。
 - **修复方案**（测试不是本次可写范围，以下是给实现者的精确增量）：
   1. `test-todos-mobile.mjs`：增加 `HEIGHT` 环境变量/横屏上下文；mobile 组宽度扩为 `[360,393,412,600,667,844]`（844 用 landscape 390 高），desktop 组增加 `[768,820,1024]` 且加 `hasTouch:true`；增加 `forceCompact` 扫描（在每条宽度上同时跑一遍 `data-fairy-compact` 强制态，或至少 1440/1024 强制态），检查 `.fairy-ag-del` 可见、行高 44、无横向溢出。
   2. `test-header-mobile.mjs`：强制 compact 时同时检查 composer/首页/设置返回键/管理页；把 44px 触控契约从 28px 改为可配置断言（视觉未改前分开断言）。

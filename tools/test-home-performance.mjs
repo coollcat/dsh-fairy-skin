@@ -66,7 +66,7 @@ function host() {
     await route.handler({ method: body ? 'POST' : 'GET' }, res, body);
     return { status: res.status, body: JSON.parse(res.payload) };
   };
-  return { ...context.api, ctx, services, files, file, counts, reset, call };
+  return { ...context.api, ctx, context, services, files, file, counts, reset, call };
 }
 
 test('warm GET reads owner store once; seen ack skips every snapshot', async () => {
@@ -139,6 +139,54 @@ test('corpus scan lists once and stats only the selected missing-size rows', asy
   assert.ok(result.slice(0, 36).every((row) => row.log.size === 42));
   assert.ok(result.slice(36).every((row) => row.log.size === undefined),
     'older rows keep the listing timestamp instead of paying a stat each');
+});
+
+test('scan narrows the corpus with the sidebar list, skips old logs and reuses unchanged rows', async () => {
+  const h = host();
+  const now = Date.now();
+  const DAY = 24 * 3600 * 1000;
+  const versions = new Map([
+    ['recent', { ms: now, size: 10 }],
+    ['running', { ms: now - 30 * DAY, size: 10 }],
+    ['old', { ms: now - 30 * DAY, size: 10 }],
+    ['sub', { ms: now, size: 10 }],
+  ]);
+  h.context.logVersionOf = (id) => versions.get(id);
+  h.services.sessionController = {
+    listState: {
+      list: async () => [
+        { sessionId: 'recent', updatedAt: now },
+        { sessionId: 'old', updatedAt: now - 30 * DAY },
+        { sessionId: 'sub', updatedAt: now, origin: 'subagent' },
+        { sessionId: 'running', updatedAt: now - 30 * DAY, running: true },
+      ],
+    },
+  };
+  let listedIds = null;
+  h.services.sessionQuery = {
+    listSessions: async (_signal, ids) => {
+      listedIds = ids;
+      return (ids || []).map((id) => ({ header: { id, cwd: '/work/repo', createdAt: now } }));
+    },
+  };
+  let snapshots = 0;
+  h.services.sessionProjectionCache = {
+    cachedSnapshot: () => {
+      snapshots += 1;
+      return { values: { title: 'measured', sessionListMetadata: { blank: false, lastPromptAt: now } } };
+    },
+  };
+  h.services.agents = { get: (id) => (id === 'running' ? { status: 'running' } : undefined) };
+  const previous = [{
+    id: 'recent', title: 'cached', log: { ms: now, size: 10 }, running: false,
+    updatedAt: now, project: 'repo', cwd: '/work/repo', hasTree: false, phase: 'finished',
+  }];
+  const rows = await h.collectSessions(h.ctx, {}, undefined, previous);
+  assert.deepEqual(Array.from(listedIds), ['recent', 'running'],
+    'only recent/running non-subagent ids are stat-read, not the whole corpus');
+  assert.equal(snapshots, 1, 'the unchanged row is reused; only the running row is re-measured');
+  assert.equal(rows.find((row) => row.id === 'recent').title, 'cached');
+  assert.equal(rows.find((row) => row.id === 'running').title, 'measured');
 });
 
 test('existing live rows refresh log, title and tree with bounded stat concurrency', async () => {

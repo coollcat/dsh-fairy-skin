@@ -5,6 +5,8 @@
 - 方法：Node + 全局 DSH 自带的 `acorn` / `acorn-walk` 与本机 `eslint-scope` 做作用域引用扫描（临时脚本在 `/tmp/slim-audit/`，未安装依赖）；全仓 `grep` 核对引用；`node tools/verify.mjs` 基线实测通过（exit=0）。未修改任何源码、构建产物、测试或 vendor，未提交。
 - 结论：共 **18 项**（P0 0 项、P1 1 项、P2 4 项、P3 13 项）。P1 为 `installMapNavLinks` 已从客户端接线中移除，导致 30-map 的地图卡装饰逻辑成为死代码并回归文档约定功能。
 
+> 历史快照：基线 0.4.1（600bbbd）；落地状态见 [README.md](README.md)，行号与状态不代表当前 HEAD。
+
 ## 问题总览
 
 | 编号 | 级别 | 类型 | 位置 | 结论 |
