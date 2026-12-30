@@ -1092,6 +1092,8 @@ ${rest}`, "utf8");
           return { status: "synced", cwd: typeof cwd === "string" && cwd !== "" ? cwd : targetPath };
         } catch (error) {
           const isFiberError = error?.code === "INACTIVE_EFFECT" ||
+            error?.code === "NOT_LIVE" ||
+            error?.code === "DISPOSED" ||
             String(error?.message || error).toLowerCase().includes("inactive") ||
             String(error?.message || error).toLowerCase().includes("fiber");
           if (!isFiberError) {
@@ -1770,6 +1772,14 @@ ${rest}`, "utf8");
         }
         if (oldPreset === toPreset) {
           return { sessionId, migrated: false, oldPreset, newPreset: toPreset };
+        }
+        if (liveAgent !== void 0 && liveAgent.ctx && typeof presets?.select === "function") {
+          // DSH >= 0.4.1 removes agentPresets.recompose and owns the
+          // `agent-preset/selected` record (plus lock checks) inside select().
+          await presets.select(liveAgent, toPreset);
+          await ctx.sessions.flush(liveSession);
+          ctx.logger.info(`session-manager: migrated live preset for "${sessionId}" from "${String(oldPreset)}" to "${toPreset}"`);
+          return { sessionId, migrated: true, oldPreset, newPreset: toPreset };
         }
         if (liveAgent !== void 0 && typeof presets?.recompose === "function" && liveAgent.ctx) {
             try { await presets.recompose(liveAgent.ctx, toPreset); } catch { /* best-effort */ }
