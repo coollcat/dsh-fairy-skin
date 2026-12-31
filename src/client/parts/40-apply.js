@@ -588,37 +588,161 @@
       // its own immutable resource. The head script fetches it only for the
       // full-effects tier; this keeps a runtime tier change (or a missing head
       // link after HMR) in step, so low power never downloads or matches it.
+      // The sheet and the interactive runtime are one on-demand pack: neither
+      // is requested before the boot mark, and switching to low tears both
+      // down. Once the script has run, the global is kept so a later switch
+      // back to full reuses it; a low-tier visit never fetches either.
       const fxRev = '__FAIRY_FX_CSS_REV__';
       const fxHref = '/fairy-skin/early-fx.css?v=' + fxRev;
+      const fxJsRev = '__FAIRY_FX_JS_REV__';
+      const fxJsHref = '/fairy-skin/fx.js?v=' + fxJsRev;
+      const fxSendSelector = hostSelector('GRgSLq_primary') + ',' + hostSelector('uV2eYG_primary');
       // Parsed once: syncFxSheet runs on every values frame and the href only
       // changes when a new build ships.
       let fxSheetRev = '';
-      const syncFxSheet = (level) => {
-        let sheet = document.getElementById('fairy-early-fx');
-        if (level !== 'full') {
-          if (sheet) sheet.remove();
-          fxSheetRev = '';
-          return;
-        }
-        // The decorative sheet is not needed for the first paint: wait until
-        // the boot mark is released so its ~15KB of rules do not take part in
-        // early style recalculation. A head-injected sheet from an older host
-        // is simply reused once ready.
+      let fxCssReady = false;
+      let fxJsState = 'idle';
+      let fxActive = false;
+      let fxStatus = '';
+      const setFxStatus = (state) => {
+        if (state === fxStatus) return;
+        fxStatus = state;
+        ROOT.setAttribute('data-fairy-fx-pkg', state);
+        try { window.dispatchEvent(new Event('fairy-fx-status')); } catch (error) { /* ignore */ }
+      };
+      const deactivateFx = () => {
+        if (!fxActive) return;
+        fxActive = false;
+        try { window.__fairyHighFx?.deactivate?.(); } catch (error) { console.warn('[fairy-skin] high effects teardown failed', error); }
+      };
+      const fxRuntimeReady = () => Boolean(window.__fairyHighFx && typeof window.__fairyHighFx.activate === 'function');
+      const tryActivateFx = () => {
+        if (fxActive) return;
+        if (ROOT.getAttribute('data-fairy-fx') !== 'full') return;
         if (ROOT.getAttribute('data-fairy-perf') !== 'ready') return;
+        if (!fxCssReady || fxJsState !== 'ready') return;
+        if (!fxRuntimeReady()) { setFxStatus('error'); return; }
+        try {
+          window.__fairyHighFx.activate({ sendSelector: fxSendSelector });
+          fxActive = true;
+          setFxStatus('ready');
+        } catch (error) {
+          console.warn('[fairy-skin] high effects activation failed', error);
+          setFxStatus('error');
+        }
+      };
+      const hookFxSheet = (sheet) => {
+        sheet.onload = () => { fxCssReady = true; tryActivateFx(); };
+        sheet.onerror = () => { if (ROOT.getAttribute('data-fairy-fx') === 'full') setFxStatus('error'); };
+      };
+      const ensureFxSheet = () => {
+        let sheet = document.getElementById('fairy-early-fx');
         if (!sheet) {
           sheet = document.createElement('link');
           sheet.id = 'fairy-early-fx';
           sheet.rel = 'stylesheet';
           sheet.href = fxHref;
-          document.head.appendChild(sheet);
           fxSheetRev = fxRev;
+          fxCssReady = false;
+          hookFxSheet(sheet);
+          document.head.appendChild(sheet);
           return;
         }
         if (!fxSheetRev) {
           try { fxSheetRev = new URL(sheet.href, location.href).searchParams.get('v') || ''; } catch (error) { fxSheetRev = ''; }
         }
-        if (fxSheetRev !== fxRev) { sheet.href = fxHref; fxSheetRev = fxRev; }
+        if (fxSheetRev !== fxRev) {
+          fxSheetRev = fxRev;
+          fxCssReady = false;
+          hookFxSheet(sheet);
+          sheet.href = fxHref;
+          return;
+        }
+        if (sheet.sheet) { fxCssReady = true; return; }
+        if (!sheet.onload) hookFxSheet(sheet);
       };
+      const ensureFxScript = () => {
+        if (fxRuntimeReady()) { fxJsState = 'ready'; return; }
+        if (fxJsState === 'loading') return;
+        // A failed load stays failed until the retry affordance resets it;
+        // every values pass calls syncFxSheet, so retrying here would hammer
+        // the broken URL.
+        if (fxJsState === 'error') return;
+        let script = document.getElementById('fairy-high-fx');
+        if (script) {
+          let sameRev = false;
+          try { sameRev = new URL(script.src, location.href).searchParams.get('v') === fxJsRev; } catch (error) { sameRev = false; }
+          if (sameRev) { fxJsState = 'loading'; return; }
+          script.remove();
+        }
+        script = document.createElement('script');
+        script.id = 'fairy-high-fx';
+        script.src = fxJsHref;
+        script.async = true;
+        script.addEventListener('load', () => {
+          if (script.dataset.settled) return;
+          script.dataset.settled = '1';
+          if (fxRuntimeReady()) { fxJsState = 'ready'; tryActivateFx(); }
+          else { fxJsState = 'error'; setFxStatus('error'); }
+        });
+        script.addEventListener('error', () => {
+          if (script.dataset.settled) return;
+          script.dataset.settled = '1';
+          script.remove();
+          fxJsState = 'error';
+          setFxStatus('error');
+        });
+        fxJsState = 'loading';
+        if (fxStatus !== 'error') setFxStatus('loading');
+        document.head.appendChild(script);
+      };
+      const syncFxSheet = (level) => {
+        if (level !== 'full') {
+          const sheet = document.getElementById('fairy-early-fx');
+          if (sheet) { sheet.onload = null; sheet.onerror = null; sheet.remove(); }
+          const script = document.getElementById('fairy-high-fx');
+          if (script) script.remove();
+          fxSheetRev = '';
+          fxCssReady = false;
+          deactivateFx();
+          // A switched-off load must never leave the state machine stuck on
+          // 'loading' (the tag was removed, so its load event may never fire).
+          fxJsState = fxRuntimeReady() ? 'ready' : 'idle';
+          setFxStatus('off');
+          return;
+        }
+        if (fxActive) return;
+        // The pack is not needed for the first paint: wait until the boot mark
+        // is released so its rules and runtime do not take part in early style
+        // recalculation. Older hosts may have preloaded the sheet; it is
+        // reused once ready.
+        if (ROOT.getAttribute('data-fairy-perf') !== 'ready') return;
+        ensureFxSheet();
+        if (fxJsState !== 'ready') ensureFxScript();
+        tryActivateFx();
+      };
+      const retryFx = () => {
+        if (ROOT.getAttribute('data-fairy-fx') !== 'full') return;
+        const script = document.getElementById('fairy-high-fx');
+        if (script) script.remove();
+        if (!fxRuntimeReady()) fxJsState = 'idle';
+        const sheet = document.getElementById('fairy-early-fx');
+        if (sheet) { sheet.onload = null; sheet.onerror = null; sheet.remove(); }
+        fxSheetRev = '';
+        fxCssReady = false;
+        fxStatus = '';
+        setFxStatus('loading');
+        syncFxSheet('full');
+      };
+      window.__fairyRetryFx = retryFx;
+      track(() => {
+        if (window.__fairyRetryFx === retryFx) delete window.__fairyRetryFx;
+        deactivateFx();
+        const sheet = document.getElementById('fairy-early-fx');
+        if (sheet) { sheet.onload = null; sheet.onerror = null; sheet.remove(); }
+        const script = document.getElementById('fairy-high-fx');
+        if (script) script.remove();
+      });
 
       // ambient paint layer ───────────────────────────────────────────────
       const bg = document.createElement('div');
@@ -4706,6 +4830,12 @@
         ROOT.removeAttribute('data-fairy-theme');
         ROOT.removeAttribute('data-fairy-surface');
         ROOT.removeAttribute('data-fairy-fx');
+        ROOT.removeAttribute('data-fairy-fx-pkg');
+        ROOT.removeAttribute('data-fairy-fx-runtime');
+        ROOT.removeAttribute('data-fairy-fx-focus');
+        ROOT.removeAttribute('data-fairy-fx-typing');
+        ROOT.removeAttribute('data-fairy-fx-sending');
+        ROOT.removeAttribute('data-fairy-fx-preview');
         ROOT.removeAttribute('data-fairy-hidden');
         ROOT.removeAttribute('data-fairy-keyboard');
         ROOT.removeAttribute('data-fairy-eye');

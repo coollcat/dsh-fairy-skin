@@ -507,6 +507,24 @@ html[data-fairy-skin="on"] .fairy-set-reset {
   border-radius: 6px; cursor: pointer; font: 400 var(--fairy-fs-micro)/1 var(--fairy-sans); padding: 6px 9px;
 }
 html[data-fairy-skin="on"] .fairy-set-reset:hover { border-color: var(--fairy-line); color: var(--fairy-text); }
+/* High-effects pack status row. Static styling only; motion lives in the
+   on-demand early-fx sheet. */
+html[data-fairy-skin="on"] .fairy-fx-pack-state {
+  flex: 0 0 auto; margin-left: auto; padding: 3px 8px; border-radius: 99px;
+  border: 1px solid var(--fairy-line-2); color: var(--fairy-text-3);
+  font: 400 var(--fairy-fs-micro)/1.2 var(--fairy-sans); white-space: nowrap;
+}
+html[data-fairy-skin="on"] .fairy-fx-pack-state[data-state="ready"] {
+  color: var(--fairy-brand); border-color: rgba(90, 208, 255, .35); background: rgba(90, 208, 255, .08);
+}
+html[data-fairy-skin="on"] .fairy-fx-pack-state[data-state="loading"] { color: var(--fairy-warn, #e09a4a); border-color: rgba(224, 154, 74, .35); }
+html[data-fairy-skin="on"] .fairy-fx-pack-state[data-state="error"] { color: #ff8d8d; border-color: rgba(224, 112, 112, .35); }
+html[data-fairy-skin="on"] .fairy-set-preview {
+  flex: 0 0 auto; height: 26px; padding: 0 9px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--fairy-line-2); background: transparent; color: var(--fairy-text-2);
+  font: 400 var(--fairy-fs-micro)/1 var(--fairy-sans);
+}
+html[data-fairy-skin="on"] .fairy-set-preview:hover { color: var(--fairy-brand); border-color: var(--fairy-line); background: var(--fairy-row-hover); }
 
 /* user settings gates */
 html[data-fairy-eye="off"] .fairy-hero-eye,

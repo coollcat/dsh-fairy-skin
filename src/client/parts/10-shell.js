@@ -56,6 +56,9 @@
     // Injected by tools/build.mjs from package.json; shown in the settings
     // header so a stale/cached bundle is obvious at a glance.
     const FAIRY_VERSION = '__FAIRY_VERSION__';
+    // Gzip size of the on-demand high-effects pack (CSS + runtime), injected
+    // by the build so the settings copy never claims a stale number.
+    const FAIRY_FX_GZ_KB = '__FAIRY_FX_GZ_KB__';
     const SETTINGS_KEY = 'dsh-fairy-settings';
     // hiddenPlugins is persisted by label, but the host GUI ships both zh and
     // en labels. Map the two fixed headings onto stable ids so a locale switch
@@ -1012,6 +1015,13 @@
     function FairySettingsCard() {
       const [state, setState] = React.useState(() => readFairySettings());
       const [sync, setSync] = React.useState(() => hostSyncState);
+      const [fxPkg, setFxPkg] = React.useState(() => ROOT.getAttribute('data-fairy-fx-pkg') || 'off');
+      React.useEffect(() => {
+        const onFx = () => setFxPkg(ROOT.getAttribute('data-fairy-fx-pkg') || 'off');
+        window.addEventListener('fairy-fx-status', onFx);
+        onFx();
+        return () => window.removeEventListener('fairy-fx-status', onFx);
+      }, []);
       const update = (patch) => setState(writeFairySettings(patch));
       // The card mirrors the live store instead of its own snapshot: a host
       // hydrate that lands after this pane opened must update the visible
@@ -1066,6 +1076,10 @@
         grain: value === 'grain' || value === 'both',
       });
       const backdropBtn = (value, label) => segment(value, label, backdrop === value, () => setBackdrop(value));
+      const fxLabel = fxPkg === 'ready' ? '已加载 · 运行中'
+        : fxPkg === 'loading' ? '按需加载中…'
+          : fxPkg === 'error' ? '加载失败'
+            : '未加载';
       return h('div', { className: 'fairy-settings' },
         h('div', { className: 'fairy-set-head' },
           h('span', { className: 'fairy-set-title' }, 'Fairy 设置'),
@@ -1075,9 +1089,25 @@
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '特效档位'),
-              h('span', null, '低特效只保留静态界面，打开更快、更省电；高特效开启眼睑、频谱、极光与过渡动画。')),
+              h('span', null, '低特效只保留静态界面，打开更快、更省电；高特效按需下载专属特效包，开启眼徽追踪、光环、粒子、指针光场、卡片倾斜与发送反馈。')),
             h('div', { className: 'fairy-set-seg' },
               settingSegment('motion', 'auto', '自动'), settingSegment('motion', 'full', '高特效'), settingSegment('motion', 'low', '低特效'))),
+          h('div', { className: 'fairy-set-row fairy-fx-pack' },
+            h('div', { className: 'fairy-set-copy' },
+              h('b', null, '高特效包 · 按需下载'),
+              h('span', null, '独立特效样式与交互运行时（合计约 ' + FAIRY_FX_GZ_KB + ' KB gzip）；只在启动完成且实际处于高特效档时下载启用，切回低特效即卸载，低特效访问不请求。')),
+            h('span', { className: 'fairy-fx-pack-state', 'data-state': fxPkg, role: 'status' }, fxLabel),
+            fxPkg === 'ready'
+              ? h('button', {
+                type: 'button', className: 'fairy-set-preview',
+                onClick: () => { try { window.__fairyHighFx?.preview?.(); } catch (error) { /* ignore */ } },
+              }, '预览')
+              : fxPkg === 'error'
+                ? h('button', {
+                  type: 'button', className: 'fairy-set-preview',
+                  onClick: () => { try { window.__fairyRetryFx?.(); } catch (error) { /* ignore */ } },
+                }, '重试')
+                : null),
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '背景质感'),

@@ -2,7 +2,7 @@
 
 DSH Web GUI 的 fairy 主题皮肤客户端插件。宿主保持原生交互树，插件只负责绘制与重新摆位；
 所有规则都收在 `html[data-fairy-skin="on"]` 下。
-当前版本以 `package.json` 为准（0.4.6）。
+当前版本以 `package.json` 为准（0.5.0）。
 
 ## 快速开始
 
@@ -18,6 +18,7 @@ node tools/test-map-engine.mjs    # 4 个原生工具 / POI 归一 / 坐标转�
 node tools/test-map-page.mjs      # 侧栏地图页：补丁资产路由 + Key 不下发的搜索/路线查询（无需重启）
 node tools/test-audit-fixes.mjs   # 审计修复：地图客户端复用 / 首页快照单次序列化 / 触屏与 compact 适配
 node tools/test-eye-load.mjs     # 首页眼睛定位/零常驻重绘 + 首屏链路（设置种子/特效延迟/看板预取/工作区去重）
+node tools/test-high-fx.mjs      # 高特效按需包：独立样式/运行时、低档零请求、状态机与宿主路由
 node tools/test-list-accel.mjs    # host 会话列表加速（冷行缓存 / 头部 memo，纯单测）
 node tools/test-menu-position.mjs # 菜单首次定位 / 异步长高 / 无关 portal / 发送键节点替换
 node tools/test-home-workspaces.mjs # 真实工作区快照 / 空工作区写入 / 中文与旧数据兼容
@@ -68,6 +69,7 @@ node tools/vendor-refresh.mjs     # 从 web profile 刷新 vendored session-mana
 | 路径 | 用途 |
 | --- | --- |
 | `src/client/parts/*.js` / `skin.css` | 客户端按顺序拼接；本目录之外禁止另写一份；改完必须 build |
+| `src/client/fx/high-fx.js` / `high-fx.css` | 高特效按需包：仅全效档在 boot ready 后加载，构建为 `lib/fx.js` 并并入 `lib/early-fx.css`；低特效不下载 |
 | `lib/` | 宿主实际加载：`client.js` / `client.genui.js`（懒加载 GenUI chunk）/ `early.css` / `maplibre.js`（PC 滚轮缩放 + 比例尺补丁）是构建产物，`index.js` / `list-accel.js` 是手写宿主代码 |
 | `lib/map-engine/` | Fairy 原生 `fairy_map_*` 工具、高德/OSM 客户端与按需 GCJ-02 路线几何；源文件来自 MIT 项目 dsh-map-tools，见 `NOTICE` |
 | `NOTICE` | dsh-map-tools 上游归属、MIT 许可与 Fairy 修改清单 |
@@ -102,6 +104,12 @@ Fairy 不恢复输入框上方的胶囊面板；遗留 `panel:true` 会降级为
 - **首屏链路**：宿主把设置快照随 `<head>` 脚本注入，客户端首帧直接采用并跳过设置 hydration GET；工作区视图种子随 head 下发，回显与相同值不再 POST/写盘；客户端 apply 即预取 `/fairy-skin/home` 并把结果交给首个看板挂载；会话管理器 417KB 块只在打开「会话与工作区」页时加载，不再空闲预取或触发更新检查。
 - **装饰样式延迟**：`early-fx.css` 仅在启动完成（`data-fairy-perf="ready"`）后由客户端加载，低功耗/系统减弱动效不请求；旧宿主已在 head 注入的表单继续复用。
 - **眼睛定位与重绘**：浮动动画只在内部 `.fairy-eye-motion` 层，定位测量外框且先读完再写；浮动不再进入 rect。常驻 SVG 缩放/旋转与光晕呼吸改为静态，只保留事件驱动的眨眼/瞥视；全效档 hero lift 使用受补偿的过渡，低功耗完全静止。验收：`node tools/test-eye-load.mjs`。
+
+## 高特效按需包
+
+- **两段独立资源**：`lib/early-fx.css`（全效档的过渡/关键帧 + `src/client/fx/high-fx.css`）与 `lib/fx.js`（`src/client/fx/high-fx.js`，宿主路由 `/fairy-skin/fx.js`，immutable + 内容 hash）。两者只在 `motion=full` 且 `data-fairy-perf="ready"` 后请求；低特效/自动判低既不请求样式也不请求脚本，切回低档时移除 link/script 并调用运行时 `deactivate()`，清掉注入节点、监听器与 root 属性。
+- **高特效内容**：三层极光、星尘粒子、指针光场、网格视差与扫描线；眼徽轨道环、指针注视/倾斜、输入/发送瞳孔反馈、点击冲击波+火花与发送眨眼；看板面板指针倾斜+高光、行扫光、运行/未读/进度条动效；输入坞聚焦/运行光带、输入频谱与发送脉冲；侧栏/页签/对话/弹窗/提示的细节动效；设置页「高特效包 · 按需下载」实时状态 + 预览/重试。
+- **状态与降级**：`data-fairy-fx-pkg` = `off` | `loading` | `ready` | `error`；设置页显示状态，失败可重试。脚本加载失败不随 values 帧重试；切换低档会复位状态。`prefers-reduced-motion` 关闭全部新增动画，标签隐藏时暂停。宿主页面统一使用 superellipse 圆角，圆形轨道/涟漪/光斑都显式写 `corner-shape: round`。验收：`node tools/test-high-fx.mjs`。
 
 GenUI 客户端是独立的包内 chunk，只在首次出现会话时加载；首页首屏不再下载或解析 GenUI，宿主自带的 GenUI 会被优先使用。
 首个 `dsh-ui` 围栏不会再预取 mermaid/three；会话更新不再全量重扫已挂载围栏。常驻系统提示与工具描述去掉了

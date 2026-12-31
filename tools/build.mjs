@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -210,13 +211,23 @@ function splitFxCss(source) {
 }
 const fxSplit = splitFxCss(css);
 css = fxSplit.base;
-const fxCss = fxSplit.fx;
+// The high-effects pack is a separate source file that only ever ships in the
+// full-tier sheet. It is not run through splitFxCss: every rule here is part
+// of the on-demand payload, including static selectors for the runtime's
+// injected layers, so low effects never downloads any of it.
+const fxPackCss = minifyCss(hostSelectorText(fs.readFileSync(path.join(root, 'src/client/fx/high-fx.css'), 'utf8')));
+const fxPackJs = fs.readFileSync(path.join(root, 'src/client/fx/high-fx.js'), 'utf8');
+if (!fxPackJs.includes('window.__fairyHighFx')) failBuild(['[build] src/client/fx/high-fx.js does not expose window.__fairyHighFx']);
+if (fxPackJs.includes('</script>')) failBuild(['[build] high-fx.js must not contain a literal closing script tag']);
+const fxCss = fxSplit.fx + fxPackCss;
 
 // Content hash of the shipped sheet. The client bundle compares it with the
 // host's early.css ?v= so a rebuilt skin replaces an older host copy instead of
 // silently deferring to it.
 const cssRev = createHash('sha256').update(css).digest('hex').slice(0, 12);
 const fxCssRev = createHash('sha256').update(fxCss).digest('hex').slice(0, 12);
+const fxJsRev = createHash('sha256').update(fxPackJs).digest('hex').slice(0, 12);
+const fxGzKb = ((gzipSync(fxCss).length + gzipSync(fxPackJs).length) / 1024).toFixed(1);
 
 // Vendor the session-manager client factory into this bundle. The upstream
 // file is a ModuleLoader registration; keep only the factory body so it can
@@ -241,6 +252,7 @@ body = body.replace('/* __FAIRY_SESSION_MANAGER__ */', '/* session manager clien
 fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib/early.css'), css);
 fs.writeFileSync(path.join(root, 'lib/early-fx.css'), fxCss);
+fs.writeFileSync(path.join(root, 'lib/fx.js'), fxPackJs);
 // Expose the package version inside the bundle (settings header) so a cached
 // bundle is identifiable without opening devtools.
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -250,6 +262,10 @@ if (!body.includes('__FAIRY_CSS_REV__')) throw new Error('css revision placehold
 body = body.replace(/__FAIRY_CSS_REV__/g, cssRev);
 if (!body.includes('__FAIRY_FX_CSS_REV__')) throw new Error('fx css revision placeholder missing in client parts');
 body = body.replace(/__FAIRY_FX_CSS_REV__/g, fxCssRev);
+if (!body.includes('__FAIRY_FX_JS_REV__')) throw new Error('fx js revision placeholder missing in client parts');
+body = body.replace(/__FAIRY_FX_JS_REV__/g, fxJsRev);
+if (!body.includes('__FAIRY_FX_GZ_KB__')) throw new Error('fx gzip size placeholder missing in client parts');
+body = body.replace(/__FAIRY_FX_GZ_KB__/g, fxGzKb);
 // The client's session-manager asset query must track the vendored bundle it
 // actually ships. Inject from UPSTREAM.json so vendor / client fetch / host
 // import rev share one identity; a stale hardcoded ?v= used to cache an old
