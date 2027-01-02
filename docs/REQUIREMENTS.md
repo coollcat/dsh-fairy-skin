@@ -123,6 +123,11 @@
 - 窄列：插件注入（如记忆）与语音/发送同处输入坞底部一行；注入不得独占一行把输入坞撑成三排。
 - 平板 / 桌面：首页双列、输入框宽度把手、头部四按钮单行、右上原生注入行不被覆盖。
 - 宽度把手只在两侧留有余量时出现：`[data-conversation-content]` 可视宽减去当前列宽不足 176px（宿主给原生把手预留的边缘预算）时不添加并移除把手；手机、平板和窄窗口与手机构图一致，不因设备类型例外。
+- 对话宽度默认满宽（`full`）：没有右侧停靠面板时铺满真实滚动口（扣掉滚动条宽度）；标准 880 / 宽 1080 仅在用户显式选择或拖动后使用。可用宽度不足时任何预设都收敛到当前可用宽，不撑破容器。
+- 右侧 SessionPanel 置顶（`data-session-panel-reserve`）时，`full` 先为宿主停靠探针留 380px（外加 1px 取整余量）；只有剩余对话宽仍 ≥360 才预留，否则不预留、允许面板以浮层出现，对话继续铺满。面板挂载/卸载/停靠状态切换后，内联 `--dsh-chat-end-inset` 必须重算，不能残留 0 或旧留白。
+- 拖拽提交：`pointercancel` / `lostpointercapture` 与未移动的按下不落盘；拖到当前最大宽（或满宽模式的更宽方向）保持 `full`，不写成 `custom`；`custom` 像素先 clamp 到 320–2400 再保存并随宿主种子同步。
+- 旧浏览器镜像里沿用的默认 `chatWidth:"standard"` 由客户端一次性升级为 `full` 并写回 localStorage；宿主显式设置、`wide`、`custom` 与之后再次选择的 `standard` 不被覆盖；非法 `chatWidth` 或缺少像素值的 `custom` 回退到默认 `full`。
+- 宿主的额外设置键（`chatWidthPx`、`passiveSessionOpen`）也随 head 种子合并；不能因为 `DEFAULT_SETTINGS` 没有该键就丢掉。
 - 子代理页（右侧边栏对话）不参与宽度体系：嵌入会话的列不得被标成宽度列、不长把手、不写 `--fairy-chat-width`，也不进 `compact` 判据；主对话切到首页或页面后，侧栏对话不会被当成主列接管宽度状态。
 - 中列宽度是唯一判据：`compact` 取中列可视宽（`.pI_x6G_centerCol` / 主输入卡），减掉覆盖式右栏占宽；不按窗口宽度判断。首页看板宽度用所在列的 `100%`，不得用 `100vw`；窄列（含覆盖式右栏）自动单列。
 - 看板高度按每个宽度的真实间距计算，不设会压回输入框的最小高度；布局在首帧前完成，不闪一下。
@@ -171,6 +176,7 @@
 - 冷扫描未完成明确返回 `pending:true`，首页保留骨架并每 3s 重试；待办页仍可使用已读取的待办，不将暂时空扫描当成最终空态。冷缓存下宿主等侧栏列表首轮扫描完成即开扫，最多等 6s，不再固定空等 6s。
 - 缓存外的新会话及缓存内活跃行通过 live overlay 更新（`agents.list()`、宿主投影、`sessionPersistence`、`sessionTitle`）；按 id 去重，刷新日志、标题与任务树。单轮 stat 并发不超过 8。
 - 全库扫描只枚举一次会话；日志头缓存缺少 size 时，仅对最终选中行补 stat，不再次枚举全库。异步工作结束后才读取一次首页持久数据供快照合成。
+ - 会话列表缓存（`lib/list-accel.js`）恢复上一进程缓存后的首次补扫，必须把新发现行以 `api-session/added`、已消失行以 `api-session/removed` 推给客户端；侧栏只拉取一次列表，不能等下一次整页刷新才补齐。
 - 设置键见 `SETTINGS_SPEC`（`lib/index.js`）：`enabled`、`restoreManySessions`、`passiveSessionOpen`、`motion`、`eye`、`wave`、`grain`、`grid`、`optimizeProvider/Model`、`mapProvider/TimeoutMs/MaxQps`、`hiddenPlugins`、`chatWidth/Px`、`composerWidth`。
 
 ### 2.2 持久层
@@ -182,6 +188,8 @@
 | `home-scan.json` | 首页扫描缓存（schema 3，旧版丢弃） |
 | `feishu.json` | 飞书 OAuth 令牌与日历映射 |
 | `workspace-view.json` | 工作区侧栏视图（宿主权威 + head 种子） |
+ | `list-cold-rows.json` | 侧栏会话列表冷缓存（上一进程的冷行；补扫经事件推送差异） |
+ | `list-headers.json` | 会话日志头解析缓存（按文件 size/mtime/inode 校验） |
 
 ### 2.3 宿主路由
 

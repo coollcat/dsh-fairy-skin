@@ -151,4 +151,4 @@ Key 不下发浏览器；对话地图卡上的「侧栏」按钮会把该卡的�
 
 - 客户端 bundle：mtime/ctime/size → `rev`
 - `early.css`：内容哈希 → `?v=<sha12>`
-- `session-manager-client.js`：mtime + size → immutable
+-- `session-manager-client.js`：URL 查询为 `?v=<上游版本>-<生成文件内容 sha12>`；Host 路由仍带 immutable

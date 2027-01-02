@@ -80,8 +80,8 @@ test('registry order supplies every project, including empty workspaces', () => 
   }, legacy);
 
   assert.deepEqual(view.workspaces, [
-    { id: 'w-repo', title: '自定义仓库名', path: '/work/repo', project: 'repo' },
-    { id: 'w-empty', title: '空工作区', path: '/work/empty', project: 'empty' },
+    { id: 'w-repo', title: '自定义仓库名', path: '/work/repo', project: 'repo', folders: ['/work/repo'], sessionIds: [] },
+    { id: 'w-empty', title: '空工作区', path: '/work/empty', project: 'empty', folders: ['/work/empty'], sessionIds: [] },
   ]);
   assert.deepEqual(view.projects, ['repo', 'empty', '旧项目', '中文工作区']);
   assert.deepEqual(view.projectsInfo.map((item) => item.project), view.projects);
@@ -114,7 +114,7 @@ test('old scan cache is normalized and used only when the registry is unavailabl
     { id: 'w-bad', title: '坏记录', path: '' },
   ];
   assert.deepEqual(normalizeWorkspaces(cached), [
-    { id: 'w-old', title: '旧标题', path: '/work/repo/', project: 'repo' },
+    { id: 'w-old', title: '旧标题', path: '/work/repo/', project: 'repo', folders: ['/work/repo/'], sessionIds: [] },
   ]);
   const scan = {
     at: Date.now(), rows: [row('s-old', '/work/repo/src')], workspaces: cached,
@@ -141,6 +141,33 @@ test('workspace matching uses path boundaries and the deepest registered root', 
   assert.equal(workspaceFor(workspaces, '/work/repository/src'), null);
   assert.equal(projectOf({ cwd: '/work/repo/src/' }), 'src');
   assert.equal(projectOf({}), '未分组');
+});
+
+test('multi-folder workspaces match by membership first and every folder second', () => {
+  const workspaces = normalizeWorkspaces([
+    { id: 'multi', title: '多目录', path: '/work/main', folders: ['/work/main', '/work/docs'], sessionIds: ['s1'] },
+    { id: 'other', title: '其他', path: '/work/other' },
+  ]);
+  assert.deepEqual(workspaces[0].folders, ['/work/main', '/work/docs']);
+  assert.equal(workspaceFor(workspaces, '/work/docs/sub', 's1')?.id, 'multi');
+  assert.equal(workspaceFor(workspaces, '/work/elsewhere', 's1')?.id, 'multi', 'membership wins over cwd');
+  assert.equal(workspaceFor(workspaces, '/work/docs/sub', 's-unknown')?.id, 'multi', 'secondary folder matches by path');
+  assert.equal(workspaceFor(workspaces, '/work/other/sub', 's-unknown')?.id, 'other');
+  assert.equal(todoProjectFor(workspaces, '/work/docs/sub', 's1'), 'main');
+  assert.equal(normalizeWorkspaces([{ id: 'w-default', title: 'default-workspace', path: '/work/default-workspace' }])[0].title, '默认工作区');
+});
+
+test('registry environments supply all folders to the home snapshot', () => {
+  const registry = {
+    list: () => [{ id: 'w-multi', title: '多目录', defaultEnvironmentId: 'e1', sessionIds: ['s1'] }],
+    environments: { get: (id) => id === 'e1' ? { resources: [{ kind: 'dir', path: '/work/main' }, { kind: 'dir', path: '/work/docs' }] } : undefined },
+  };
+  const ctx = { get: (name) => name === 'workspaceRegistry' ? registry : undefined };
+  const view = composeSnapshot(ctx, { at: Date.now(), rows: [row('s1', '/work/docs/sub')], workspaces: [] }, store());
+  assert.deepEqual(view.workspaces[0].folders, ['/work/main', '/work/docs']);
+  assert.equal(view.workspaces[0].path, '/work/main');
+  assert.equal(view.sessions[0].project, 'main');
+  assert.equal(view.projectsInfo.find((item) => item.project === 'main').folders.length, 2);
 });
 
 test('empty prototype-named workspaces remain selectable without inheriting todo lists', () => {

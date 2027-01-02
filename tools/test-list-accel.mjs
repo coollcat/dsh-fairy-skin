@@ -168,6 +168,7 @@ function listHarness(ListState, { keepColdRows = false } = {}) {
   if (!keepColdRows) clearPersistedColdRows();
   const listeners = new Map();
   const cleanups = [];
+  const emitted = [];
   const ctx = {
     logger: { info() {}, warn() {}, error() {} },
     effect: (install) => { const cleanup = install(); if (typeof cleanup === 'function') cleanups.push(cleanup); },
@@ -180,6 +181,7 @@ function listHarness(ListState, { keepColdRows = false } = {}) {
         listeners.set(name, next.filter((entry) => entry !== fn));
       };
     },
+    emit: (name, ...args) => { emitted.push([name, ...args]); },
     get: (name) => (name === 'sessionController' ? controller : undefined),
   };
   const state = new ListState(ctx);
@@ -187,7 +189,7 @@ function listHarness(ListState, { keepColdRows = false } = {}) {
   const controller = { listState: state };
   ctx.sessions = { list: () => state.live || [] };
   const installed = installListAccel(ctx);
-  return { ctx, state, controller, listeners, cleanups, installed };
+  return { ctx, state, controller, listeners, cleanups, installed, emitted };
 }
 
 // A failed first scan must keep the original error contract, not return [].
@@ -254,11 +256,12 @@ dirty.cleanups.forEach((cleanup) => cleanup());
   // A fresh base class: the marker lives on each patched prototype, and an
   // inherited one would route this harness through an earlier closure.
   class ColdOnly {
-    constructor(ctx) { this.ctx = ctx; this.scans = 0; this.live = []; }
+    constructor(ctx) { this.ctx = ctx; this.scans = 0; this.live = []; this.extra = []; this.drop = new Set(); }
     summaryFor(session) { return { sessionId: session.id, updatedAt: session.updatedAt }; }
     async list() {
       this.scans += 1;
-      return [{ sessionId: 'a', updatedAt: 1 }, { sessionId: 'b', updatedAt: 2 }];
+      return [{ sessionId: 'a', updatedAt: 1 }, { sessionId: 'b', updatedAt: 2 }, ...this.extra]
+        .filter((row) => !this.drop.has(row.sessionId));
     }
   }
   const first = listHarness(ColdOnly);
@@ -270,11 +273,25 @@ dirty.cleanups.forEach((cleanup) => cleanup());
 
   const scansBefore = first.state.scans;
   const second = listHarness(ColdOnly, { keepColdRows: true });
+  second.state.extra = [{ sessionId: 'c', updatedAt: 3 }];
+  second.state.drop = new Set(['b']);
   const restored = await second.state.list();
   assert.equal(second.state.scans, 0, 'restored rows answer before any scan starts');
   assert.deepEqual(restored.map((row) => row.sessionId), warmRows.map((row) => row.sessionId));
+  assert.equal(second.emitted.length, 0, 'restored cache announces nothing before the scan');
   await new Promise((resolve) => setTimeout(resolve, 4300));
   assert.equal(second.state.scans, 1, 'one deferred scan revalidates the restored rows');
+  assert.deepEqual(
+    second.emitted.filter(([name]) => name === 'api-session/added').map(([, row]) => row.sessionId),
+    ['c'],
+    'a Session missing from the restored cache is announced after the scan',
+  );
+  assert.deepEqual(
+    second.emitted.filter(([name]) => name === 'api-session/removed').map(([, id]) => id),
+    ['b'],
+    'a Session deleted from the restored cache is removed after the scan',
+  );
+  assert.deepEqual((await second.state.list()).map((row) => row.sessionId), ['a', 'c']);
   assert.ok(scansBefore >= 1);
   second.cleanups.forEach((cleanup) => cleanup());
 }

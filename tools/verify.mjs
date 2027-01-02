@@ -569,22 +569,22 @@ await test('Host-owned composer placeholder is never rewritten (React slot ancho
   // removed that span, and the next composer commit threw removeChild
   // NotFoundError, freezing the slot error boundary and unmounting the whole
   // composer (input + STOP) until reload. Copy goes through an attribute and CSS.
-  const write = source.slice(source.indexOf("card.querySelector('[data-composer-placeholder]')"),
-    source.indexOf("card.querySelector('[data-composer-placeholder]')") + 900);
+  const write = source.slice(source.indexOf("const placeholder = card.querySelector('[data-composer-placeholder], '"),
+    source.indexOf("const placeholder = card.querySelector('[data-composer-placeholder], '") + 900);
   assert.doesNotMatch(write, /placeholder\.(textContent|innerHTML|append|appendChild|replaceChildren)/);
   assert.match(write, /setAttrIf\(placeholder, 'data-fairy-ph', placeholderText\)/);
   // The container hides every child (element span or bare text node) and
   // ::before opts itself back in. A universal `> *` rightmost selector would
   // be tested against every element on the page; visibility inherits, so the
   // parent carries it instead.
-  assert.match(css, /\[data-composer-placeholder\] \{\s*visibility: hidden !important;/);
-  assert.match(css, /\[data-composer-placeholder\]::before \{\s*visibility: visible;[^}]*content: attr\(data-fairy-ph\)/);
+  assert.match(css, /:is\(\[data-composer-placeholder\], \.GRgSLq_placeholder\) \{\s*visibility: hidden !important;/);
+  assert.match(css, /:is\(\[data-composer-placeholder\], \.GRgSLq_placeholder\)::before \{\s*visibility: visible;[^}]*content: attr\(data-fairy-ph\)/);
   // The host writes its native copy as a bare text node when no slot injector
   // exists (new-chat hero / plain composer). Hiding the container covers that
   // text node too, while ::before keeps its own explicit colour. Without this
   // the two strings overlap pixel-for-pixel.
-  assert.match(css, /\[data-composer-placeholder\] \{[^}]*color: transparent !important;/);
-  assert.match(css, /\[data-composer-placeholder\]::before \{[^}]*color: var\(--fairy-text-3\);/);
+  assert.match(css, /:is\(\[data-composer-placeholder\], \.GRgSLq_placeholder\) \{[^}]*color: transparent !important;/);
+  assert.match(css, /:is\(\[data-composer-placeholder\], \.GRgSLq_placeholder\)::before \{[^}]*color: var\(--fairy-text-3\);/);
 });
 await test('Session-manager page retries inside its own fiber, never freezes the host slot', () => {
   // The host SlotErrorBoundary locks {failed:true} on the first thrown render

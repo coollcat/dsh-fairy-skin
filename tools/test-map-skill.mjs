@@ -29,7 +29,8 @@ const scope = {
     },
   },
   systemPrompt: {
-    getSectionOrder: (name) => (name === 'STRUCTURED_OUTPUT' ? 9900 : 0),
+    // DSH 0.4.1 dropped STRUCTURED_OUTPUT, so the lookup yields undefined.
+    getSectionOrder: () => undefined,
     section(section) { sections.push(section); return () => {}; },
   },
   effect(fn, label) {
@@ -112,7 +113,11 @@ const mapSection = sections.find((section) => section.name === 'fairy:map-guidan
 const genuiSection = sections.find((section) => section.name === 'fairy:genui-guidance');
 assert.ok(mapSection, 'map reminder registered');
 assert.ok(genuiSection, 'GenUI reminder registered');
-assert.equal(mapSection.order, 9900);
+// DSH 0.4.1 returns undefined for STRUCTURED_OUTPUT; the bridge falls back to
+// the finite slot before output-spec (10150).
+assert.ok(Number.isFinite(mapSection.order), 'map reminder has a finite order');
+assert.ok(Number.isFinite(genuiSection.order), 'GenUI reminder has a finite order');
+assert.equal(mapSection.order, 10140);
 assert.match(mapSection.text(), /skill/);
 assert.match(mapSection.text(), /fairy-map/);
 assert.match(mapSection.text(), /fairy_map_\*/);

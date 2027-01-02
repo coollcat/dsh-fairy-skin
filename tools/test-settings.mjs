@@ -90,6 +90,13 @@ assert.equal(res.status, 200, 'same-origin fetch from tunnel origin accepted');
 res = await call('POST', JSON.stringify({ eye: true }), { origin: 'http://127.0.0.1:3080' });
 assert.equal(res.status, 200, 'same-origin write accepted');
 
+// Web behind a reverse proxy: Host is the public authority, while getOrigin()
+// still reports the loopback listener. Older browsers may omit Sec-Fetch-Site.
+res = await call('POST', JSON.stringify({ eye: true }), { origin: 'https://gui.example-tunnel.net', host: 'gui.example-tunnel.net' });
+assert.equal(res.status, 200, 'public Host matching Origin is accepted without fetch metadata');
+res = await call('POST', JSON.stringify({ eye: true }), { origin: 'https://evil.example', host: 'gui.example-tunnel.net' });
+assert.equal(res.status, 403, 'foreign Origin with the public Host is still rejected');
+
 // malformed body
 res = await call('POST', '{not json');
 assert.equal(res.status, 400);

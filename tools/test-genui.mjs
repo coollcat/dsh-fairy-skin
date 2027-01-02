@@ -58,7 +58,8 @@ const baseScope = {
     },
   },
   systemPrompt: {
-    getSectionOrder: (name) => (name === 'STRUCTURED_OUTPUT' ? 9900 : 0),
+    // DSH 0.4.1 dropped STRUCTURED_OUTPUT, so the lookup yields undefined.
+    getSectionOrder: () => undefined,
     section(section) {
       sections.push(section);
       return () => {
@@ -84,6 +85,9 @@ assert.ok(customSkills.get('genui-full').content.includes('## 组件词汇'));
 assert.ok(customSkills.get('genui-full').content.includes('scene3d'));
 for (const name of ['genui:fence', 'genui:reference', 'fairy:genui-guidance', 'fairy:map-guidance']) {
   assert.ok(sections.some((section) => section.name === name), `${name} registered`);
+}
+for (const section of sections) {
+  assert.ok(Number.isFinite(section.order), `${section.name} has a finite order when STRUCTURED_OUTPUT is absent`);
 }
 const genuiGuidance = sections.find((section) => section.name === 'fairy:genui-guidance').text();
 assert.match(genuiGuidance, /svg\/html/);

@@ -216,7 +216,9 @@
         const project = String(name || '').trim();
         if (!project || seen.has(project)) return;
         seen.add(project);
-        rows.push({ project, title: extra.title || project, path: extra.path || '', id: extra.id || '' });
+        const folders = Array.isArray(extra.folders) ? extra.folders.filter((folder) => typeof folder === 'string' && folder) : [];
+        if (!folders.length && extra.path) folders.push(extra.path);
+        rows.push({ project, title: extra.title || project, path: extra.path || folders[0] || '', folders, id: extra.id || '' });
       };
       for (const item of (data && data.workspaces) || []) add(item.project || fairyPathBasename(item.path), item);
       for (const item of (data && data.projectsInfo) || []) add(item.project, item);
@@ -337,6 +339,11 @@
       const titleId = React.useId();
       const today = props.today || fairyTodayKey();
       const selected = projects.find((item) => item.project === project) || null;
+      const selectedFolders = selected && Array.isArray(selected.folders) ? selected.folders : [];
+      const selectedPathText = selectedFolders.length > 1
+        ? selectedFolders.length + ' 个目录 · ' + (selected.path || selectedFolders[0])
+        : (selected?.path || selectedFolders[0] || '');
+      const selectedPathTitle = selectedFolders.length ? selectedFolders.join('\n') : (selected?.path || '');
       const rawLines = text.split('\n');
       const lines = rawLines.map((line) => line.trim()).filter(Boolean);
       const chars = lines.reduce((sum, line) => sum + line.length, 0);
@@ -460,8 +467,8 @@
               h('select', { 'aria-label': '待办归属工作区', value: project, onChange: (event) => { setProject(event.target.value); setError(''); } },
                 projects.length ? projects.map((item) => h('option', {
                   key: item.project, value: item.project,
-                }, item.title && item.title !== item.project ? item.title + ' · ' + item.project : item.project)) : h('option', { value: '' }, '暂无工作区')),
-              h('span', { className: 'fairy-todo-path', title: selected?.path || '' }, selected?.path || (projects.length ? '请选择工作区' : '请先在 DSH 中添加工作区')))
+                }, item.title || item.project)) : h('option', { value: '' }, '暂无工作区')),
+              h('span', { className: 'fairy-todo-path', title: selectedPathTitle || '' }, selectedPathText || (projects.length ? '请选择工作区' : '请先在 DSH 中添加工作区')))
               : null,
             h('label', { className: 'fairy-todo-field' },
               h('span', { className: 'fairy-todo-label' }, '待办内容'),
@@ -741,6 +748,15 @@
         const composerObserver = typeof ResizeObserver === 'function' && composerNode
           ? new ResizeObserver(schedule) : null;
         if (composerObserver) composerObserver.observe(composerNode);
+        // Opening the overlay right panel or crossing the compact threshold
+        // changes the grid from two columns to one without resizing the board
+        // itself; otherwise the inline caps from the old layout would remain.
+        const compactObserver = typeof MutationObserver === 'function'
+          ? new MutationObserver(schedule) : null;
+        if (compactObserver) compactObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['data-fairy-compact'],
+        });
         window.addEventListener('resize', schedule);
         return () => {
           if (frame) window.cancelAnimationFrame(frame);
@@ -748,6 +764,7 @@
           window.clearTimeout(settleB);
           if (observer) observer.disconnect();
           if (composerObserver) composerObserver.disconnect();
+          if (compactObserver) compactObserver.disconnect();
           window.removeEventListener('resize', schedule);
         };
       }, [data]);
@@ -771,8 +788,12 @@
       const project = stored || ((data && data.projects && data.projects[0]) || '');
       const infoByProject = new Map(((data && data.projectsInfo) || []).map((item) => [item.project, item]));
       const projectOptions = fairyTodoProjects(data);
-      const projectsInfo = projectOptions.map((item) => infoByProject.get(item.project) || {
-        project: item.project, percent: 0, sessions: 0, todosDone: 0, todosTotal: 0, parts: null,
+      const projectsInfo = projectOptions.map((item) => {
+        const info = infoByProject.get(item.project) || {
+          project: item.project, percent: 0, sessions: 0, todosDone: 0, todosTotal: 0, parts: null,
+        };
+        const folders = Array.isArray(info.folders) && info.folders.length ? info.folders : item.folders;
+        return { ...info, title: info.title || item.title, path: info.path || item.path, folders: folders || [] };
       });
       const sessionsOf = (name) => ((data && data.sessions) || []).filter((row) => row.project === name);
       const todosOf = (name) => fairyProjectTodos(data, name);
@@ -990,7 +1011,9 @@
         h('div', { className: 'fairy-home-sessions', role: 'region', 'aria-label': '会话任务列表' },
           sessionGroups.map((group) => h('div', { key: group.info.project, className: 'fairy-home-wsgroup' },
             h('div', { className: 'fairy-home-wshead' },
-              h('b', null, group.info.project),
+              h('b', null,
+                (group.info.title && group.info.title !== group.info.project ? group.info.title : group.info.project)
+                + (Array.isArray(group.info.folders) && group.info.folders.length > 1 ? ' · ' + group.info.folders.length + ' 目录' : '')),
               // The workspace number only describes rows that are actually on
               // the board; without a measured tree it says so instead of 0%.
               // A pre-restart host sends no `treeSessions`: fall back to the

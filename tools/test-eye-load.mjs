@@ -92,7 +92,8 @@ const seedBlock = between(shell, '    const readHostSettingsSeed = () => {', '  
 const readFairySeed = between(shell, '    const readFairySettings = () => {', '    // The head script carries');
 const mergeCode = [
   "const SETTINGS_KEY = 'dsh-fairy-settings';",
-  "const DEFAULT_SETTINGS = { enabled: true, motion: 'auto', eye: true, hiddenPlugins: [] };",
+  "const WIDTH_DEFAULT_MIGRATION_KEY = 'dsh-fairy-width-default-v2';",
+  "const DEFAULT_SETTINGS = { enabled: true, motion: 'auto', eye: true, hiddenPlugins: [], chatWidth: 'full' };",
   "const sanitizeHidden = (rows) => (Array.isArray(rows) ? rows.filter((row) => typeof row === 'string') : []);",
   readFairySeed,
   seedBlock,
@@ -100,7 +101,7 @@ const mergeCode = [
 ].join('\n');
 const seedMemory = new Map([['dsh-fairy-settings', JSON.stringify({ motion: 'low', eye: false, legacy: true })]]);
 const seedWindow = {
-  __fairySettingsSeed: { motion: 'full', eye: false, hiddenPlugins: ['a', 7], unknown: 'drop' },
+  __fairySettingsSeed: { motion: 'full', eye: false, hiddenPlugins: ['a', 7], chatWidth: 'custom', chatWidthPx: 1060, passiveSessionOpen: false, unknown: 'drop' },
   localStorage: { getItem: (key) => seedMemory.get(key) ?? null, setItem: (key, value) => seedMemory.set(key, String(value)) },
 };
 const seedContext = vm.createContext({ window: seedWindow, JSON, Object, Array });
@@ -108,9 +109,36 @@ vm.runInContext(mergeCode, seedContext);
 assert.equal(seedContext.result.settings.motion, 'full');
 assert.equal(seedContext.result.settings.eye, false);
 assert.deepEqual([...seedContext.result.settings.hiddenPlugins], ['a']);
+assert.equal(seedContext.result.settings.chatWidth, 'custom');
+assert.equal(seedContext.result.settings.chatWidthPx, 1060, 'custom pixel width survives the head seed');
+assert.equal(seedContext.result.settings.passiveSessionOpen, false, 'host-only passive setting survives the head seed');
 assert.ok(!Object.hasOwn(seedContext.result.settings, 'unknown'));
 assert.equal(JSON.parse(seedMemory.get('dsh-fairy-settings')).motion, 'full');
 assert.equal(Object.hasOwn(seedWindow, '__fairySettingsSeed'), false);
+// The old first-paint default (`standard`) is upgraded once in the browser
+// mirror; an explicit later standard or a local custom width is preserved.
+function mergeCachedSettings(entries) {
+  const memory = new Map(entries);
+  const win = {
+    localStorage: { getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, String(value)) },
+  };
+  const context = vm.createContext({ window: win, JSON, Object, Array });
+  vm.runInContext(mergeCode, context);
+  return { settings: context.result.settings, memory };
+}
+const migratedDefault = mergeCachedSettings([['dsh-fairy-settings', JSON.stringify({ chatWidth: 'standard', motion: 'low' })]]);
+assert.equal(migratedDefault.settings.chatWidth, 'full', 'old cached standard default upgrades to full');
+assert.equal(migratedDefault.settings.motion, 'low');
+assert.equal(migratedDefault.memory.get('dsh-fairy-width-default-v2'), '1');
+assert.equal(JSON.parse(migratedDefault.memory.get('dsh-fairy-settings')).chatWidth, 'full');
+const explicitStandard = mergeCachedSettings([
+  ['dsh-fairy-settings', JSON.stringify({ chatWidth: 'standard' })],
+  ['dsh-fairy-width-default-v2', '1'],
+]);
+assert.equal(explicitStandard.settings.chatWidth, 'standard', 'a later explicit standard choice is kept');
+const cachedCustom = mergeCachedSettings([['dsh-fairy-settings', JSON.stringify({ chatWidth: 'custom', chatWidthPx: 1060 })]]);
+assert.equal(cachedCustom.settings.chatWidth, 'custom', 'a cached custom width is never overwritten');
+assert.equal(cachedCustom.settings.chatWidthPx, 1060);
 
 // ── workspace view: seeded value and hydration echo do not rewrite the host ──
 const wsCode = between(map, '    const WORKSPACE_VIEW_KEY', '    /* __FAIRY_SESSION_MANAGER__ */');

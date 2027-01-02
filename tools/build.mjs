@@ -234,16 +234,59 @@ const fxGzKb = ((gzipSync(fxCss).length + gzipSync(fxPackJs).length) / 1024).toF
 // run inside our own factory (its `require` is ours).
 const smPath = path.join(root, 'vendor/session-manager/lib/client.js');
 let smBlock = '';
+let smClientRev = '';
 if (fs.existsSync(smPath)) {
   const sm = fs.readFileSync(smPath, 'utf8');
   const start = sm.indexOf('factory: (require) => {');
   const end = sm.lastIndexOf('return module.exports;');
   if (start < 0 || end < 0) throw new Error('session-manager client factory not found');
-  const smBody = sm.slice(sm.indexOf('\n', start) + 1, end);
+  let smBody = sm.slice(sm.indexOf('\n', start) + 1, end);
+  // DSH 0.4.1 workspaces own an environment with several directories. The
+  // pinned vendor client only indexes the main path; teach the generated copy
+  // to match sessions and search by every folder while leaving vendor/ intact.
+  const smMultiFolderPatches = [
+    [
+      '        const key = pathKey(workspace.path);\n        if (key) {\n          if (!byPath.has(key)) byPath.set(key, new Set());\n          byPath.get(key).add(workspace.id);\n        }',
+      '        const folders = Array.isArray(workspace.folders) && workspace.folders.length ? workspace.folders : [workspace.path];\n        for (const folder of folders) {\n          const key = pathKey(folder);\n          if (key) {\n            if (!byPath.has(key)) byPath.set(key, new Set());\n            byPath.get(key).add(workspace.id);\n          }\n        }',
+      'workspace folder index',
+    ],
+    [
+      '            const path = ws.path || "";\n            const matchesTitle = title.toLowerCase().includes(needle);\n            const matchesPath = path.toLowerCase().includes(needle);',
+      '            const path = ws.path || "";\n            const folders = Array.isArray(ws.folders) && ws.folders.length ? ws.folders : [path];\n            const matchesTitle = title.toLowerCase().includes(needle);\n            const matchesPath = folders.some(folder => String(folder || "").toLowerCase().includes(needle));',
+      'workspace search folders',
+    ],
+    [
+      '        const title = ws.title || ws.name || ws.id;\n        const path = ws.path || "";\n        const sessionCount = typeof ws.sessionCount === "number"',
+      '        const title = ws.title || ws.name || ws.id;\n        const path = ws.path || "";\n        const folders = Array.isArray(ws.folders) && ws.folders.length ? ws.folders : [path];\n        const folderTitle = folders.filter(Boolean).join("\\n") || title;\n        const sessionCount = typeof ws.sessionCount === "number"',
+      'workspace row folders',
+    ],
+    [
+      '            h("div", { className: "sm-rowTitle", title: path || title },',
+      '            h("div", { className: "sm-rowTitle", title: folderTitle },',
+      'workspace row title tooltip',
+    ],
+    [
+      '                t("workspace.sessions", { count: sessionCount }) +\n                " · " +\n                timeFormatted',
+      '                t("workspace.sessions", { count: sessionCount }) +\n                (folders.length > 1 ? " · " + folders.length + " 个目录" : "") +\n                " · " +\n                timeFormatted',
+      'workspace row folder count',
+    ],
+    [
+      '                      workspaces.map(workspace => h("option", { key: workspace.id, value: workspaceValue(workspace.id), title: workspace.path || workspace.id }, workspace.title || workspace.name || workspace.id))',
+      '                      workspaces.map(workspace => {\n                        const folders = Array.isArray(workspace.folders) && workspace.folders.length ? workspace.folders : [workspace.path || workspace.id];\n                        return h("option", { key: workspace.id, value: workspaceValue(workspace.id), title: folders.join("\\n") }, workspace.title || workspace.name || workspace.id);\n                      })',
+      'workspace option tooltip folders',
+    ],
+  ];
+  for (const [oldText, newText, label] of smMultiFolderPatches) {
+    if (smBody.split(oldText).length - 1 !== 1) {
+      throw new Error(`session-manager client patch target changed (${label})`);
+    }
+    smBody = smBody.replace(oldText, newText);
+  }
   smBlock = 'lazy';
   const factory = `window.__fairySessionManagerFactory = (require) => {\n  var module = { exports: {} };\n  var exports = module.exports;\n${smBody}\n  return module.exports;\n};\n`;
   fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
   fs.writeFileSync(path.join(root, 'lib/session-manager-client.js'), factory);
+  smClientRev = createHash('sha256').update(factory).digest('hex').slice(0, 12);
 }
 if (!smBlock) throw new Error('vendor/session-manager/lib/client.js missing');
 body = body.replace('/* __FAIRY_SESSION_MANAGER__ */', '/* session manager client is served from /fairy-skin/session-manager-client.js */');
@@ -267,13 +310,16 @@ body = body.replace(/__FAIRY_FX_JS_REV__/g, fxJsRev);
 if (!body.includes('__FAIRY_FX_GZ_KB__')) throw new Error('fx gzip size placeholder missing in client parts');
 body = body.replace(/__FAIRY_FX_GZ_KB__/g, fxGzKb);
 // The client's session-manager asset query must track the vendored bundle it
-// actually ships. Inject from UPSTREAM.json so vendor / client fetch / host
-// import rev share one identity; a stale hardcoded ?v= used to cache an old
-// manager forever behind immutable headers.
+// actually ships. Inject the upstream version plus a hash of the generated
+// factory: custom Fairy patches and rebuilds change the bytes without
+// necessarily bumping UPSTREAM.json, and the Host serves this asset with
+// immutable one-year caching. A version-only query would strand Web browsers
+// on an old manager after a server update.
 if (!body.includes('__FAIRY_SM_VERSION__')) throw new Error('session-manager version placeholder missing in client parts');
 const smVersion = String(smUpstream.version || '').trim();
 if (!smVersion) throw new Error('UPSTREAM.json has no version for the vendored session manager');
-body = body.replace(/__FAIRY_SM_VERSION__/g, smVersion);
+if (!smClientRev) throw new Error('session-manager client hash was not computed');
+body = body.replace(/__FAIRY_SM_VERSION__/g, smVersion + '-' + smClientRev);
 
 // The DSH web client serves each plugin's `exports["./client"]` as a
 // ModuleLoader bundle: executing it only registers a factory; module side
@@ -356,6 +402,12 @@ const hostRenderVisibleOld = 'const skillSchemaVisible = schemas.some((tool) => 
 const hostRenderVisibleNew = hostRenderVisibleOld + '\n\t\tconst renderUiSchemaVisible = schemas.some((tool) => tool.name === "render_ui");';
 const hostRenderRefOld = 'const referenceText = !(config?.fenceSection !== false || renderUiToolEnabled && schemas.some((tool) => tool.name === "render_ui")) ? "" : skillAvailable ? referenceUpdate : GENUI_QUICK_REFERENCE;';
 const hostRenderRefNew = 'const referenceText = !(config?.fenceSection !== false || renderUiToolEnabled && renderUiSchemaVisible) ? "" : skillAvailable ? referenceUpdate : GENUI_QUICK_REFERENCE;';
+// PTC roots expose their tools only inside `run_code`; `tools:sdk` then lists
+// each SDK binding as `tools.<name>: (...)`. Detect the skill loader there too
+// so the fence keeps its MUST-load instruction instead of the fallback
+// quick-reference path (and the skill vocabulary is not duplicated).
+const hostPtcSkillOld = 'const toolVisible = isSkillLoader(scopedTool) && skillSchemaVisible && (sdkSection === void 0 || sdkSection.text.includes("skill"));';
+const hostPtcSkillNew = 'const sdkSkillVisible = sdkSection !== void 0 && /tools\\.skill\\s*:/.test(sdkSection.text);\n\t\tconst toolVisible = (isSkillLoader(scopedTool) && skillSchemaVisible && (sdkSection === void 0 || sdkSection.text.includes("skill"))) || sdkSkillVisible;';
 let genuiHost = genuiHostSource;
 for (const [oldText, newText, label] of [
   [hostImageSchemaOld, hostImageSchemaNew, 'schema'],
@@ -372,12 +424,23 @@ for (const [oldText, newText, label] of [
   [hostValidateDescriptionOld, hostValidateDescriptionNew, 'validate_dsh_ui description trim'],
   [hostRenderVisibleOld, hostRenderVisibleNew, 'assemble tool scan reuse'],
   [hostRenderRefOld, hostRenderRefNew, 'assemble render_ui visibility'],
+  [hostPtcSkillOld, hostPtcSkillNew, 'PTC skill visibility'],
 ]) {
   if (genuiHost.split(oldText).length - 1 !== 1) {
     failBuild([`[build] GenUI host image patch target changed (${label}); update the asserted patch before shipping.`]);
   }
   genuiHost = genuiHost.replace(oldText, newText);
 }
+// DSH 0.4.1 removed the STRUCTURED_OUTPUT section-order key. getSectionOrder()
+// then returns undefined and systemPrompt.section() throws, which used to abort
+// the whole GenUI host install (no sections, tools or skill). Keep the upstream
+// name when present and fall back to a finite slot just before output-spec.
+const hostSectionOrderOld = 'getSectionOrder("STRUCTURED_OUTPUT")';
+const hostSectionOrderFallback = 'getSectionOrder("STRUCTURED_OUTPUT") ?? 10140';
+if (genuiHost.split(hostSectionOrderOld).length - 1 !== 3) {
+  failBuild(['[build] GenUI section-order anchor changed; update the asserted DSH 0.4.1 fallback patch.']);
+}
+genuiHost = genuiHost.split(hostSectionOrderOld).join(hostSectionOrderFallback);
 // The fence section is the only GenUI instruction the model sees before it
 // loads the skill. Keep it to the trigger, the exact load call and the hard
 // constraints; component vocabulary, fields and examples live in the skill.

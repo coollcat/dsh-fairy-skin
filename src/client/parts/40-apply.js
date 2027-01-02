@@ -1188,8 +1188,10 @@
         return true;
       };
       const LABELS = {
-        'Standard mode': '标准模式',
-        'PTC mode': 'PTC 模式',
+        'Standard mode': '传统模式',
+        'Legacy mode': '传统模式',
+        'Agent mode': '智能体模式',
+        'PTC mode': '智能体模式',
         'Chat mode': '聊天模式',
         'Creator mode': '创造模式',
         'Minimal mode': '极简模式',
@@ -1208,7 +1210,9 @@
       // The agentPreset projection carries only the preset id; DSH's roster
       // names live in its own client. Cover the built-ins and let a custom
       // preset fall back to its id when no chip or header label is on screen.
-      const PRESET_NAMES = { standard: '标准模式', ptc: 'PTC 模式', chat: '聊天模式', cordis: '创造模式', minimal: '极简模式' };
+      // DSH 0.4.x renamed the built-in labels: ptc is now Agent mode (智能体模式) and
+      // standard is the legacy mode (传统模式). Keep the ids from the projection.
+      const PRESET_NAMES = { standard: '传统模式', ptc: '智能体模式', chat: '聊天模式', cordis: '创造模式', minimal: '极简模式' };
       // Native menu anchoring — one path for all three host menus.
       // The host positions its workspace / permission portals with CSS anchor
       // positioning: the portal carries a `position-anchor` pointing at a hidden
@@ -1370,12 +1374,21 @@
         return true;
       };
       const openModeMenu = (anchor) => {
-        // The preset seat is transient: the hero chip on the new-task screen,
-        // the composer chip only while a started Session's preset can still
-        // change. Prefer the composer's own seat; the hero chip can be clipped
-        // at phone widths while its menu still opens anchored to the chip.
+        // DSH 0.4.1 moved the preset picker into the conversation header. The
+        // old composer/hero seat no longer exists, so prefer the visible header
+        // preset trigger and keep the legacy seats as a fallback for old hosts.
+        const header = [...document.querySelectorAll('[data-slot="conversation.header"]')]
+          .find((node) => !node.closest('[data-sidebar-chat]'))
+          || document.querySelector('[data-slot="conversation.header"]');
+        const headerTrigger = header?.querySelector(
+          '[data-slot="conversation.session.header.actions"] [data-plugin="@deepseek-ai/dsh-client-ui-agent-preset"] .dscfja_label, ' +
+          '[data-slot="conversation.session.header.actions"] .dscfja_label',
+        ) || null;
         const seats = [...document.querySelectorAll(hostSelector('m2hUqa_seat'))];
-        const trigger = seats.find((node) => node.closest('[data-fairy-composer]')) || seats[0] || null;
+        const trigger = headerTrigger
+          || seats.find((node) => node.closest('[data-fairy-composer]'))
+          || seats[0]
+          || null;
         if (!trigger) return false;
         openNativeMenu(anchor, trigger, () => trigger.click());
         return true;
@@ -2519,39 +2532,47 @@
         heroEyeFrame = window.requestAnimationFrame(flushHeroEye);
       };
       let chatWidthObserver = null;
-      let chatWidthObservedBody = null;
+      let chatWidthPanelObserver = null;
+      let chatWidthAsideObserver = null;
       let chatWidthColumn = null;
       let chatWidthBody = null;
+      let chatWidthObservedBody = null;
+      let chatWidthObservedAside = null;
       let widthDragging = false;
       let applyPreferredChatWidth = null;
       const CHAT_WIDTH_PRESETS = { standard: 880, wide: 1080, full: 0 };
-      const CHAT_WIDTH_MIN = 320;
-      // The host keeps this much horizontal room for its own width handles and
-      // their safe edge zones (CONTENT_EDGE_BUDGET in ConversationWidthControls).
-      // Fairy's grips live in the same gutter, so a dialog with less room than
-      // that is already as wide as its pane: dragging has nowhere to go and the
-      // grips would sit on the edge. Phones hide them outright; PC and tablet
-      // follow once the two sides run out.
+      const CHAT_WIDTH_MIN = 360;
+      const CHAT_PANEL_GAP = 16;
       const CHAT_GRIP_EDGE_BUDGET = 176;
+      const CHAT_WIDTH_CUSTOM_MAX = 2400;
+      // The Host's SessionPanel dock probe reserves clear 40 + edge 8 +
+      // minimum panel 300 + composer clearance 16 + spare 16 = 380px before
+      // it lets the panel dock. One extra pixel absorbs DOM rounding.
+      const CHAT_DOCK_RESERVE = 380;
       const HOST_WIDTH_PREF_KEY = 'dsh.conversation.contentWidth';
-      const chatWidthRoom = () => {
-        if (!chatWidthColumn?.isConnected || !chatWidthBody?.isConnected) return 0;
-        return Math.max(0, Math.round(chatWidthBody.clientWidth - chatWidthColumn.getBoundingClientRect().width));
+
+      const isEmbeddedConversation = (node) => {
+        if (!node || !node.closest) return false;
+        if (node.closest('[data-sidebar-chat]')) return true;
+        const body = node.closest('[data-conversation-content]');
+        return body?.getAttribute('data-conversation-variant') === 'embedded';
       };
-      // A width grip only makes sense where the column has spare room to drag
-      // into: never on touch, in the compact phone layout, on a narrow window,
-      // or when both sides are already tight. CSS hides the grips too, but the
-      // DOM gate also removes stale grips from retained columns and handles
-      // browsers whose media features change after a trackpad/keyboard is
-      // attached.
+      /** Grips need the host's 176px horizontal edge budget and no compact layout. */
       const chatWidthGripsAllowed = () => {
-        if (ROOT.hasAttribute('data-fairy-compact')) return false;
         if (window.innerWidth <= 600) return false;
         if (coarsePointer() || noHoverPointer()) return false;
-        // Keep the grips while dragging even past the budget, so the handle
-        // cannot vanish under the pointer mid-gesture; the next pass decides.
-        if (!widthDragging && chatWidthRoom() < CHAT_GRIP_EDGE_BUDGET) return false;
-        return true;
+        // Keep the dragged grip until pointer release, even if the pointer
+        // temporarily pushes the column to the edge and the budget reaches 0.
+        if (widthDragging) return true;
+        if (ROOT.hasAttribute('data-fairy-compact')) return false;
+        const col = chatWidthColumn;
+        const body = chatWidthBody;
+        if (!col || !body || !col.isConnected || !body.isConnected) return false;
+        const columnWidth = col.getBoundingClientRect().width;
+        const bodyWidth = body.clientWidth;
+        if (!Number.isFinite(columnWidth) || columnWidth <= 0) return false;
+        if (!Number.isFinite(bodyWidth) || bodyWidth <= 0) return false;
+        return bodyWidth - columnWidth >= CHAT_GRIP_EDGE_BUDGET;
       };
       const dropChatGrips = () => {
         widthDragging = false;
@@ -2560,34 +2581,40 @@
         }
       };
       const clearWidthOverride = (body, col) => {
+        widthDragging = false;
         if (body?.hasAttribute('data-fairy-chat-width')) body.removeAttribute('data-fairy-chat-width');
         if (body?.style.getPropertyValue('--fairy-chat-width')) body.style.removeProperty('--fairy-chat-width');
         if (col) {
           delete col.dataset.fairyIntendedW;
-          // Width used to be written directly on the message column. Clear
-          // those legacy inline declarations so the host token is the only
-          // width writer after an HMR/reload from an older bundle.
           if (col.style.width) col.style.removeProperty('width');
           if (col.style.maxWidth) col.style.removeProperty('max-width');
+          const scrollBody = col.closest('[data-conversation-scroll]');
+          if (scrollBody?.style.getPropertyValue('--dsh-chat-end-inset')) {
+            scrollBody.style.removeProperty('--dsh-chat-end-inset');
+          }
         }
       };
       const forgetHostWidthPreference = () => {
-        // Fairy persists width in its cross-device host setting. The native
-        // handle's per-browser key must not reintroduce a second preference.
         try { window.localStorage.removeItem(HOST_WIDTH_PREF_KEY); } catch (error) { /* ignore */ }
       };
-      // The subagent page (and every other right-Sidebar chat) is an embedded
-      // Conversation occurrence: `data-sidebar-chat` marks the tab body and the
-      // Conversation publishes variant="embedded" on its own content element.
-      // Neither a width column nor the compact probe may read one, or a centre
-      // without a Conversation would let the sidebar's narrower frame decide
-      // the main layout and take the width grips.
-      const isEmbeddedConversation = (node) => {
-        if (!node || !node.closest) return false;
-        if (node.closest('[data-sidebar-chat]')) return true;
-        const body = node.closest('[data-conversation-content]');
-        return body?.getAttribute('data-conversation-variant') === 'embedded';
-      };
+
+      /**
+       * Width controller (DSH 0.4.x).
+       *
+       * The host has three different centering rules driven by the current
+       * content width and the docked session panel; changing width across the
+       * thresholds makes the column jump and the transcript flicker. Fairy
+       * replaces that with one fixed frame per panel layout:
+       *
+       *   frame = the body area left of any visible docked session panel
+       *   inset = constant for the panel geometry, never derived from width
+       *   column = centered inside that frame for every width
+       *
+       * Dragging converts the pointer's edge position through the frame center
+       * (width = 2 * distance from center), so both sides stay symmetric and the
+       * grabbed edge follows the pointer. The inset/column width are written
+       * atomically from the measured frame; no host thresholds participate.
+       */
       const ensureChatResizer = () => {
         const visible = (node) => {
           if (!node?.isConnected) return false;
@@ -2603,12 +2630,6 @@
             && style.visibility !== 'hidden' && style.display !== 'none';
         };
         const allColumns = [...document.querySelectorAll(hostSelector('V4vHZW_column'))];
-        // The subagent page and other sidebar chats are embedded conversation
-        // occurrences: the Host sizes them from their own frame, keeps their
-        // send control and menus native, and Fairy must not claim their column
-        // either. Otherwise a centre without a conversation (Fairy page, hero)
-        // leaves the embedded column as the only candidate, and the running
-        // width state plus its grips would land inside the sidebar chat.
         const columns = allColumns.filter((node) => visible(node) && !isEmbeddedConversation(node));
         const sessionId = activeSessionId();
         const card = composerCardNode();
@@ -2617,8 +2638,12 @@
           || columns[0]
           || null;
         if (!col) {
+          chatWidthObserver?.disconnect(); chatWidthObserver = null;
+          chatWidthPanelObserver?.disconnect(); chatWidthPanelObserver = null;
+          chatWidthAsideObserver?.disconnect(); chatWidthAsideObserver = null;
+          chatWidthObservedBody = null;
+          chatWidthObservedAside = null;
           if (chatWidthColumn) {
-            chatWidthObserver?.disconnect(); chatWidthObserver = null;
             clearWidthOverride(chatWidthBody, chatWidthColumn);
             chatWidthColumn.querySelectorAll('.fairy-chat-resizer').forEach((node) => node.remove());
             chatWidthColumn.removeAttribute('data-fairy-chat-column');
@@ -2627,8 +2652,6 @@
           dropChatGrips();
           return;
         }
-        // Retained/hidden conversations can keep extra columns mounted. Only
-        // the active visible column may own width state or grips.
         for (const other of allColumns) {
           if (other === col) continue;
           other.querySelectorAll('.fairy-chat-resizer').forEach((node) => node.remove());
@@ -2638,30 +2661,109 @@
           const otherBody = other.closest('[data-conversation-content]');
           if (otherBody?.hasAttribute('data-fairy-chat-width')) clearWidthOverride(otherBody, other);
         }
+        const body = col.closest('[data-conversation-content]');
+        if (!body) return;
         if (chatWidthColumn !== col) {
           chatWidthObserver?.disconnect(); chatWidthObserver = null;
+          chatWidthPanelObserver?.disconnect(); chatWidthPanelObserver = null;
+          chatWidthAsideObserver?.disconnect(); chatWidthAsideObserver = null;
+          chatWidthObservedBody = null;
+          chatWidthObservedAside = null;
           if (chatWidthColumn) {
             clearWidthOverride(chatWidthBody, chatWidthColumn);
             chatWidthColumn.querySelectorAll('.fairy-chat-resizer').forEach((node) => node.remove());
             chatWidthColumn.removeAttribute('data-fairy-chat-column');
           }
           chatWidthColumn = col;
-          chatWidthBody = col.closest('[data-conversation-content]');
-          delete col.dataset.fairyWidthInit;
+          chatWidthBody = body;
           delete col.dataset.fairyIntendedW;
         }
-        setAttrIf(col, 'data-fairy-chat-column', '');
-        // Column replacement is already a structural event for the shell
-        // observer (shellBoundaries includes V4vHZW_column), which queues
-        // syncComposerStructure -> ensureChatResizer. A second subtree observer
-        // here walked every streamed node for a duplicate answer.
-        const body = col.closest('[data-conversation-content]');
-        if (!body) return;
+        chatWidthColumn = col;
         chatWidthBody = body;
-        const availableWidth = () => Math.max(0, Math.round(body.clientWidth - 32));
+        setAttrIf(col, 'data-fairy-chat-column', '');
+
+        const scrollBody = col.closest('[data-conversation-scroll]') || body.querySelector('[data-conversation-scroll]');
+        const px = (value) => {
+          const parsed = Number.parseFloat(value);
+          return Number.isFinite(parsed) ? parsed : 0;
+        };
+        const visibleDockedPanels = () => {
+          const list = [];
+          for (const panel of body.querySelectorAll('[data-session-panel="docked"]')) {
+            if (!panel.isConnected) continue;
+            const rect = panel.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            const style = window.getComputedStyle(panel);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            list.push(panel);
+          }
+          return list;
+        };
+        const frameMetrics = () => {
+          // Measure the real scrollport, not the outer conversation body: the
+          // latter still includes the vertical scrollbar, which overestimated
+          // every width and compact threshold by its gutter.
+          const scrollEl = col.parentElement;
+          const viewport = scrollBody || scrollEl || body;
+          const viewportRect = viewport.getBoundingClientRect();
+          const viewportStyle = window.getComputedStyle(viewport);
+          const padLeft = px(viewportStyle.paddingLeft);
+          const borderLeft = px(viewportStyle.borderLeftWidth);
+          const borderRight = px(viewportStyle.borderRightWidth);
+          const viewportWidth = Math.max(0, viewport.clientWidth - borderLeft - borderRight);
+          const frameLeft = viewportRect.left + borderLeft + padLeft;
+          // clientWidth includes padding. The frame is the content area left
+          // after the left padding; the dynamic end inset is subtracted below
+          // and is written as padding-inline-end on the same scrollport.
+          const contentBase = Math.max(0, viewportWidth - padLeft);
+          let panelLeft = null;
+          for (const panel of visibleDockedPanels()) {
+            const left = panel.getBoundingClientRect().left;
+            if (panelLeft === null || left < panelLeft) panelLeft = left;
+          }
+          let reservePanel = false;
+          let panelRightBound = null;
+          if (panelLeft !== null) {
+            panelRightBound = Math.max(frameLeft, panelLeft - CHAT_PANEL_GAP);
+            const paneMax = Math.max(0, Math.floor(panelRightBound - frameLeft));
+            // If the docked panel leaves less than a usable transcript, let it
+            // overlay the conversation instead of crushing the column.
+            reservePanel = paneMax >= CHAT_WIDTH_MIN;
+          }
+          const inset = reservePanel
+            ? Math.max(0, Math.round(contentBase - Math.max(0, panelRightBound - frameLeft)))
+            : 0;
+          const contentWidth = Math.max(0, contentBase - inset);
+          const maxWidth = Math.max(0, Math.floor(contentWidth));
+          const center = frameLeft + contentWidth / 2;
+          return { inset, maxWidth, center, viewportWidth };
+        };
+        const syncStableFrame = () => {
+          const metrics = frameMetrics();
+          if (scrollBody) {
+            const wanted = metrics.inset + 'px';
+            if (scrollBody.style.getPropertyValue('--dsh-chat-end-inset') !== wanted) {
+              scrollBody.style.setProperty('--dsh-chat-end-inset', wanted);
+            }
+          }
+          return metrics;
+        };
         const savedWidth = () => {
           const stored = Number(fairySettings.chatWidthPx);
           return Number.isFinite(stored) && stored > 0 ? stored : null;
+        };
+        const availableWidth = () => Math.max(0, frameMetrics().maxWidth);
+        const panelWantsDock = () => body.hasAttribute('data-session-panel-reserve');
+        // Full fills the usable frame. While the Host's right SessionPanel is
+        // pinned, leave its 380px dock reserve first, but only when the
+        // remaining transcript is still usable; a narrow frame overlays the
+        // panel instead of crushing the column.
+        const fullWidth = () => {
+          const metrics = frameMetrics();
+          const available = Math.max(0, metrics.maxWidth);
+          if (!panelWantsDock()) return available;
+          const cap = Math.max(0, Math.floor(metrics.viewportWidth - CHAT_DOCK_RESERVE - 1));
+          return cap >= CHAT_WIDTH_MIN ? Math.min(available, cap) : available;
         };
         const currentIntended = () => {
           if (widthDragging) {
@@ -2669,93 +2771,188 @@
             if (Number.isFinite(live) && live > 0) return live;
           }
           const preset = fairySettings.chatWidth;
-          if (preset === 'full') return availableWidth();
+          if (preset === 'full') return fullWidth();
           if (preset === 'wide') return Math.min(CHAT_WIDTH_PRESETS.wide, availableWidth());
           if (preset === 'standard') return Math.min(CHAT_WIDTH_PRESETS.standard, availableWidth());
-          // A host hydrate from another device must win over the old DOM
-          // cache; the live drag branch above is the only time the dataset
-          // is authoritative.
-          return savedWidth() || CHAT_WIDTH_PRESETS.standard;
+          if (preset === 'custom') {
+            const custom = savedWidth();
+            if (custom) return Math.min(custom, availableWidth());
+          }
+          return fullWidth();
         };
-        // The host derives transcript, user-bubble and composer widths from
-        // --dsh-chat-user-width. Fairy writes that one axis and never writes a
-        // competing inline width on the transcript column.
         const applyWidth = (width) => {
           if (!col.isConnected || !body.isConnected) return;
           forgetHostWidthPreference();
-          // An embedded body sizes itself from its frame; writing the main
-          // width axis there would override the Host's own embedded axis.
-          if (ROOT.hasAttribute('data-fairy-compact') || isEmbeddedConversation(col)) {
+          if (isEmbeddedConversation(col)) {
             clearWidthOverride(body, col);
             return;
           }
-          const max = availableWidth();
-          const intended = Math.round(width);
-          const value = Math.max(Math.min(CHAT_WIDTH_MIN, max), Math.min(max, intended));
+          const metrics = syncStableFrame();
+          const max = metrics.maxWidth;
+          const min = Math.min(CHAT_WIDTH_MIN, max);
+          const intended = Math.round(Number(width));
+          const value = Math.max(min, Math.min(max, Number.isFinite(intended) ? intended : min));
           if (col.dataset.fairyIntendedW !== String(value)) col.dataset.fairyIntendedW = String(value);
           setAttrIf(body, 'data-fairy-chat-width', '');
           if (body.style.getPropertyValue('--fairy-chat-width') !== value + 'px') body.style.setProperty('--fairy-chat-width', value + 'px');
           if (col.style.width) col.style.removeProperty('width');
           if (col.style.maxWidth) col.style.removeProperty('max-width');
+          // Keep the compact/phone composition tied to the real rendered
+          // column width. A narrow user-chosen chat width must switch to the
+          // mobile layout before the three-wing dock starts overlapping.
+          cachedColumnWidth = value;
+          const wasCompact = ROOT.hasAttribute('data-fairy-compact');
+          const nextCompact = compactFor(value, wasCompact);
+          if (nextCompact !== wasCompact) syncCompact();
+          syncChatGrips();
         };
+        let syncChatGrips = () => {};
         applyPreferredChatWidth = () => applyWidth(currentIntended());
-        const markCustom = (value) => {
-          writeFairySettings({ chatWidth: 'custom', chatWidthPx: Math.round(value) });
-        };
         const resetWidth = () => {
-          writeFairySettings({ chatWidth: 'standard' });
+          writeFairySettings({ chatWidth: 'full' });
           delete col.dataset.fairyIntendedW;
-          applyWidth(CHAT_WIDTH_PRESETS.standard);
+          applyWidth(currentIntended());
         };
-        const addGrip = (side, allowed = chatWidthGripsAllowed()) => {
-          if (!allowed) return;
-          if (col.querySelector('.fairy-chat-resizer-' + side)) return;
+        const addGrip = (side) => {
           const grip = make('div', 'fairy-chat-resizer fairy-chat-resizer-' + side, {
-            title: '拖动调整对话宽度（双击恢复标准宽度）',
+            title: '拖动调整对话宽度（双击恢复铺满宽度）',
             'aria-label': side === 'left' ? '从左侧调整对话宽度' : '从右侧调整对话宽度',
           });
-          let startX = 0; let startW = 0; let dragging = false; let draggedWidth = 0;
-          grip.addEventListener('pointerdown', (event) => {
+          let active = null;
+          const onDown = (event) => {
+            if (event.button !== undefined && event.button !== 0) return;
             event.preventDefault(); event.stopPropagation();
-            dragging = true; widthDragging = true; draggedWidth = 0; startX = event.clientX;
-            startW = Number(col.dataset.fairyIntendedW) || col.getBoundingClientRect().width;
+            syncStableFrame();
+            const rect = col.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            widthDragging = true;
+            active = {
+              startX: event.clientX,
+              startEdge: side === 'left' ? rect.left : rect.right,
+              startCenter: rect.left + rect.width / 2,
+              width: 0,
+            };
             try { grip.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
-          });
-          grip.addEventListener('pointermove', (event) => {
-            if (!dragging) return;
-            event.preventDefault();
-            const dx = event.clientX - startX;
-            const width = Math.max(0, side === 'left' ? startW - dx * 2 : startW + dx * 2);
-            applyWidth(width);
-            draggedWidth = Number(col.dataset.fairyIntendedW) || width;
-          });
-          const stop = (event) => {
-            if (!dragging) return;
-            dragging = false;
-            widthDragging = false;
-            if (draggedWidth) { markCustom(draggedWidth); applyWidth(draggedWidth); draggedWidth = 0; }
-            else applyWidth(currentIntended());
-            try { grip.releasePointerCapture(event.pointerId); } catch (error) { /* ignore */ }
           };
-          grip.addEventListener('pointerup', stop);
-          grip.addEventListener('pointercancel', stop);
+          const onMove = (event) => {
+            if (!active) return;
+            event.preventDefault();
+            const metrics = syncStableFrame();
+            const max = metrics.maxWidth;
+            const min = Math.min(CHAT_WIDTH_MIN, max);
+            const targetEdge = active.startEdge + (event.clientX - active.startX);
+            const wanted = side === 'left'
+              ? 2 * (active.startCenter - targetEdge)
+              : 2 * (targetEdge - active.startCenter);
+            const next = Math.max(min, Math.min(max, Math.round(wanted)));
+            active.width = next;
+            applyWidth(next);
+          };
+          const finishDrag = (event, cancelled) => {
+            if (!active) return;
+            const finished = active;
+            active = null;
+            widthDragging = false;
+            if (cancelled || finished.width <= 0) {
+              delete col.dataset.fairyIntendedW;
+              applyWidth(currentIntended());
+            } else {
+              const preset = fairySettings.chatWidth;
+              const prior = currentIntended();
+              const max = availableWidth();
+              const dragged = Math.max(0, Math.min(max, Math.round(finished.width)));
+              if (max > 0 && (dragged >= max || (preset === 'full' && dragged >= prior) || Math.abs(dragged - prior) < 1)) {
+                // A cancelled gesture, a click without moving, or a drag all
+                // the way to the frame edge must not turn full into custom.
+                delete col.dataset.fairyIntendedW;
+                if (dragged >= max) writeFairySettings({ chatWidth: 'full' });
+                applyWidth(currentIntended());
+              } else {
+                const next = Math.max(320, Math.min(CHAT_WIDTH_CUSTOM_MAX, dragged));
+                if (next >= max) {
+                  delete col.dataset.fairyIntendedW;
+                  writeFairySettings({ chatWidth: 'full' });
+                  applyWidth(currentIntended());
+                } else {
+                  writeFairySettings({ chatWidth: 'custom', chatWidthPx: next });
+                  delete col.dataset.fairyIntendedW;
+                  applyWidth(currentIntended());
+                }
+              }
+            }
+            try { grip.releasePointerCapture?.(event.pointerId); } catch (error) { /* ignore */ }
+          };
+          const onUp = (event) => finishDrag(event, false);
+          const onCancel = (event) => finishDrag(event, true);
+          grip.addEventListener('pointerdown', onDown);
+          grip.addEventListener('pointermove', onMove);
+          grip.addEventListener('pointerup', onUp);
+          grip.addEventListener('pointercancel', onCancel);
+          grip.addEventListener('lostpointercapture', onCancel);
           grip.addEventListener('dblclick', resetWidth);
           col.appendChild(grip);
         };
-        if (!col.dataset.fairyWidthInit) {
-          col.dataset.fairyWidthInit = '1';
-          applyWidth(currentIntended());
-        }
-        // One media query + layout read per pass instead of one per grip.
-        const gripsAllowed = chatWidthGripsAllowed();
-        if (!gripsAllowed) dropChatGrips();
-        addGrip('left', gripsAllowed);
-        addGrip('right', gripsAllowed);
-        if (window.ResizeObserver && (!chatWidthObserver || chatWidthObservedBody !== body)) {
+        syncChatGrips = () => {
+          if (chatWidthColumn !== col) return;
+          if (!chatWidthGripsAllowed()) { dropChatGrips(); return; }
+          if (!col.querySelector('.fairy-chat-resizer-left')) addGrip('left');
+          if (!col.querySelector('.fairy-chat-resizer-right')) addGrip('right');
+        };
+
+        // Always run one full frame+width application for the active column so
+        // a panel change that doesn't alter any observed size still recalculates
+        // the inset before the next paint.
+        applyWidth(currentIntended());
+        syncChatGrips();
+
+        const aside = body.querySelector('[data-chat-aside]');
+        if (chatWidthObservedBody !== body || chatWidthObservedAside !== aside || !chatWidthObserver) {
           chatWidthObserver?.disconnect();
+          chatWidthPanelObserver?.disconnect();
+          chatWidthAsideObserver?.disconnect();
+          chatWidthAsideObserver = null;
           chatWidthObservedBody = body;
-          chatWidthObserver = new ResizeObserver(() => applyWidth(currentIntended()));
-          chatWidthObserver.observe(body);
+          chatWidthObservedAside = aside;
+          if (window.ResizeObserver) {
+            chatWidthObserver = new ResizeObserver(() => {
+              if (chatWidthColumn === col && chatWidthBody === body) applyWidth(currentIntended());
+            });
+            chatWidthObserver.observe(body);
+            if (scrollBody) chatWidthObserver.observe(scrollBody);
+            const scrollEl = col.parentElement;
+            if (scrollEl && scrollEl !== scrollBody) chatWidthObserver.observe(scrollEl);
+          } else {
+            chatWidthObserver = null;
+          }
+          if (typeof MutationObserver === 'function') {
+            chatWidthPanelObserver = new MutationObserver(() => {
+              if (chatWidthColumn === col) applyWidth(currentIntended());
+            });
+            chatWidthPanelObserver.observe(body, {
+              attributes: true,
+              attributeFilter: ['data-session-panel-reserve'],
+            });
+            // The dock probe flips docked/overlay on the panel element itself
+            // after the Host recomputes its fits state.
+            if (aside) {
+              chatWidthPanelObserver.observe(aside, {
+                attributes: true,
+                subtree: true,
+                attributeFilter: ['data-session-panel'],
+              });
+            }
+          } else {
+            chatWidthPanelObserver = null;
+          }
+          // The panel mounts/unmounts as a direct child of the aside layer
+          // after its dock probe flips. Re-measure the frame when that happens
+          // so the end inset never keeps the old 0px or a stale reservation.
+          if (typeof MutationObserver === 'function' && aside) {
+            chatWidthAsideObserver = new MutationObserver(() => {
+              if (chatWidthColumn === col) applyWidth(currentIntended());
+            });
+            chatWidthAsideObserver.observe(aside, { childList: true });
+          }
         }
       };
 
@@ -2839,10 +3036,11 @@
         ctxRow.appendChild(ctxWave);
         ctxRow.title = '上下文占用';
         let ctxPop = null;
-        const ctxStat = (parent, label, value) => {
+        const ctxStat = (parent, label, value, swatch) => {
           const row = make('div', 'fairy-ctx-stat');
           const k = make('span', 'fairy-ctx-stat-k');
-          k.textContent = label;
+          if (swatch) k.append(make('i', 'fairy-ctx-swatch is-' + swatch, { 'aria-hidden': 'true' }), label);
+          else k.textContent = label;
           const v = make('span', 'fairy-ctx-stat-v');
           v.textContent = value;
           row.append(k, v);
@@ -2875,15 +3073,34 @@
             detail.textContent = pct == null ? '暂无数据 · 发送一条消息后显示' : Math.round(pct) + '%';
           }
           const bar = make('div', 'fairy-ctx-meter');
-          const fill = make('i');
-          fill.style.width = (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%';
-          if (pct != null) fill.style.background = contextColor(pct);
-          bar.appendChild(fill);
+          const usedPct = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+          const breakdown = info && info.breakdown;
+          const parts = [
+            ['system', Number(breakdown && breakdown.systemTokens) || 0, '系统'],
+            ['tools', Number(breakdown && breakdown.toolsTokens) || 0, '工具'],
+            ['messages', Number(breakdown && breakdown.messageTokens) || 0, '消息'],
+          ];
+          const partsTotal = parts.reduce((sum, entry) => sum + entry[1], 0);
+          if (breakdown && partsTotal > 0 && usedPct > 0) {
+            bar.title = '上下文占用构成：系统 / 工具 / 消息';
+            for (const [kind, value, label] of parts) {
+              if (!(value > 0)) continue;
+              const seg = make('i', 'fairy-ctx-seg is-' + kind);
+              seg.style.width = (usedPct * value / partsTotal) + '%';
+              seg.title = label + ' ~' + fmtTokens(value) + ' tokens · ' + Math.round(value / partsTotal * 100) + '%';
+              bar.appendChild(seg);
+            }
+          } else {
+            const fill = make('i', 'fairy-ctx-seg is-total');
+            fill.style.width = usedPct + '%';
+            if (pct != null) fill.style.background = contextColor(pct);
+            bar.appendChild(fill);
+          }
           const contextBox = ctxSection('上下文');
           if (info && info.breakdown) {
-            ctxStat(contextBox, '系统', fmtTokens(info.breakdown.systemTokens));
-            ctxStat(contextBox, '工具', fmtTokens(info.breakdown.toolsTokens));
-            ctxStat(contextBox, '消息', fmtTokens(info.breakdown.messageTokens));
+            ctxStat(contextBox, '系统', fmtTokens(info.breakdown.systemTokens), 'system');
+            ctxStat(contextBox, '工具', fmtTokens(info.breakdown.toolsTokens), 'tools');
+            ctxStat(contextBox, '消息', fmtTokens(info.breakdown.messageTokens), 'messages');
           } else {
             ctxStat(contextBox, '已用', info && info.used != null ? fmtTokens(info.used) : '—');
             ctxStat(contextBox, '窗口', info && info.total != null ? fmtTokens(info.total) : '—');
@@ -3582,17 +3799,96 @@
       const q = (sel) => document.querySelector(sel);
       const text = (node) => (node && node.textContent ? node.textContent.trim() : '');
 
-      const readWorkspaceName = () => {
+      const workspaceBasename = (value) => {
+        const trimmed = String(value || '').replace(/[\\/]+$/, '') || String(value || '');
+        const parts = trimmed.split(/[\\/]/);
+        return parts[parts.length - 1] || trimmed;
+      };
+      const workspaceDisplayName = (title, mainPath) => {
+        const raw = typeof title === 'string' ? title.trim() : '';
+        if (raw === 'default-workspace') return '默认工作区';
+        if (raw) return raw;
+        return workspaceBasename(mainPath) || '';
+      };
+      const workspaceFoldersOf = (service, workspace) => {
+        let folders = [];
+        try {
+          const snap = service?.environments?.getSnapshot?.();
+          const environments = Array.isArray(snap) ? snap : (snap && Array.isArray(snap.items) ? snap.items : []);
+          const env = environments.find((entry) => entry && entry.environmentId === workspace.defaultEnvironmentId);
+          if (env && Array.isArray(env.resources)) {
+            folders = env.resources.map((resource) => resource && typeof resource.path === 'string' ? resource.path : '').filter(Boolean);
+          }
+        } catch (error) { /* environments may still be mounting */ }
+        if (!folders.length && typeof workspace.path === 'string' && workspace.path) folders = [workspace.path];
+        return folders;
+      };
+      const workspaceCleanPath = (value) => {
+        let s = String(value || '').trim().replace(/\\/g, '/');
+        while (s.length > 1 && s.endsWith('/') && !/^[A-Za-z]:\/$/.test(s)) s = s.slice(0, -1);
+        return s;
+      };
+      const workspacePathContains = (child, parent) => {
+        let a = workspaceCleanPath(child);
+        let b = workspaceCleanPath(parent);
+        if (!a || !b) return false;
+        if (a.includes(':') || b.includes(':')) { a = a.toLowerCase(); b = b.toLowerCase(); }
+        return a === b || b === '/' || a.startsWith(b + '/');
+      };
+      const readWorkspaceDisplay = () => {
+        let cwd = '';
+        try {
+          const service = ctx.get('workspaces');
+          const items = service?.list?.getSnapshot?.()?.items;
+          const list = Array.isArray(items) ? items : [];
+          const sid = activeSessionId();
+          let summary = null;
+          if (sid) {
+            try { summary = ctx.get('sessions')?.list?.getSnapshot?.()?.byId?.[sid] || null; } catch (error) { /* session list may lag */ }
+            if (summary && typeof summary.cwd === 'string') cwd = summary.cwd;
+          }
+          if (list.length) {
+            let workspace = sid
+              ? list.find((item) => item && Array.isArray(item.sessionIds) && item.sessionIds.includes(sid))
+              : null;
+            if (!workspace && cwd) {
+              let best = null;
+              let bestLength = -1;
+              for (const item of list) {
+                for (const folder of workspaceFoldersOf(service, item)) {
+                  if (workspacePathContains(cwd, folder) && folder.length > bestLength) {
+                    best = item;
+                    bestLength = folder.length;
+                  }
+                }
+              }
+              workspace = best;
+            }
+            if (workspace) {
+              const folders = workspaceFoldersOf(service, workspace);
+              const mainPath = typeof workspace.path === 'string' && workspace.path ? workspace.path : (folders[0] || '');
+              return { name: workspaceDisplayName(workspace.title, mainPath), folders, mainPath, workspaceId: workspace.workspaceId };
+            }
+          }
+        } catch (error) { /* the workspace service may mount after the composer */ }
+        // DOM fallback for older hosts without the workspaces service.
         const heroLabel = q(hostSelector('WOwLGG_workspaceLabel'));
-        if (heroLabel) return text(heroLabel);
-        const selected = q('[data-row-key^="session:"][aria-selected="true"]') || q(`${hostSelector('wnFoaW_sessionRow')}${hostSelector('wnFoaW_selected')}`);
-        if (selected) {
-          const group = selected.closest(hostSelector('GAkraW_groupSection'));
-          const project = group && group.querySelector(hostSelector('wnFoaW_projectText'));
-          if (project) return text(project);
+        let domName = heroLabel ? text(heroLabel) : '';
+        if (!domName) {
+          const selected = q('[data-row-key^="session:"][aria-selected="true"]') || q(`${hostSelector('wnFoaW_sessionRow')}${hostSelector('wnFoaW_selected')}`);
+          if (selected) {
+            const group = selected.closest(hostSelector('GAkraW_groupSection'));
+            const project = group && group.querySelector(hostSelector('wnFoaW_projectText'));
+            if (project) domName = text(project);
+          }
         }
-        const firstProject = q(`[data-row-key^="workspace:"] ${hostSelector('wnFoaW_projectText')}`);
-        return firstProject ? text(firstProject) : '';
+        if (!domName) {
+          const firstProject = q(`[data-row-key^="workspace:"] ${hostSelector('wnFoaW_projectText')}`);
+          if (firstProject) domName = text(firstProject);
+        }
+        if (domName === 'default-workspace') domName = '默认工作区';
+        if (!domName && cwd) domName = workspaceBasename(cwd);
+        return { name: domName, folders: cwd ? [cwd] : [], mainPath: cwd, workspaceId: '' };
       };
 
       const fmtTokens = (n) => n == null ? '—' : n >= 1e6 ? ((n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M') : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n));
@@ -3890,7 +4186,13 @@
         if (!card || !card.isConnected) return;
         const primaries = nativePrimaries(card);
         const fairySend = card.querySelector('.fairy-send');
-        if (!fairySend) return;
+        // DSH 0.4.1 renders a voice/activity slot even when no plugin fills it;
+        // its empty footprint is what leaves a 44px hole between the right
+        // action slot and Send. Record whether the activity slot is occupied so
+        // CSS can close that gap only when the mic is actually present.
+        const activityHost = card.querySelector('.GRgSLq_activity, .GRgSLq_activityExpanded');
+        const activitySlot = activityHost?.querySelector('[data-slot="conversation.input.activity"]');
+        setAttrIf(card, 'data-fairy-activity', activitySlot && activitySlot.childElementCount > 0 ? 'on' : 'off');
         // CSS owns the actual display so a React remount cannot leave a new
         // Send/STOP node with stale inline visibility. Set the mode before the
         // primary-existence guard: while React is between Send/STOP nodes the
@@ -3900,15 +4202,15 @@
         const tabletTouch = !compact && window.innerWidth > 720 && touchPointer();
         const mode = tabletTouch ? 'fairy' : 'native';
         setAttrIf(card, 'data-fairy-send-mode', mode);
-        if (!primaries.length) return;
         // The session is "running" when a native STOP button is present.
         // DSH renders STOP as a filled <rect> / stop aria-label and never sets
         // data-running; relying on that attribute left data-fairy-running off
         // and the proxy stuck as a send arrow during replay/restore.
         const stop = primaries.find(isStopButton) || null;
         const running = Boolean(stop);
-        const action = stop || primaries.find((btn) => !isStopButton(btn)) || primaries[primaries.length - 1] || null;
         toggleAttrIf(ROOT, 'data-fairy-running', running);
+        if (!primaries.length || !fairySend) return;
+        const action = stop || primaries.find((btn) => !isStopButton(btn)) || primaries[primaries.length - 1] || null;
         const iconKey = running ? 'stop' : 'send';
         if (fairySend.getAttribute('data-fairy-icon') !== iconKey) {
           fairySend.setAttribute('data-fairy-icon', iconKey);
@@ -4038,14 +4340,23 @@
 
       const syncComposerValues = () => {
         const card = composerCard;
-        if (!card || !card.isConnected || !inputs.projectName) return;
+        if (!card || !card.isConnected || !inputs?.projectName) return;
 
-        const workspace = readWorkspaceName();
-        if (workspace !== lastValues.workspace) {
-          lastValues.workspace = workspace;
-          setTextIf(inputs.projectName, workspace || '本会话工作区');
-          if (inputs.mobileProjectName) setTextIf(inputs.mobileProjectName, workspace || '本会话工作区');
-          const title = workspace ? '工作区：' + workspace : '本会话工作区';
+        const workspace = readWorkspaceDisplay();
+        const workspaceKey = workspace.name + '\u0000' + workspace.folders.join('\u0000');
+        if (workspaceKey !== lastValues.workspace) {
+          lastValues.workspace = workspaceKey;
+          const folderCount = workspace.folders.length;
+          const label = workspace.name
+            ? workspace.name + (folderCount > 1 ? ' · ' + folderCount + ' 目录' : '')
+            : '未分组';
+          setTextIf(inputs.projectName, label);
+          if (inputs.mobileProjectName) setTextIf(inputs.mobileProjectName, label);
+          const folderLines = folderCount
+            ? '\n目录' + (folderCount > 1 ? '（' + folderCount + ' 个，主目录在前）' : '') + '：\n'
+              + workspace.folders.map((folder, index) => (index === 0 ? '（主）' : '') + folder).join('\n')
+            : '';
+          const title = workspace.name ? '工作区：' + workspace.name + folderLines : '未分组会话';
           if (inputs.project.title !== title) inputs.project.title = title;
         }
         toggleAttrIf(inputs.project, 'data-static', !workspaceTrigger());
@@ -4072,7 +4383,14 @@
           || seats.find(seatName) || null;
         const headerName = text(document.querySelector(`[data-slot="conversation.session.header.actions"] ${hostSelector('SVAs4q_label')}`));
         const presetId = projectionValue(activeSessionId(), 'agentPreset');
-        const modeLabel = seatName(modeBtn)
+        const headerSlot = [...document.querySelectorAll('[data-slot="conversation.session.header.actions"]')]
+          .find((node) => !node.closest('[data-sidebar-chat]'))
+          || document.querySelector('[data-slot="conversation.session.header.actions"]');
+        const headerPresetName = text(headerSlot?.querySelector('.dscfja_name'))
+          || text(headerSlot?.querySelector('.dscfja_label'))
+          || text(headerSlot?.querySelector('[data-slot-item]'));
+        const modeLabel = headerPresetName
+          || seatName(modeBtn)
           || headerName
           || (typeof presetId === 'string' ? (PRESET_NAMES[presetId] || presetId) : '')
           || seatName(seats[0]);
@@ -4135,7 +4453,7 @@
         // STOP button — vanished until a reload. It reproduced whenever something
         // re-rendered the bar, e.g. resuming an interrupted goal. Copy is painted
         // by CSS from an attribute now; the host subtree is never modified.
-        const placeholder = card.querySelector('[data-composer-placeholder]');
+        const placeholder = card.querySelector('[data-composer-placeholder], ' + hostSelector('GRgSLq_placeholder'));
         if (placeholder) {
           const placeholderText = HERO_COPY.placeholder;
           setAttrIf(placeholder, 'data-fairy-ph', placeholderText);
@@ -4524,6 +4842,8 @@
         if (heroEyeFrame) window.cancelAnimationFrame(heroEyeFrame);
         heroEyeFrame = 0;
         if (chatWidthObserver) chatWidthObserver.disconnect();
+        if (chatWidthPanelObserver) { chatWidthPanelObserver.disconnect(); chatWidthPanelObserver = null; }
+        if (chatWidthAsideObserver) { chatWidthAsideObserver.disconnect(); chatWidthAsideObserver = null; }
         clearWidthOverride(chatWidthBody, chatWidthColumn);
         dropChatGrips();
         window.clearTimeout(composerKickTimer);

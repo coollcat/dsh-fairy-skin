@@ -60,6 +60,10 @@
     // by the build so the settings copy never claims a stale number.
     const FAIRY_FX_GZ_KB = '__FAIRY_FX_GZ_KB__';
     const SETTINGS_KEY = 'dsh-fairy-settings';
+    // One-time marker for the old first-paint default (`standard`) that the
+    // browser mirror kept after the Host moved the default to full width.
+    // Explicit host settings still win, and a later choice of standard sticks.
+    const WIDTH_DEFAULT_MIGRATION_KEY = 'dsh-fairy-width-default-v2';
     // hiddenPlugins is persisted by label, but the host GUI ships both zh and
     // en labels. Map the two fixed headings onto stable ids so a locale switch
     // cannot strand an unremovable ghost key (e.g. 「更多」 while GUI shows More).
@@ -86,6 +90,28 @@
         // Drop legacy raw-label keys (e.g. 「更多」) that would otherwise
         // become ghost toggles once labels are normalized to stable ids.
         parsed.hiddenPlugins = sanitizeHidden(parsed.hiddenPlugins);
+        try {
+          if (!window.localStorage.getItem(WIDTH_DEFAULT_MIGRATION_KEY)) {
+            let marked = true;
+            if (parsed.chatWidth === 'standard') {
+              parsed.chatWidth = DEFAULT_SETTINGS.chatWidth;
+              try {
+                // Persist the upgraded mirror before marking it done: otherwise
+                // the next boot would read the old value again.
+                window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsed));
+              } catch (error) { marked = false; }
+            }
+            if (marked) window.localStorage.setItem(WIDTH_DEFAULT_MIGRATION_KEY, '1');
+          }
+        } catch (error) { /* storage disabled: the seeded default still applies */ }
+        // A hand-edited or damaged mirror must not leave the width on an enum
+        // value that renders as the wrong preset; fall back to the real default.
+        if (!['full', 'standard', 'wide', 'custom'].includes(parsed.chatWidth)) {
+          parsed.chatWidth = DEFAULT_SETTINGS.chatWidth;
+        } else if (parsed.chatWidth === 'custom') {
+          const pxValue = Number(parsed.chatWidthPx);
+          if (!Number.isFinite(pxValue) || pxValue <= 0) parsed.chatWidth = DEFAULT_SETTINGS.chatWidth;
+        }
         return parsed;
       } catch (error) {
         return { ...DEFAULT_SETTINGS };
@@ -109,6 +135,12 @@
       for (const key of Object.keys(DEFAULT_SETTINGS)) {
         if (!Object.hasOwn(seed, key)) continue;
         merged[key] = key === 'hiddenPlugins' ? sanitizeHidden(seed[key]) : seed[key];
+      }
+      // Valid Host settings outside the first-paint defaults: without these
+      // a cleared browser (or a new device) lost the custom pixel width and
+      // silently rendered standard 880 while the card still said custom.
+      for (const key of ['chatWidthPx', 'passiveSessionOpen']) {
+        if (Object.hasOwn(seed, key)) merged[key] = seed[key];
       }
       return merged;
     };
@@ -1045,7 +1077,7 @@
         onClick,
       }, label);
       const settingSegment = (key, value, label) => segment(value, label,
-        (state[key] || (key === 'chatWidth' ? 'standard' : '')) === value,
+        (state[key] || (key === 'chatWidth' ? DEFAULT_SETTINGS.chatWidth : '')) === value,
         () => update({ [key]: value }));
       const toggle = (key) => h('button', {
         type: 'button',
@@ -1128,10 +1160,10 @@
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '对话宽度'),
               h('span', null, state.chatWidth === 'custom'
-                ? '当前为自定义宽度（拖动对话区左右边缘调整；双击边缘恢复标准）。'
-                : '标准 880 / 宽 1080 / 满宽自适应；也可以拖动对话区左右边缘微调。')),
+                ? '当前为自定义宽度（拖动对话区左右边缘调整；双击边缘恢复铺满）。'
+                : '默认铺满可用宽度；也可选择标准 880 / 宽 1080，或拖动对话区左右边缘微调。')),
             h('div', { className: 'fairy-set-seg' },
-              settingSegment('chatWidth', 'standard', '标准'), settingSegment('chatWidth', 'wide', '宽'), settingSegment('chatWidth', 'full', '满宽'))),
+              settingSegment('chatWidth', 'full', '满宽'), settingSegment('chatWidth', 'standard', '标准'), settingSegment('chatWidth', 'wide', '宽'))),
           h('div', { className: 'fairy-set-row' },
             h('div', { className: 'fairy-set-copy' },
               h('b', null, '输入框宽度'),

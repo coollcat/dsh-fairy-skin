@@ -70,6 +70,21 @@ function workspaceDirectoryOf(registry, entity) {
   }
   return undefined;
 }
+/** Every directory of a Workspace's default environment; the first is the main one. */
+function workspaceFoldersOf(registry, entity) {
+  const envId = entity && entity.defaultEnvironmentId;
+  if (envId !== undefined && envId !== null && registry && registry.environments && typeof registry.environments.get === 'function') {
+    try {
+      const env = registry.environments.get(envId);
+      const folders = env && Array.isArray(env.resources)
+        ? env.resources.map((resource) => resource && typeof resource.path === "string" ? resource.path : "").filter(Boolean)
+        : [];
+      if (folders.length) return folders;
+    } catch { /* environment removed; fall back to the main directory */ }
+  }
+  const single = workspaceDirectoryOf(registry, entity);
+  return single ? [single] : [];
+}
 const API_PREFIX = "/session-manager/api";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function liveWriterOf(persistence, sessionId) {
@@ -629,11 +644,13 @@ export function apply(ctx) {
     return registry.list().map((entity) => {
       const rawIds = [...workspaceMemberIds(entity)];
       const selfUpdatedAt = entity.updatedAt ?? entity.record?.updatedAt ?? null;
+      const folders = workspaceFoldersOf(registry, entity);
       return {
         id: entity.id,
         name: entity.title || entity.id,
         title: entity.title || entity.id,
-        path: workspaceDirectoryOf(registry, entity),
+        path: folders[0] || workspaceDirectoryOf(registry, entity),
+        folders,
         sessionCount: rawIds.length,
         sessionIds: rawIds,
         updatedAt: selfUpdatedAt,

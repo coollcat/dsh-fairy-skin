@@ -781,7 +781,7 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input] {
   font: 400 var(--fairy-fs-body)/1.62 var(--fairy-sans) !important; color: var(--fairy-text) !important;
   caret-color: var(--fairy-brand) !important; padding-right: 8px !important; min-height: 44px !important;
 }
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) {
   font: 400 var(--fairy-fs-body)/1.62 var(--fairy-sans) !important; padding-right: 8px !important;
   /* The host renders its native copy as a BARE TEXT NODE whenever no
      `conversation.input.placeholder` slot is registered (new-chat hero, or
@@ -799,10 +799,10 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
 /* Hide the host's placeholder copy (bare text node or slot span) without a
    universal rightmost selector: the parent turns visibility off and the label
    below opts back in. `> *` was tested against every element on the page. */
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) {
   visibility: hidden !important;
 }
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder]::before {
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder)::before {
   visibility: visible;
   content: attr(data-fairy-ph); position: absolute; inset: 0; display: block;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
@@ -862,7 +862,7 @@ html[data-fairy-skin="on"] .fairy-wing-l .fairy-wrow-tools.fairy-tools-split .fa
 html[data-fairy-skin="on"] .fairy-chip:hover { background: rgba(90, 208, 255, .11); border-color: var(--fairy-line); color: var(--fairy-text); }
 html[data-fairy-skin="on"] .fairy-chip .fairy-ic { width: 12px; height: 12px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--fairy-brand); }
 html[data-fairy-skin="on"] .fairy-chip .fairy-chev { margin-left: auto; }
-html[data-fairy-skin="on"] .fairy-chip-mode { flex: 0 0 45%; }
+html[data-fairy-skin="on"] .fairy-chip-mode { flex: 0 0 45%; padding-left: 5px !important; padding-right: 4px !important; gap: 3px !important; }
 html[data-fairy-skin="on"] .fairy-chip-perm .fairy-chev { display: none; }
 html[data-fairy-skin="on"] .fairy-chip-mode .fairy-mode-name,
 html[data-fairy-skin="on"] .fairy-chip-perm .fairy-perm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1052,6 +1052,13 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-slot="conversation.input.
 html[data-fairy-skin="on"] .dsh-mcp-quick { width: auto !important; height: 28px !important; }
 html[data-fairy-skin="on"] .dsh-mcp-quick-trigger { width: 28px !important; height: 28px !important; }
 html[data-fairy-skin="on"] [data-fairy-composer] .GRgSLq_standardControls [data-slot="conversation.input.right"] { grid-row: 1 !important; height: var(--fairy-row-h) !important; }
+/* DSH 0.4.1 keeps an empty voice/activity slot between the right action slot
+   and Send. When that slot has no plugin content, move the right cluster next
+   to Send (8px gap) instead of leaving a 44px hole for an invisible mic. */
+html[data-fairy-skin="on"]:not([data-fairy-compact]) [data-fairy-composer][data-fairy-activity="off"] .GRgSLq_standardControls [data-slot="conversation.input.right"] {
+  right: calc(var(--fairy-wing-r) + 50px) !important;
+}
+
 html[data-fairy-skin="on"] [data-fairy-composer] .GRgSLq_standardControls [data-slot="conversation.input.right"] * { pointer-events: auto !important; }
 html[data-fairy-skin="on"] [data-fairy-composer] [data-slot="conversation.input.model"] {
   grid-row: 2 !important; grid-column: 1 !important; align-self: stretch !important;
@@ -1347,7 +1354,7 @@ html[data-fairy-skin="on"] .fairy-set-action:disabled { opacity: .5; cursor: def
 html[data-fairy-skin="on"] .fairy-think-bar {  flex: 1 1 100% !important; }
 
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { padding-left: 0 !important; }
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) { padding-left: 0 !important; }
 html[data-fairy-skin="on"][data-fairy-collapsed] .fairy-footer-stack { width: 36px; }
 
 /* the MCP board FAB shares the dock's bottom-right corner; lift it above the
@@ -1760,9 +1767,28 @@ html[data-fairy-skin="on"][data-fairy-model-auto] [class*="KE1Ra_menu"] {
 html[data-fairy-skin="on"] .fairy-wrow-think { padding-left: 0 !important; padding-right: 0 !important; }
 html[data-fairy-skin="on"] .fairy-think-bar { margin: 0 !important; width: 100% !important; }
 
+/* DSH 0.4.1 wraps the draft in .GRgSLq_draft and the scroll area inside it.
+   The old CSS placed [data-input-scroll] directly in the center grid column;
+   without moving the wrapper the editor fell into the left wing column and
+   was squeezed to ~180px. Keep the draft in the center column and let the
+   inner scroll area fill the card height above the native control hit rows. */
+html[data-fairy-skin="on"] [data-fairy-composer] > .GRgSLq_draft {
+  grid-column: 2 !important; grid-row: 1 !important;
+  min-width: 0 !important; min-height: 0 !important; max-height: none !important;
+  height: 100% !important; align-self: stretch !important;
+  display: flex !important; flex-direction: column !important;
+}
+html[data-fairy-skin="on"] [data-fairy-composer] > .GRgSLq_draft > [data-input-scroll] {
+  flex: 1 1 auto !important; min-width: 0 !important;
+}
+html[data-fairy-skin="on"] [data-fairy-composer] > .GRgSLq_draft .GRgSLq_grow { min-width: 0 !important; }
 /* context pill is clickable and denser */
 html[data-fairy-skin="on"] .fairy-wrow-ctx { pointer-events: auto !important; cursor: pointer !important; }
 html[data-fairy-skin="on"] .fairy-wrow-ctx .fairy-wave { pointer-events: auto !important; }
+/* DSH 0.4.1 renamed the native context ring classes; the stock dock is hidden
+   because the Fairy context pill already replaces it with its own popover. */
+html[data-fairy-skin="on"] [data-fairy-composer-root] .GRgSLq_dock { display: none !important; }
+html[data-fairy-skin="on"] [data-fairy-composer-root] .GRgSLq_dock .A6Bq1a_root { display: none !important; }
 html[data-fairy-skin="on"] .fairy-wrow-ctx .fairy-wave i { max-width: 2.5px !important; }
 
 /* custom model picker (avoids the native effort flash and fits phones) */
@@ -1834,6 +1860,9 @@ html[data-fairy-skin="on"]:not([data-fairy-ready]) [data-composer-card] {
 
 /* context popover: full session detail, readable on PC */
 html[data-fairy-skin="on"] .fairy-ctx-pop {
+  --fairy-ctx-system: #5cc8ff;
+  --fairy-ctx-tools: #a78bfa;
+  --fairy-ctx-messages: #ffb454;
   position: fixed; z-index: 3200; display: none; flex-direction: column; gap: 10px;
   width: 360px; max-width: calc(100vw - 16px); max-height: min(72vh, 580px); overflow-y: auto;
   box-sizing: border-box; padding: 14px 16px 14px; background: #081422; color: #e6f1fa;
@@ -1842,8 +1871,15 @@ html[data-fairy-skin="on"] .fairy-ctx-pop {
 html[data-fairy-skin="on"] .fairy-ctx-pop[data-open] { display: flex; }
 html[data-fairy-skin="on"] .fairy-ctx-pop-head { font: 600 var(--fairy-fs-title)/1.25 var(--fairy-sans); color: var(--fairy-text); }
 html[data-fairy-skin="on"] .fairy-ctx-detail { font: 400 var(--fairy-fs-ui)/1.45 var(--fairy-sans); color: var(--fairy-text-2); }
-html[data-fairy-skin="on"] .fairy-ctx-meter { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; }
-html[data-fairy-skin="on"] .fairy-ctx-meter i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5cc8ff, #8a7dff); }
+html[data-fairy-skin="on"] .fairy-ctx-meter { display: flex; gap: 2px; height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+html[data-fairy-skin="on"] .fairy-ctx-meter i { display: block; flex: none; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5cc8ff, #8a7dff); }
+html[data-fairy-skin="on"] .fairy-ctx-meter i.is-system { background: var(--fairy-ctx-system); }
+html[data-fairy-skin="on"] .fairy-ctx-meter i.is-tools { background: var(--fairy-ctx-tools); }
+html[data-fairy-skin="on"] .fairy-ctx-meter i.is-messages { background: var(--fairy-ctx-messages); }
+html[data-fairy-skin="on"] .fairy-ctx-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; vertical-align: 0; }
+html[data-fairy-skin="on"] .fairy-ctx-swatch.is-system { background: var(--fairy-ctx-system); }
+html[data-fairy-skin="on"] .fairy-ctx-swatch.is-tools { background: var(--fairy-ctx-tools); }
+html[data-fairy-skin="on"] .fairy-ctx-swatch.is-messages { background: var(--fairy-ctx-messages); }
 html[data-fairy-skin="on"] .fairy-ctx-section {
   display: flex; flex-direction: column; gap: 5px;
   padding: 9px 10px; border: 1px solid var(--fairy-line-2); border-radius: 9px;
@@ -1872,6 +1908,9 @@ html[data-fairy-skin="on"] .fairy-ctx-compress {
   font: 500 var(--fairy-fs-ui)/1 var(--fairy-sans); cursor: pointer;
 }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-ctx-pop {
+  --fairy-ctx-system: #1e8bc3;
+  --fairy-ctx-tools: #7c5cd6;
+  --fairy-ctx-messages: #d98a1f;
   background: #fff; color: #16232e; border-color: rgba(20, 80, 120, .18); box-shadow: 0 16px 36px rgba(20, 50, 74, .18);
 }
 html[data-fairy-skin="on"][data-fairy-theme="light"] .fairy-ctx-pop-head { color: #16232e; }
@@ -2008,7 +2047,7 @@ html[data-fairy-skin="on"][data-fairy-theme="light"] body::after { background: #
   html[data-fairy-skin="on"] .fairy-model-name { font-size: var(--fairy-fs-micro) !important; }
 }
 @media (pointer: coarse) and (min-width: 721px) {
-  html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
+  html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) {
     white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 100% !important;
   }
 }
@@ -2081,7 +2120,7 @@ html[data-fairy-skin="on"] .WOwLGG_root { flex: 0 1 auto !important; overflow: h
 /* #46 PC composer text +1px, follows DSH font size */
 @media (min-width: 721px) {
   html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
-  html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
+  html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) {
     font-size: var(--fairy-fs-body) !important;
   }
 }
@@ -2432,7 +2471,7 @@ html[data-fairy-skin="on"] [data-fairy-composer-root] { container-type: inline-s
     padding: 10px 10px 4px 6px !important; min-height: 74px !important;
   }
   html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { padding-right: 8px !important; }
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) { padding-right: 8px !important; }
 
 }
 @container (max-width: 450px) {
@@ -2441,7 +2480,7 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { p
     --fairy-row-h: 30px; --fairy-row-gap: 6px;
     --fairy-wing-pad-y: 8px; --fairy-wing-pad-x: 6px;
   }
-  html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] {
+  html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) {
     white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
   }
   html[data-fairy-skin="on"] .fairy-wrow { font-size: var(--fairy-fs-micro); }
@@ -2455,7 +2494,7 @@ html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { p
     padding: 8px 10px 4px 4px !important; min-height: 68px !important;
   }
   html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { padding-right: 8px !important; }
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) { padding-right: 8px !important; }
 
   html[data-fairy-skin="on"] [data-fairy-composer] .fairy-dot { width: 5px; height: 5px; flex-basis: 5px; }
 }
@@ -2666,7 +2705,7 @@ html[data-fairy-skin="on"] .wnFoaW_sessionRow .wnFoaW_slot { width: 14px !import
 /* ── Base 6: the right three-row dock starts right at the text box ───── */
 html[data-fairy-skin="on"] [data-fairy-composer] [data-input-scroll] { padding-right: 6px !important; }
 html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-input],
-html[data-fairy-skin="on"] [data-fairy-composer] [data-composer-placeholder] { padding-right: 4px !important; }
+html[data-fairy-skin="on"] [data-fairy-composer] :is([data-composer-placeholder], .GRgSLq_placeholder) { padding-right: 4px !important; }
 
 /* ── Base 7: one canonical pair of conversation-width grips ───────────────
    JS marks only the active visible column with data-fairy-chat-column and
@@ -2690,8 +2729,6 @@ html[data-fairy-skin="on"] .fairy-chat-resizer:hover::after { opacity: .95 !impo
      `hover: none`; the drag handle needs a hovering cursor. */
   html[data-fairy-skin="on"] .fairy-chat-resizer { display: none !important; }
 }
-  html[data-fairy-compact][data-fairy-skin="on"] .fairy-chat-resizer { display: none !important; }
-html[data-fairy-compact] .fairy-chat-resizer { display: none !important; }
 
 /* ── Base 8: back-to-bottom button centered under the conversation ───── */
 html[data-fairy-skin="on"] .V4vHZW_toBottomSlot {

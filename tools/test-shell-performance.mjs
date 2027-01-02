@@ -19,6 +19,8 @@ const slice = (start, end) => {
   assert.ok(a >= 0 && b > a, `source boundaries: ${start} -> ${end}`);
   return source.slice(a, b);
 };
+const compactForLine = source.split('\n').find((line) => line.trim().startsWith('const compactFor = '));
+assert.ok(compactForLine, 'compactFor definition exists');
 // The width block reads the shared pointer helpers from the core part.
 const coreSource = fs.readFileSync(new URL('../src/client/parts/00-core.js', import.meta.url), 'utf8');
 const shellSource = fs.readFileSync(new URL('../src/client/parts/10-shell.js', import.meta.url), 'utf8');
@@ -370,7 +372,7 @@ await test('100 width reconciliation passes share one ResizeObserver', () => {
     activeSessionId: () => null, composerCardNode: () => null,
     fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
   });
-  vm.runInContext(pointerHelpers + slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
+  vm.runInContext(pointerHelpers + compactForLine + '\n' + slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
   for (let i = 0; i < 100; i++) c.ensure();
   metrics.widthObservers = { created, disconnected }; assert.equal(created, 1); assert.equal(disconnected, 0);
 });
@@ -397,7 +399,7 @@ await test('The subagent page never owns the width column or its grips', () => {
       activeSessionId: () => null, composerCardNode: () => null,
       fairySettings: { chatWidth: 'standard' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
     });
-    vm.runInContext(pointerHelpers + slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
+    vm.runInContext(pointerHelpers + compactForLine + '\n' + slice('      let chatWidthObserver =', '      const ensureWings =') + '\nglobalThis.ensure = ensureChatResizer;', c);
     c.ensure();
   };
   run();
@@ -435,6 +437,36 @@ await test('Width grips need the host edge budget around the dialog', () => {
   assert.equal(c.allowed(), true, 'exactly the budget still counts');
   root.setAttribute('data-fairy-compact', '');
   assert.equal(c.allowed(), false, 'compact phone layout never gets grips');
+});
+await test('Full width measures the scrollport and keeps the dock reserve for a pinned panel', () => {
+  const root = new Node();
+  const body = new Node({ attrs: { 'data-conversation-content': '' }, parent: root });
+  const scroll = new Node({ attrs: { 'data-conversation-scroll': '' }, parent: body });
+  const col = new Node({ cls: 'V4vHZW_column', parent: scroll });
+  Object.defineProperty(body, 'clientWidth', { get: () => 1400 });
+  Object.defineProperty(scroll, 'clientWidth', { get: () => 1383 });
+  scroll.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1383, bottom: 600, width: 1383, height: 600 });
+  col.getBoundingClientRect = () => ({ left: 0, top: 0, right: 900, bottom: 600, width: 900, height: 600 });
+  const ResizeObserver = class { observe() {} disconnect() {} };
+  const c = hostContext({
+    ROOT: root,
+    window: { innerWidth: 500, innerHeight: 900, ResizeObserver, getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
+    ResizeObserver,
+    document: { body: root, querySelectorAll: (s) => s === hostSelector('V4vHZW_column') ? [col] : [] },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    activeSessionId: () => null, composerCardNode: () => null,
+    fairySettings: { chatWidth: 'full' }, writeFairySettings() {}, setAttrIf: (n, k, v) => n?.setAttribute(k, v),
+  });
+  vm.runInContext(pointerHelpers + compactForLine + '\n' + slice('      let chatWidthObserver =', '      const ensureWings =')
+    + '\nglobalThis.ensure = ensureChatResizer;', c);
+  c.ensure();
+  assert.equal(body.style.getPropertyValue('--fairy-chat-width'), '1383px', 'full without a panel uses the scrollport width, not body.clientWidth');
+  body.setAttribute('data-session-panel-reserve', '');
+  c.ensure();
+  assert.equal(body.style.getPropertyValue('--fairy-chat-width'), '1002px', 'a pinned panel keeps the host 380px reserve plus 1px rounding');
+  body.removeAttribute('data-session-panel-reserve');
+  c.ensure();
+  assert.equal(body.style.getPropertyValue('--fairy-chat-width'), '1383px', 'unpinning restores full width');
 });
 await test('Lazy popovers and send proxy are removed when the composer is cleared', () => {
   const card = new Node(), left = new Node({ parent: card }), right = new Node({ parent: card });
