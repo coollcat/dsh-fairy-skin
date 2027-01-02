@@ -47,7 +47,7 @@ Shape:
 
 ## Invariants
 
-- **A project is a workspace**: the key under `projects` is the basename of the workspace directory (the session `cwd`), e.g. `/home/ubuntu/Work/my-project` → `my-project`. The UI reads the live workspace registry; never hardcode a project name.
+- **A project is a workspace**: the key under `projects` is the basename of the workspace directory (the session `cwd`), e.g. `/path/to/Work/my-project` → `my-project`. The UI reads the live workspace registry; never hardcode a project name.
 - `origin` is `'user'` or `'agent'`; a missing value means `user` (older files). Only the `fairy_todo` tool writes `agent`; the home board shows an「Agent」badge for those rows.
 - Keep `id` and `createdAt`; never renumber or reuse ids. Generate ids with `crypto.randomUUID()` when adding.
 - `kind` says what a personal row is: `schedule` (Feishu calendar import, id `cal:…`), `task` (Feishu task, id `task:…`) or `todo` (created in Fairy). Older files omit it; the id prefix is the fallback.
@@ -152,7 +152,7 @@ its credential ref, mints a tenant access token and mirrors by `id`.
 ## Calendar (OAuth, user identity)
 
 The 待办 page's 「授权并同步」 starts Feishu OAuth v3. The callback is
-`https://deeplab.icu/ds/fairy-skin/feishu-oauth/callback`; the app config now
+`https://<your-dsh-host>/ds/fairy-skin/feishu-oauth/callback`; the app config now
 whitelists it and requests:
 
 ```

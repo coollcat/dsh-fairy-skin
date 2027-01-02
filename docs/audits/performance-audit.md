@@ -1,6 +1,6 @@
 # 皮肤模块性能审计报告（冗余计算专项）
 
-> 对象：/home/ubuntu/dsh-work/dsh-fairy-skin，main 分支基线 600bbbd（基线构建与 node tools/verify.mjs 已确认通过）。
+> 对象：dsh-fairy-skin，main 分支基线 600bbbd（基线构建与 node tools/verify.mjs 已确认通过）。
 > 角色：性能审计子代理（冗余计算专项）；tree=tree-9cf240e6aec7f4cd，task=audit-perf。
 > 约束：未修改源码、构建产物、测试、vendor；未 commit/push；本文件为唯一写入。
 > 结论：共 26 个问题（P0 0 / P1 1 / P2 13 / P3 12）；文末为“建议立即落地清单”与“待补”。

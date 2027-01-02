@@ -60,9 +60,9 @@ const HOME_FIXTURE = {
   // Empty (0%) and completed (100%) workspaces stay available in the dialog,
   // but the home project board must show only the active 40% workspace.
   workspaces: [
-    { id: 'workspace-fairy', project: 'dsh-fairy-skin', title: 'dsh-fairy-skin', path: '/home/ubuntu/dsh-work/dsh-fairy-skin' },
-    { id: EMPTY_WORKSPACE, project: EMPTY_WORKSPACE, title: '空白工作区', path: '/home/ubuntu/dsh-work/workspace-empty' },
-    { id: DONE_WORKSPACE, project: DONE_WORKSPACE, title: '已完成工作区', path: '/home/ubuntu/dsh-work/workspace-done' },
+    { id: 'workspace-fairy', project: 'dsh-fairy-skin', title: 'dsh-fairy-skin', path: '/workspace/dsh-fairy-skin' },
+    { id: EMPTY_WORKSPACE, project: EMPTY_WORKSPACE, title: '空白工作区', path: '/workspace/workspace-empty' },
+    { id: DONE_WORKSPACE, project: DONE_WORKSPACE, title: '已完成工作区', path: '/workspace/workspace-done' },
   ],
   projectsInfo: [{
     project: 'dsh-fairy-skin', percent: 40, sessions: 1, todosDone: 0, todosTotal: 1,
@@ -871,7 +871,7 @@ try {
         assert.deepEqual(await workspace.locator('option').allTextContents(), WORKSPACE_OPTIONS,
           `${width}px project dialog must keep empty and completed workspaces selectable`);
         await workspace.selectOption(EMPTY_WORKSPACE);
-        assert.equal((await dialog.locator('.fairy-todo-path').innerText()).trim(), '/home/ubuntu/dsh-work/workspace-empty',
+        assert.equal((await dialog.locator('.fairy-todo-path').innerText()).trim(), '/workspace/workspace-empty',
           `${width}px selecting a workspace must show its path`);
         await dialog.getByRole('button', { name: '个人待办', exact: true }).click({ force: true });
         assert.equal(await dialog.getByRole('combobox', { name: '待办归属工作区' }).count(), 0,

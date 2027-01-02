@@ -1,7 +1,7 @@
 
 # 多端适配审计报告
 
-> 仓库：`/home/ubuntu/dsh-work/dsh-fairy-skin`（Git `main`，基线 `600bbbd`）  
+> 仓库：`dsh-fairy-skin`（Git `main`，基线 `600bbbd`）  
 > 审计角色：多端适配审计子代理（`adapt-auditor`）  
 > 写入范围声明：本报告仅写入 `docs/audits/multi-platform-audit.md`；未修改任何源码、构建产物、测试或 `vendor/`；辅助脚本均在 `/tmp`，未在仓库留下临时文件。  
 > 审计日期：2026-12-22（Asia/Shanghai）
@@ -37,7 +37,7 @@ desktop-forced-compact-1440 {"compact":true,"mqMax720":false,"smActionsWrap":"no
 - `tools/build.mjs`（853 行）、`tools/parts.mjs`（35 行）
 - 首帧注入：`lib/index.js:280-435`（`earlyScript` / `webserver/index-inject` / `early.css`、`early-fx.css` 路由）
 - 生成产物：`lib/early.css`（256204 字节，由 `src/client/skin.css` 经 `tools/build.mjs:80,211-213,242-243` 生成）、`lib/early-fx.css`（14822 字节，同源效果拆分）
-- 宿主页面模板：仓库内**不存在** `index.html`；宿主 `dist/index.html`（`/home/ubuntu/.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html:5`）提供 `<meta name="viewport" content="width=device-width, initial-scale=1" />`，**没有** `viewport-fit=cover`。插件只通过 `webserver/index-inject` 注入 `<link>` 与 `<script>`（`lib/index.js:367-388`）。
+- 宿主页面模板：仓库内**不存在** `index.html`；宿主 `dist/index.html`（`<dsh-install>/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html:5`）提供 `<meta name="viewport" content="width=device-width, initial-scale=1" />`，**没有** `viewport-fit=cover`。插件只通过 `webserver/index-inject` 注入 `<link>` 与 `<script>`（`lib/index.js:367-388`）。
 - 回归脚本：`tools/verify.mjs`、`tools/test-header-mobile.mjs`、`tools/test-todos-mobile.mjs`、`tools/test-composer-actions.mjs`、`tools/test-shell-performance.mjs`、`tools/visual-baseline.mjs`、`tools/visual-compare.mjs`、`tools/support/browser.mjs` 已逐文件/逐相关段阅读；其余 `test-*.mjs` 以关键字检索覆盖矩阵。
 
 ### 2.2 方法

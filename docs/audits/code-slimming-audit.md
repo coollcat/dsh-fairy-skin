@@ -1,6 +1,6 @@
 # 皮肤模块代码精简审计报告
 
-- 审计对象：`/home/ubuntu/dsh-work/dsh-fairy-skin`（Git `main`，基线 `600bbbd`）。
+- 审计对象：`dsh-fairy-skin`（Git `main`，基线 `600bbbd`）。
 - 范围：`src/client/parts/*.js`、`src/client/skin.css`、`lib/index.js`、`lib/home.js`、`lib/list-accel.js`、`lib/install-root.js`、`lib/shared/*`、`lib/map-engine/**`、`lib/genui-bridge.js`、`lib/feishu*.js`、`lib/session-open-accel.js`、`tools/` 构建/测试脚本；`lib/client.js` 仅用于核对映射。
 - 方法：Node + 全局 DSH 自带的 `acorn` / `acorn-walk` 与本机 `eslint-scope` 做作用域引用扫描（临时脚本在 `/tmp/slim-audit/`，未安装依赖）；全仓 `grep` 核对引用；`node tools/verify.mjs` 基线实测通过（exit=0）。未修改任何源码、构建产物、测试或 vendor，未提交。
 - 结论：共 **18 项**（P0 0 项、P1 1 项、P2 4 项、P3 13 项）。P1 为 `installMapNavLinks` 已从客户端接线中移除，导致 30-map 的地图卡装饰逻辑成为死代码并回归文档约定功能。
@@ -93,9 +93,9 @@
 
 ### A7（P2）OAuth 默认回调地址三处硬编码且优先级不一致
 - 精确位置：`lib/feishu-calendar.js:1134`（`calendarStatus` 只读 env）、`:1141`（`beginCalendarOAuth` 读 env || config.oauthRedirectUri）、`:1281`（callback 读 env || config.oauthRedirectUri）。
-- 问题描述：默认值 `'https://deeplab.icu/ds/fairy-skin/feishu-oauth/callback'` 在 3 处重复；`calendarStatus` 返回的 `redirectUri` 与真正发起授权时使用的地址可能不同。
+- 问题描述：默认值 `'https://<your-dsh-host>/ds/fairy-skin/feishu-oauth/callback'` 在 3 处重复；`calendarStatus` 返回的 `redirectUri` 与真正发起授权时使用的地址可能不同。
 - 证据：三行源码均含同一 URL；1134 行无 `config.oauthRedirectUri` 回退，1141/1281 行有。
-- 修复方案：抽 `const DEFAULT_OAUTH_REDIRECT_URI = 'https://deeplab.icu/ds/fairy-skin/feishu-oauth/callback';` 与 `function oauthRedirectUri(config) { return process.env.FAIRY_FEISHU_REDIRECT_URI || config?.oauthRedirectUri || DEFAULT_OAUTH_REDIRECT_URI; }`，三处复用。若要求严格行为不变，`calendarStatus` 可保留 `process.env.FAIRY_FEISHU_REDIRECT_URI || DEFAULT_OAUTH_REDIRECT_URI` 的旧优先级，仅共享常量；推荐统一为同一函数并补测试。
+- 修复方案：抽 `const DEFAULT_OAUTH_REDIRECT_URI = 'https://<your-dsh-host>/ds/fairy-skin/feishu-oauth/callback';` 与 `function oauthRedirectUri(config) { return process.env.FAIRY_FEISHU_REDIRECT_URI || config?.oauthRedirectUri || DEFAULT_OAUTH_REDIRECT_URI; }`，三处复用。若要求严格行为不变，`calendarStatus` 可保留 `process.env.FAIRY_FEISHU_REDIRECT_URI || DEFAULT_OAUTH_REDIRECT_URI` 的旧优先级，仅共享常量；推荐统一为同一函数并补测试。
 - 行为不变性论证：共享常量无行为变化；统一 `calendarStatus` 回退到 config 会改变未设 env 且配置了 oauthRedirectUri 时的状态展示（更正确），需在测试中明确。
 - 验证步骤：`node tools/test-feishu-calendar.mjs`；`node tools/verify.mjs`。
 
